@@ -1,0 +1,128 @@
+# Architecture
+
+## Product boundary
+
+GitDrive v0.1 is a Windows x64 desktop process that synchronizes complete local files with a dedicated Git branch. A local materialized folder provides the transparent file view. The private storage representation is never mounted into that folder. There is no filesystem driver, drive-letter mount or placeholder hydration in this release.
+
+Git is the transport, version store and concurrency boundary. HTTPS/SSH support comes from native Git rather than a GitHub/GitLab API. Provider-specific authentication and quota displays can be added as adapters without changing the domain model.
+
+## Dependency direction
+
+```mermaid
+flowchart LR
+  D[Desktop: WPF + tray] --> I[Infrastructure: Git / disk / gzip / JSON]
+  I --> A[Application: sync engine + ports]
+  A --> C[Core: models + merge + path policy]
+```
+
+| Project | Owns | Must not own |
+| --- | --- | --- |
+| Core | Storage version/constants, immutable content fingerprints, manifest validation, portable Windows-compatible path policy, pure three-way merge | Git subprocesses, WPF, disk writes, timers, credentials |
+| Application | Sync transaction ordering, conflict-preserving workflow, repository/content/workspace/state interfaces, results and status models | Git command details, disk/watcher access, UI state, archive implementation |
+| Infrastructure | Private Git checkout, native process lifecycle, streaming archive parts, filesystem snapshots and guarded mutations, atomic JSON baseline/settings, profile ownership/lock, watcher and serialized background worker | WPF widgets or provider-specific product workflows |
+| Desktop | Composition root, configuration view, status/activity, tray lifecycle, profile process mutex, folder picker | Reconciliation rules or direct modification of Git storage |
+
+Core uses ordinary .NET models and pure path/string validation. Application coordinates ports without accessing the disk. Infrastructure owns the BCL watcher and reparse-point checks; platform hosts may replace SyncWorker with their own scheduler while keeping SyncEngine. Infrastructure uses portable .NET/Git APIs, but its final replacement concurrency guarantees are tested only on Windows.
+
+## Runtime storage
+
+```text
+%USERPROFILE%/GitDrive/               # visible complete user files only
+
+%LOCALAPPDATA%/GitDrive/              # one profile; outside visible folder
+  settings.json                     # remote, branch, folder, polling interval
+  binding.json                      # immutable repository/folder identity
+  baseline.json                     # last published AND applied manifest
+  sync.lock                         # exclusive FileStream lease
+  repository.owner                  # cache ownership / remote / branch marker
+  disabled-hooks/                   # empty hooks directory
+  staging/                          # private capture and restore spools
+  repository/
+    .git/                           # native Git objects, refs, credentials config references
+    manifest.json                   # current logical namespace
+    objects/<prefix>/<sha256>/part-000000.bin
+```
+
+No password, access token or private SSH key is stored by GitDrive. The remote URL is stored as supplied after UI validation, which rejects embedded HTTPS credentials. See [Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager) for host authentication support.
+
+One running desktop instance is allowed per normalized data directory. An exclusive file lease also protects a profile from multiple sync sessions. The sync engine has a semaphore so manual and automatic requests cannot overlap.
+
+## Synchronization transaction
+
+```mermaid
+flowchart TD
+  B[Load last applied baseline B] --> F[Fetch and validate remote R]
+  F --> L[Scan complete local namespace L]
+  L --> M[Three-way reconcile B / L / R]
+  M --> C[Capture local content and validate desired manifest]
+  C --> P[Commit and push without force]
+  P -->|remote moved, at most 3 attempts| F
+  P -->|accepted or unchanged| S[Stage and verify every incoming file]
+  S --> V[Rescan local state and check mutation preconditions]
+  V --> A[Apply deletes and atomic file replacements]
+  A --> W[Atomically save new baseline]
+```
+
+Publication precedes local materialization. A rejected push does not change the visible folder or advance the baseline. A capture only creates private objects. If publication succeeds but download/materialization/save is interrupted, the previous baseline remains. The next cycle reconciles the actual local folder and accepted remote snapshot against that baseline. Deterministic conflict names make a repeated conflict plan reuse the same copy.
+
+There is no distributed transaction across the Git host, local files and baseline. The design provides conservative, retryable reconciliation; it does not claim that a multi-file application is atomic. If a local file changes partway through applying a large batch, earlier operations can have completed. The old baseline and remote snapshot let the next pass recover. Rename/write locking closes ordinary Windows writer races, but an external process that deliberately replaces directories or renames a target while handles permit deletion is outside the current guarantee.
+
+The remote branch is fetched before each publication attempt. A failed non-fast-forward push discards only private pending Git state, fetches the new tip and computes a fresh merge using the same baseline. No force push, text merge, rebase or history rewrite is used. Because originals remain local until publication succeeds, unpublished captures can be recreated.
+
+## Reconciliation rules
+
+Compare presence and `(original SHA-256, original length)` at each relative path. Timestamps are not used to decide equality.
+
+| Local vs baseline | Remote vs baseline | Result |
+| --- | --- | --- |
+| Unchanged | Changed | Adopt remote edit/add/delete |
+| Changed | Unchanged | Publish local edit/add/delete |
+| Same content/presence on both sides | Any | Keep that content/presence |
+| Edited/added | Different edited/added | Remote at original path; local at a deterministic conflict path |
+| Edited | Deleted | Keep and publish the local edit |
+| Deleted | Edited | Restore the remote edit |
+| Deleted | Deleted | Keep absent |
+
+A conflict copy is named `name (GitDrive conflict <12 content-hash chars>).ext`, with a numeric suffix if that name is occupied by different content. Identical existing conflict content is reused. Independent renames appear as ordinary additions/deletions and can yield duplicate content; this is conservative.
+
+The combined namespace is validated before publishing. Case-insensitive collisions or a file occupying a directory prefix stop the pass for manual resolution. v0.1 does not invent a lossy normalization for incompatible namespaces.
+
+## File safety
+
+- Scan every file using bounded buffers and deny writes while reading on Windows. Locked or unreadable files abort the pass, rather than disappearing from the scan result.
+- Refuse missing established sync roots. A folder is created automatically only before an initial baseline exists. A folder emptied while it still exists represents actual deletions.
+- Reject symbolic links, junctions and reparse points, including parent paths. Reject traversal, rooted paths, Windows device names, reserved `.git` paths, trailing dots/spaces and invalid characters.
+- Restore each incoming file into a generated temporary file in the visible root. Verify all archives and originals before deleting/replacing user files. Temporary names start with `.gitdrive-tmp-` and are excluded from scans.
+- Rescan after staging. If the namespace/content changed, abandon staged files without advancing the baseline. Immediately before each existing-file mutation, hold a Windows handle denying writes, compare content again, then delete/rename. New destinations use non-overwriting moves.
+- Never recursively delete a visible folder. Remove only files present in the scanned namespace and empty parent directories created by those paths.
+- JSON writes flush the temporary file, then rename it into place. Malformed or unsupported baseline data stops synchronization; it is not silently discarded.
+
+Validation protects against malformed/untrusted repository paths and objects, but the prototype has not undergone independent security review or fault-injection for every filesystem race.
+
+## Git adapter
+
+Only an empty selected branch or a storage tree with `manifest.json` and the approved `objects/.../part-NNNNNN.bin` shape is accepted. Require regular Git blobs with mode `100644` before checkout. Reject source trees, `.gitmodules`, executable files and symlink modes. Validate the manifest after checkout.
+
+The adapter initializes a new private repository, marks its ownership outside the checkout and refuses nonempty unowned directories. `git reset --hard` and index/ref updates are confined to this cache. Commands use `ProcessStartInfo.ArgumentList`, run without a shell or visible console window, disable prompts/hooks/signing/automatic GC/`ext` transport, and time out after two minutes. `.git/info/attributes` disables content filtering and newline/encoding conversion for storage bytes.
+
+The adapter stages the desired manifest and active objects, validates the resulting tree, skips unchanged commits, then pushes the selected branch. Unreferenced object files disappear from the latest tree, but their historical Git blobs remain. The author is `GitDrive <gitdrive@localhost>`.
+
+## Scheduling and errors
+
+The worker starts with a full pass. Watcher changes, creates, deletes, renames and overflows enqueue one coalesced wakeup. After a pass, wait at least ten seconds, then wait for a wakeup or the configured periodic interval, then debounce two seconds. Incoming writes may cause one harmless follow-up no-op pass. Complete scans recover from missed events.
+
+Failures back off exponentially from ten seconds to five minutes before the next wake/periodic wait. The UI shows the error and last successful sync. The app does not claim that files were uploaded while offline. No unattended credential dialog is opened; authenticate through normal Git tools first.
+
+## Scale and limits
+
+The complete manifest and namespace are held in memory (up to 200,000 file entries). File bytes are streamed in 128 KiB buffers. Every scan hashes all files, favoring correctness over large-library efficiency. A later journal/hash cache may optimize scanning only if periodic correctness checks remain.
+
+Disk usage includes originals, a current private checkout, Git history, capture/restore spools and incoming temporary files. Archive restore currently joins verified compressed parts into a private spool before decompression. No disk quota/reservation or automatic abandoned-spool cleanup is implemented. Failures leave originals safe, but can leave private or reserved temporary files for inspection after a crash.
+
+Git hosting is finite storage. Compression and chunking satisfy the requested representation but do not change provider contracts, per-push caps or historical growth. See [GitHub limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits) and [GitLab storage](https://docs.gitlab.com/user/storage_usage_quotas/). Large multi-part commits can exceed a provider's total push limit; batching a logical file across commits is not implemented.
+
+## Platform evolution
+
+Windows files on demand should use a separate Cloud Files API adapter with hydration callbacks into the content store and a durable journal. Microsoft documents [sync root registration and placeholders](https://learn.microsoft.com/en-us/windows/desktop/cfapi/build-a-cloud-file-sync-engine). Do not advertise a virtual mount before implementing and testing it.
+
+Linux/macOS desktop clients can share the application engine with platform shells and eventually FUSE/File Provider integrations. Android/iOS need platform document-provider integration, secure credential adapters and lifecycle-aware scheduling; mobile background limits prevent simply reusing a permanently running watcher process. Repository format compatibility must hold across all clients.

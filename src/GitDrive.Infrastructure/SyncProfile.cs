@@ -1,0 +1,66 @@
+using System.Text.RegularExpressions;
+using System.Text.Json;
+using GitDrive.Application;
+using GitDrive.Core;
+
+namespace GitDrive.Infrastructure;
+
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60)
+{
+    public void Validate(string dataDirectory)
+    {
+        var httpsOrSsh = Uri.TryCreate(RemoteUrl, UriKind.Absolute, out var uri) &&
+            uri.Scheme is "https" or "ssh" && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
+            (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
+        var scp = Regex.IsMatch(RemoteUrl, @"^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9_./-]+$");
+        if ((!httpsOrSsh && !scp) || RemoteUrl.Any(char.IsControl)) throw new ArgumentException("Enter an HTTPS or SSH Git URL without embedded passwords or tokens.");
+        if (string.IsNullOrWhiteSpace(Branch) || Branch.StartsWith('-') || Branch.Any(char.IsControl)) throw new ArgumentException("Enter a valid Git branch name.");
+        if (PollSeconds is < 30 or > 3600) throw new ArgumentException("The poll interval must be between 30 and 3600 seconds.");
+        if (!Path.IsPathFullyQualified(Folder)) throw new ArgumentException("Choose an absolute local folder path.");
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder));
+        var data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
+        if (folder.StartsWith("\\\\", StringComparison.Ordinal) || Path.GetPathRoot(folder) == folder)
+            throw new ArgumentException("Choose a folder on a local disk, rather than a drive root or network share.");
+        if (Nested(folder, data) || Nested(data, folder)) throw new ArgumentException("The sync folder and application data folder must be separate, without either containing the other.");
+        SafeFileSystem.RejectReparsePoints(folder);
+        SafeFileSystem.RejectReparsePoints(data);
+    }
+
+    private static bool Nested(string path, string parent) => path.Equals(parent, StringComparison.OrdinalIgnoreCase) || path.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class SyncSession : IDisposable
+{
+    private readonly FileStream lease;
+    public SyncEngine Engine { get; }
+
+    public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false)
+    {
+        if (!allowLocalRemoteForTests) profile.Validate(dataDirectory);
+        dataDirectory = Path.GetFullPath(dataDirectory);
+        SafeFileSystem.RejectReparsePoints(dataDirectory);
+        Directory.CreateDirectory(dataDirectory);
+        lease = new(Path.Combine(dataDirectory, "sync.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            var bindingPath = Path.Combine(dataDirectory, "binding.json");
+            var binding = new ProfileBinding(profile.RemoteUrl, profile.Branch, Path.GetFullPath(profile.Folder));
+            if (File.Exists(bindingPath))
+            {
+                SafeFileSystem.RejectReparsePoints(bindingPath);
+                var existing = JsonSerializer.Deserialize<ProfileBinding>(File.ReadAllText(bindingPath), JsonFiles.Options);
+                if (existing != binding) throw new IOException("This profile is bound to another folder or repository. Start with a new --data-dir.");
+            }
+            else File.WriteAllText(bindingPath, JsonSerializer.Serialize(binding, JsonFiles.Options));
+            var repositoryRoot = Path.Combine(dataDirectory, "repository");
+            var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")));
+            var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
+            Engine = new(new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch), content, workspace,
+                new JsonSyncState(Path.Combine(dataDirectory, "baseline.json")));
+        }
+        catch { lease.Dispose(); throw; }
+    }
+
+    public void Dispose() => lease.Dispose();
+    private sealed record ProfileBinding(string Remote, string Branch, string Folder);
+}

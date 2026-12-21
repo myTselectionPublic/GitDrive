@@ -1,0 +1,379 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using GitDrive.Application;
+using GitDrive.Core;
+using GitDrive.Infrastructure;
+
+var tests = new (string Name, Func<Task> Run)[]
+{
+    ("Three-way changes, deletes and deterministic conflict copies", TestMerge),
+    ("Unsafe paths and incompatible manifests fail closed", TestValidation),
+    ("Real 80 MB boundary, streaming compression, 50 MB parts and integrity", TestStorage),
+    ("Incoming files cannot overwrite edits made during download", TestConcurrentEdit),
+    ("Corrupt downloads cannot cause local deletions", TestFailedDownload),
+    ("Two-device Git sync: add, edit, rename, delete, conflict and offline recovery", TestGitSync),
+    ("A rejected concurrent push refreshes and merges without force", TestPushRace),
+    ("An interrupted baseline save recovers without duplicate conflict copies", TestRecovery),
+    ("Unmanaged repositories and profile rebinding are rejected", TestRepositoryGuard),
+    ("Missing established folders cannot publish mass deletions", TestMissingRoot),
+    ("File changes trigger automatic background synchronization", TestWatcher)
+};
+var failed = 0;
+foreach (var (name, run) in tests)
+{
+    var timer = Stopwatch.StartNew();
+    try { await run(); Console.WriteLine($"PASS {name} ({timer.Elapsed.TotalSeconds:F1}s)"); }
+    catch (Exception exception) { failed++; Console.Error.WriteLine($"FAIL {name}\n{exception}"); }
+}
+Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
+return failed == 0 ? 0 : 1;
+
+static Fingerprint Finger(string text) => new(Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))), System.Text.Encoding.UTF8.GetByteCount(text));
+static FileEntry Entry(string text)
+{
+    var f = Finger(text);
+    return new(f.Sha256, f.Length, "raw", [new(f.Length, f.Sha256)]);
+}
+static Manifest ManifestOf(params (string Path, string Content)[] files)
+{
+    var result = new Manifest();
+    foreach (var (path, text) in files) result.Files.Add(path, Entry(text));
+    return result;
+}
+static void Check(bool condition, string message = "Assertion failed") { if (!condition) throw new Exception(message); }
+static async Task Throws<T>(Func<Task> run) where T : Exception
+{
+    try { await run(); } catch (T) { return; }
+    throw new Exception($"Expected {typeof(T).Name}");
+}
+static Task TestMerge()
+{
+    var empty = new Dictionary<string, Fingerprint>();
+    var a = new Dictionary<string, Fingerprint> { ["note.txt"] = Finger("a") };
+    var b = new Dictionary<string, Fingerprint> { ["note.txt"] = Finger("b") };
+    var baseline = ManifestOf(("note.txt", "a"));
+    Check(MergePlanner.Plan(new(), a, new()).Files["note.txt"].Fingerprint == Finger("a"));
+    Check(MergePlanner.Plan(baseline, a, new()).Files.Count == 0, "Remote deletion should propagate");
+    Check(MergePlanner.Plan(baseline, empty, baseline).Files.Count == 0, "Local deletion should propagate");
+    Check(MergePlanner.Plan(baseline, b, baseline).Files["note.txt"].Fingerprint == Finger("b"));
+    var conflict = MergePlanner.Plan(baseline, b, ManifestOf(("note.txt", "c")));
+    Check(conflict.Conflicts == 1 && conflict.Files.Count == 2);
+    Check(conflict.Files["note.txt"].Fingerprint == Finger("c"));
+    var copy = conflict.Files.Single(x => x.Key != "note.txt");
+    Check(copy.Value.SourcePath == "note.txt" && copy.Value.Fingerprint == Finger("b"));
+    var retryRemote = ManifestOf(("note.txt", "c"));
+    retryRemote.Files[copy.Key] = Entry("b");
+    Check(MergePlanner.Plan(baseline, b, retryRemote).Files.Count == 2, "Recovery must reuse a deterministic conflict name");
+    Check(MergePlanner.Plan(baseline, b, new()).Files["note.txt"].Fingerprint == Finger("b"), "Edits survive remote delete");
+    Check(MergePlanner.Plan(baseline, empty, ManifestOf(("note.txt", "c"))).Files["note.txt"].Fingerprint == Finger("c"), "Remote edits survive local delete");
+    return Task.CompletedTask;
+}
+static async Task TestValidation()
+{
+    foreach (var path in new[] { "../secret", "/absolute", "a\\b", "a/../b", "CON.txt", "file.", "AUX", "a:b", ".git/config", "folder//file", "bad\0name", "COM¹.txt" })
+        await Throws<InvalidDataException>(() => { PathRules.Validate(path); return Task.CompletedTask; });
+    await Throws<InvalidDataException>(() => { ManifestOf(("A.txt", "a"), ("a.txt", "b")).Validate(); return Task.CompletedTask; });
+    await Throws<InvalidDataException>(() => { ManifestOf(("a", "a"), ("a/b", "b")).Validate(); return Task.CompletedTask; });
+    await Throws<InvalidDataException>(() => { new Manifest { Version = 99 }.Validate(); return Task.CompletedTask; });
+    using var box = new TestDirectory();
+    var profile = new SyncProfile("https://user:token@example.com/repo.git", "gitdrive", box.At("visible"));
+    await Throws<ArgumentException>(() => { profile.Validate(box.At("state")); return Task.CompletedTask; });
+    await Throws<ArgumentException>(() => { (profile with { RemoteUrl = "ssh://user:token@example.com/repo.git" }).Validate(box.At("state")); return Task.CompletedTask; });
+    await Throws<ArgumentException>(() => { (profile with { RemoteUrl = "https://example.com/repo.git", Folder = box.Path }).Validate(box.At("state")); return Task.CompletedTask; });
+}
+static async Task TestStorage()
+{
+    using var box = new TestDirectory();
+    var store = new ObjectStore(box.At("repo"), box.At("staging"));
+    var source = box.At("source.bin");
+    var random = new Random(173);
+    var buffer = new byte[128 * 1024];
+    await using (var stream = File.Create(source))
+    {
+        long remaining = StorageFormat.CompressionThreshold;
+        while (remaining > 0)
+        {
+            random.NextBytes(buffer);
+            var count = (int)Math.Min(buffer.Length, remaining);
+            await stream.WriteAsync(buffer.AsMemory(0, count));
+            remaining -= count;
+        }
+    }
+    var rawFingerprint = await Hashing.FileAsync(source);
+    var raw = await store.CaptureAsync(source, rawFingerprint, default);
+    Check(raw.Encoding == "raw" && raw.Parts.Count == 1 && raw.Parts[0].Length == 80_000_000, "Exactly 80 MB must remain raw");
+    await store.RestoreAsync(raw, box.At("raw-restored"), default);
+    Check(await Hashing.FileAsync(box.At("raw-restored")) == rawFingerprint);
+    await using (var stream = new FileStream(source, FileMode.Append)) stream.WriteByte(42);
+    var original = await Hashing.FileAsync(source);
+    var split = await store.CaptureAsync(source, original, default);
+    Check(split.Encoding == "gzip" && split.Parts.Count >= 2);
+    Check(split.Parts.All(p => p.Length <= 50_000_000) && split.Parts[0].Length == 50_000_000, "Every actual stored part must respect 50 MB");
+    await store.RestoreAsync(split, box.At("restored"), default);
+    Check(await Hashing.FileAsync(box.At("restored")) == original);
+    using (var corrupt = new FileStream(ObjectStore.PartPath(store.ObjectDirectory(split.Sha256), 0), FileMode.Open, FileAccess.ReadWrite))
+    { var first = corrupt.ReadByte(); corrupt.Position = 0; corrupt.WriteByte((byte)(first ^ 255)); }
+    await Throws<InvalidDataException>(() => store.RestoreAsync(split, box.At("corrupt-result"), default));
+    var empty = box.At("empty");
+    await File.WriteAllBytesAsync(empty, []);
+    var emptyEntry = await store.CaptureAsync(empty, await Hashing.FileAsync(empty), default);
+    await store.RestoreAsync(emptyEntry, box.At("empty-restored"), default);
+    Check(new FileInfo(box.At("empty-restored")).Length == 0);
+    var zeros = box.At("zeros");
+    using (var stream = File.Create(zeros)) stream.SetLength(80_001_024);
+    var compressible = await store.CaptureAsync(zeros, await Hashing.FileAsync(zeros), default);
+    Check(compressible.Parts.Count == 1 && compressible.Parts[0].Length < 100_000, "Compression must happen before splitting");
+    await Throws<InvalidDataException>(() => store.RestoreAsync(compressible with { Length = 80_000_001 }, box.At("bounded-output"), default));
+}
+static async Task TestConcurrentEdit()
+{
+    using var box = new TestDirectory();
+    var workspace = new LocalWorkspace(box.At("visible"), createIfMissing: true);
+    await File.WriteAllTextAsync(box.At("visible/note.txt"), "before");
+    var snapshot = await workspace.ScanAsync(default);
+    var content = new CallbackContent(async destination =>
+    {
+        await File.WriteAllTextAsync(destination, "remote");
+        await File.WriteAllTextAsync(box.At("visible/note.txt"), "edited while downloading");
+    });
+    await Throws<IOException>(() => workspace.ApplyAsync(ManifestOf(("note.txt", "remote")), snapshot, content, default));
+    Check(await File.ReadAllTextAsync(box.At("visible/note.txt")) == "edited while downloading");
+    Check(Directory.GetFiles(workspace.Root).Length == 1, "Temporary files should be cleaned up");
+}
+static async Task TestFailedDownload()
+{
+    using var box = new TestDirectory();
+    var workspace = new LocalWorkspace(box.At("visible"), createIfMissing: true);
+    await File.WriteAllTextAsync(box.At("visible/deleted-remotely.txt"), "keep until the whole download validates");
+    var snapshot = await workspace.ScanAsync(default);
+    var content = new CallbackContent(_ => throw new InvalidDataException("corrupt remote part"));
+    await Throws<InvalidDataException>(() => workspace.ApplyAsync(ManifestOf(("incoming.txt", "data")), snapshot, content, default));
+    Check(File.Exists(box.At("visible/deleted-remotely.txt")));
+}
+static async Task TestGitSync()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    await a.Engine.SyncAsync(); // An empty repository must initialize successfully.
+    await File.WriteAllTextAsync(box.At("a-visible/notes.txt"), "version one");
+    Directory.CreateDirectory(box.At("a-visible/nested"));
+    await File.WriteAllTextAsync(box.At("a-visible/nested/Über こんにちは.txt"), "unicode");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(await File.ReadAllTextAsync(box.At("b-visible/notes.txt")) == "version one");
+    Check(await File.ReadAllTextAsync(box.At("b-visible/nested/Über こんにちは.txt")) == "unicode");
+    Check(!Directory.Exists(box.At("b-visible/.git")) && !File.Exists(box.At("b-visible/manifest.json")));
+    await File.WriteAllTextAsync(box.At("a-visible/notes.txt"), "version two");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(await File.ReadAllTextAsync(box.At("b-visible/notes.txt")) == "version two");
+    // Re-adding old content exercises object directories left empty by HEAD pruning.
+    await File.WriteAllTextAsync(box.At("a-visible/notes.txt"), "version one");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(await File.ReadAllTextAsync(box.At("b-visible/notes.txt")) == "version one");
+    File.Move(box.At("b-visible/nested/Über こんにちは.txt"), box.At("b-visible/renamed.txt"));
+    await b.Engine.SyncAsync();
+    await a.Engine.SyncAsync();
+    Check(File.Exists(box.At("a-visible/renamed.txt")) && !File.Exists(box.At("a-visible/nested/Über こんにちは.txt")));
+    File.Delete(box.At("a-visible/renamed.txt"));
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(!File.Exists(box.At("b-visible/renamed.txt")));
+    using (var large = File.Create(box.At("a-visible/huge.bin"))) large.SetLength(80_000_001);
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(new FileInfo(box.At("b-visible/huge.bin")).Length == 80_000_001);
+    Check(Directory.GetFiles(box.At("b-visible"), "*.bin").Length == 1, "Only the original large file should be visible");
+    File.Delete(box.At("b-visible/huge.bin"));
+    await b.Engine.SyncAsync();
+    await a.Engine.SyncAsync();
+    Check(!File.Exists(box.At("a-visible/huge.bin")));
+    await File.WriteAllTextAsync(box.At("a-visible/notes.txt"), "device a");
+    await File.WriteAllTextAsync(box.At("b-visible/notes.txt"), "device b");
+    await a.Engine.SyncAsync();
+    var conflict = await b.Engine.SyncAsync();
+    Check(conflict.Conflicts == 1);
+    var copy = Directory.GetFiles(box.At("b-visible"), "*conflict*").Single();
+    Check(await File.ReadAllTextAsync(copy) == "device b");
+    Check(await File.ReadAllTextAsync(box.At("b-visible/notes.txt")) == "device a");
+    await a.Engine.SyncAsync();
+    Check(Directory.GetFiles(box.At("a-visible"), "*conflict*").Length == 1);
+    await Git("-C", box.At("a-state/repository"), "remote", "set-url", "origin", box.At("unavailable.git"));
+    await File.WriteAllTextAsync(box.At("a-visible/offline.txt"), "retained offline");
+    await Throws<IOException>(() => a.Engine.SyncAsync());
+    Check(await File.ReadAllTextAsync(box.At("a-visible/offline.txt")) == "retained offline");
+    await Git("-C", box.At("a-state/repository"), "remote", "set-url", "origin", remote);
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(File.Exists(box.At("b-visible/offline.txt")));
+    var countBefore = await Git("--git-dir", remote, "rev-list", "--count", "gitdrive");
+    await a.Engine.SyncAsync();
+    var countAfter = await Git("--git-dir", remote, "rev-list", "--count", "gitdrive");
+    Check(countBefore == countAfter, "Idle sync must not create commits");
+}
+static async Task TestPushRace()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    await File.WriteAllTextAsync(box.At("a-visible/from-a"), "a");
+    await File.WriteAllTextAsync(box.At("b-visible/from-b"), "b");
+    var racing = new RacingRepository(new GitRepository(box.At("a-state/repository"), remote, "gitdrive"), () => b.Engine.SyncAsync());
+    var engine = new SyncEngine(racing, new ObjectStore(box.At("a-state/repository"), box.At("a-state/staging")),
+        new LocalWorkspace(box.At("a-visible")), new JsonSyncState(box.At("a-state/baseline.json")));
+    await engine.SyncAsync();
+    Check(racing.Attempts == 2, "A non-fast-forward rejection must trigger a new merge");
+    await b.Engine.SyncAsync();
+    Check(File.Exists(box.At("a-visible/from-b")) && File.Exists(box.At("b-visible/from-a")));
+}
+static async Task TestRecovery()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "base");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "a edit");
+    await File.WriteAllTextAsync(box.At("b-visible/note"), "b edit");
+    await a.Engine.SyncAsync();
+    var flaky = new FailOnceState(new JsonSyncState(box.At("b-state/baseline.json")));
+    var engine = new SyncEngine(new GitRepository(box.At("b-state/repository"), remote, "gitdrive"),
+        new ObjectStore(box.At("b-state/repository"), box.At("b-state/staging")), new LocalWorkspace(box.At("b-visible")), flaky);
+    await Throws<IOException>(() => engine.SyncAsync());
+    await engine.SyncAsync();
+    Check(Directory.GetFiles(box.At("b-visible"), "*conflict*").Length == 1);
+    Check(await File.ReadAllTextAsync(Directory.GetFiles(box.At("b-visible"), "*conflict*").Single()) == "b edit");
+}
+static async Task TestRepositoryGuard()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("source.git");
+    var seed = box.At("seed");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    await Git("init", "--initial-branch=gitdrive", seed);
+    await File.WriteAllTextAsync(box.At("seed/README.md"), "existing source repository");
+    await Git("-C", seed, "add", ".");
+    await Git("-C", seed, "-c", "user.name=Tests", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false", "commit", "-m", "source");
+    await Git("-C", seed, "push", remote, "HEAD:gitdrive");
+    var before = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    using (var device = Device(box, "a", remote)) await Throws<InvalidDataException>(() => device.Engine.SyncAsync());
+    Check(before == await Git("--git-dir", remote, "rev-parse", "gitdrive"));
+    await Throws<IOException>(() =>
+    {
+        using var rebound = new SyncSession(new(remote, "gitdrive", box.At("other-visible")), box.At("a-state"), true);
+        return Task.CompletedTask;
+    });
+}
+static SyncSession Device(TestDirectory box, string name, string remote) => new(new(remote, "gitdrive", box.At(name + "-visible")), box.At(name + "-state"), true);
+static async Task TestMissingRoot()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    var profile = new SyncProfile(remote, "gitdrive", box.At("visible") + System.IO.Path.DirectorySeparatorChar);
+    using (var session = new SyncSession(profile, box.At("state"), true))
+    {
+        await session.Engine.SyncAsync();
+        Directory.Delete(box.At("visible")); // Empty, explicitly named folder only.
+        await Throws<DirectoryNotFoundException>(() => session.Engine.SyncAsync());
+    }
+    await Throws<DirectoryNotFoundException>(() =>
+    {
+        using var session = new SyncSession(profile, box.At("state"), true);
+        return Task.CompletedTask;
+    });
+    Check(!Directory.Exists(box.At("visible")), "A missing established folder must not be silently recreated");
+}
+static async Task TestWatcher()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var device = Device(box, "a", remote);
+    var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    await using var worker = new SyncWorker(device.Engine, box.At("a-visible"), TimeSpan.FromMinutes(10));
+    worker.StatusChanged += status =>
+    {
+        if (status.IsError) { first.TrySetException(new IOException(status.Message)); changed.TrySetException(new IOException(status.Message)); }
+        else if (status.Result is { Files: 0 }) first.TrySetResult();
+        else if (status.Result is { Files: 1 }) changed.TrySetResult();
+    };
+    worker.Start();
+    await first.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    await File.WriteAllTextAsync(box.At("a-visible/watched.txt"), "automatic");
+    await changed.Task.WaitAsync(TimeSpan.FromSeconds(40));
+    using var other = Device(box, "b", remote);
+    await other.Engine.SyncAsync();
+    Check(await File.ReadAllTextAsync(box.At("b-visible/watched.txt")) == "automatic");
+}
+static async Task<string> Git(params string[] args)
+{
+    var info = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var argument in args) info.ArgumentList.Add(argument);
+    using var process = Process.Start(info)!;
+    var output = process.StandardOutput.ReadToEndAsync();
+    var error = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    var text = await output;
+    if (process.ExitCode != 0) throw new Exception(await error);
+    await error;
+    return text.Trim();
+}
+
+sealed class CallbackContent(Func<string, Task> restore) : IContentStore
+{
+    public Task<FileEntry> CaptureAsync(string sourcePath, Fingerprint expected, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task RestoreAsync(FileEntry entry, string destination, CancellationToken cancellationToken) => restore(destination);
+}
+sealed class RacingRepository(ISyncRepository inner, Func<Task> beforeFirstPush) : ISyncRepository
+{
+    public int Attempts { get; private set; }
+    public Task<Manifest> RefreshAsync(CancellationToken cancellationToken) => inner.RefreshAsync(cancellationToken);
+    public async Task<bool> PublishAsync(Manifest manifest, CancellationToken cancellationToken)
+    {
+        if (++Attempts == 1) await beforeFirstPush();
+        return await inner.PublishAsync(manifest, cancellationToken);
+    }
+}
+sealed class FailOnceState(ISyncState inner) : ISyncState
+{
+    private bool fail = true;
+    public Task<Manifest> LoadAsync(CancellationToken cancellationToken) => inner.LoadAsync(cancellationToken);
+    public Task SaveAsync(Manifest manifest, CancellationToken cancellationToken)
+    {
+        if (fail) { fail = false; throw new IOException("Simulated interrupted state persistence"); }
+        return inner.SaveAsync(manifest, cancellationToken);
+    }
+}
+sealed class TestDirectory : IDisposable
+{
+    private readonly string parent = System.IO.Path.GetFullPath(System.IO.Path.Combine(Environment.CurrentDirectory, ".tools", "test-runs"));
+    public string Path { get; }
+    public TestDirectory() { Path = System.IO.Path.Combine(parent, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Path); }
+    public string At(string relative) => System.IO.Path.Combine(Path, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
+    public void Dispose()
+    {
+        var target = System.IO.Path.GetFullPath(Path);
+        if (!target.StartsWith(parent + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            !Guid.TryParseExact(System.IO.Path.GetFileName(target), "N", out _)) throw new IOException("Unsafe test cleanup path.");
+        SafeFileSystem.RejectReparsePoints(target);
+        foreach (var entry in Directory.EnumerateFileSystemEntries(target, "*", SearchOption.AllDirectories))
+        {
+            SafeFileSystem.RejectReparsePoints(entry);
+            if (!Directory.Exists(entry)) File.SetAttributes(entry, FileAttributes.Normal);
+        }
+        Directory.Delete(target, recursive: true);
+    }
+}

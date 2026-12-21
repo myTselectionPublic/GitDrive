@@ -1,0 +1,37 @@
+# Implementation decisions
+
+Initial decisions recorded 2026-12-21. These are engineering choices for the first implementation and can be revisited with explicit compatibility and test updates.
+
+| ID | Choice | Reason and consequence |
+| --- | --- | --- |
+| ADR-001 | .NET 10, WPF, x64 Windows shell | Native folder picker/tray and a portable BCL-based engine, with minimal dependencies. WPF remains a Windows adapter; do not try to port its widgets to mobile. See [Microsoft WPF migration guidance](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/migration). |
+| ADR-002 | Ordinary folder in v0.1 | Delivers transparent original-file listing without writing a kernel driver. Uses full local disk space. Files on demand and a virtual mount remain unfinished scope. |
+| ADR-003 | Private checkout separate from visible files | Hides archive representation without hidden files in the user's folder and confines destructive Git operations to app-owned state. Costs another current-content copy plus Git history. |
+| ADR-004 | Native Git CLI | Reuses HTTPS/SSH and established credential helpers across GitHub/GitLab/self-hosted providers. Requires Git to be installed; background auth must be configured first. |
+| ADR-005 | Dedicated managed branch, default `gitdrive` | Prevents treating arbitrary application source as a sync manifest. Allows another branch in an existing repository, but one dedicated private repository is easier to operate. |
+| ADR-006 | Decimal MB, strict `> 80,000,000` | Makes thresholds explicit. A raw 80 MB file is intentionally larger than the archive part cap; cap applies only after the large-file threshold. |
+| ADR-007 | Gzip first, fixed-size compressed parts second | Gzip is standard and streamable, requires no archive library and respects the cap even for incompressible files. Parts must be concatenated for extraction; updates can rewrite most of a large compressed object. |
+| ADR-008 | Manifest plus content-addressed objects | Separates logical names from representation and deduplicates identical contents. Manifest paths remain plaintext. Uses standard SHA-256 solely for identity/integrity. |
+| ADR-009 | Three-way snapshot reconciliation | Cross-device edits and deletes need a common local baseline. Text merging is inappropriate for arbitrary binaries; preserve whole-file conflict copies. |
+| ADR-010 | Remote content at original path in edit/edit conflicts | Produces a consistent shared name while preserving local bytes in a deterministic copy. Edit/delete conflicts preserve the edited file. No conflict-resolution UI yet. |
+| ADR-011 | Push before materialize; baseline saved last | A rejected push cannot change the visible folder. Interrupted local application remains retryable against the previous baseline. Multi-file application is not atomic. |
+| ADR-012 | Refetch/reconcile after rejected push | Handles optimistic concurrency without force pushing, rebasing binary trees or committing text conflict markers into a manifest. Limit three attempts per cycle. |
+| ADR-013 | Watcher hints plus complete hash scans | Missed events, rename batches and timestamp preservation must not hide edits. Correctness first, with a known performance cost on large collections. |
+| ADR-014 | No Git LFS | The requested backend is the repository itself, including split archives. LFS stores payloads separately and would change that contract. |
+| ADR-015 | No automatic history pruning | Pruning could erase other clients' history and requires coordinated policy. Deletions shrink the latest tree but retain historical storage. |
+| ADR-016 | Locked profile identity | Reusing an old deletion baseline for a new folder or repository can destroy data. New folder/repo/branch requires a new `--data-dir`. |
+| ADR-017 | Self-contained Windows portable publish | Makes evaluation possible without installing .NET; Git is still a prerequisite. Signing and an installer are roadmap items. |
+| ADR-018 | Executable tests without third-party packages | Keeps the prototype reproducible with SDK/Git alone and exercises real Git processes. Run the provided test script; ordinary `dotnet test` does not execute this suite. |
+| ADR-019 | Fail on a missing established root | A disconnected/moved folder must never look like deleting every file. An intentionally emptied existing folder still synchronizes removals. |
+| ADR-020 | No standalone local commits while offline | The current cycle fetches before planning and leaves offline work as original local files until connectivity returns. A durable offline journal can extend this later. |
+| ADR-021 | SDK 10.0.405 / runtime 10.0.16 for initial distribution | Use the serviced .NET 10 release documented in [Microsoft's release metadata](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json). Keep future distributions serviced and record the versions actually validated. |
+
+## Provider constraints
+
+Git repositories are version stores, and large, frequently changing binary libraries are expensive. File splitting does not change repository size, push limits, rate limits, acceptable-use policy or retention. In particular, [GitHub documents object, push and repository limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits); [GitLab describes quota-related push restrictions](https://docs.gitlab.com/user/project/repository/repository_size/). Verify current limits for the chosen host before production use.
+
+No provider-specific quotas are hard-coded into the protocol. The app surfaces Git push failure and retains the prior local baseline. Extremely large logical files can exceed a host's entire push limit even though every compressed part is below 50 MB. Multi-commit object uploads need a separate protocol design; v0.1 does not claim to solve this.
+
+## Existing license
+
+The initial repository contained the GNU GPL version 3 license. Keep it unchanged. The project metadata declares GPL-3.0-only; there was no owner-provided permission to relicense the project.
