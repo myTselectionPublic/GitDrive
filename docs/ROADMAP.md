@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v0.1 implementation is an evaluable Windows prototype. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.1.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
@@ -8,7 +8,7 @@ The v0.1 implementation is an evaluable Windows prototype. Priorities below pres
 - Test on a clean Windows x64 machine without an installed .NET runtime. Validate the portable bundle, tray behavior, sleep/wake, logout/shutdown, antivirus interactions and accessibility.
 - Add crash/fault injection at every transaction boundary, disk-full handling, interrupted archive capture, cancelled Git processes and file/directory replacement races.
 - Add a durable operation journal if stronger crash/rename guarantees are required. The baseline-last design is retryable, but multi-file application is not transactional.
-- Define provider quota/retention budgets and surface local/remote usage. Keep history pruning explicit and coordinated.
+- Define provider quota/retention budgets and surface local/remote usage. Explicit reviewed storage-branch history removal is implemented; hosted-provider/protection/retention behavior and multi-device coordination need further manual validation. Never schedule automatic pruning.
 - Add large-deletion review/recovery controls and a version-history restore UI. Current automatic removals follow the requested behavior directly.
 - Review namespace compatibility, Unicode equivalence and case-only rename handling on each target filesystem.
 - Perform independent security and data-loss review. Add corruption/fuzz tests for remote manifests and compressed content.

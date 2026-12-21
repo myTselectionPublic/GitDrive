@@ -2,15 +2,15 @@
 
 A Windows x64 desktop preview that synchronizes an ordinary folder with a Git repository. Ordinary files keep their original names and paths in Git and remain usable without GitDrive. Only files larger than 80 MB use split gzip archives under `.gitdrive/`.
 
-**Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, explicit GitHub browser sign-in, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
+**Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, explicit GitHub browser sign-in, local state re-initialization, reviewed storage-branch history removal, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
 
 **Preview boundaries:** files are fully downloaded; this is a folder, not a virtual filesystem or files-on-demand provider. There is no installer, Explorer overlay, version-history UI or mobile application yet. GitHub sign-in delegates to Git Credential Manager; other hosts use existing credential tools. Use a test folder and a dedicated storage branch while evaluating it. Automated synchronization tests use local Git remotes; hosted authentication requires manual validation with your account.
 
 ## Run
 
-The current preview is **v1.0.0** in `artifacts/v1.0.0/win-x64/GitDrive.Desktop.exe`, introducing readable repository storage (protocol v2). Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`.
+The current preview is **v1.1.0** in `artifacts/v1.1.0/win-x64/GitDrive.Desktop.exe`, using readable repository storage (protocol v2). Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`.
 
-Earlier hashed-only repositories and baselines are unsupported, as requested. Quit older GitDrive instances, use an empty/current-format branch and start with a fresh profile using `--data-dir`. Existing original files in your local folder can be uploaded to the new branch normally; there is no legacy reader or migration tool.
+Earlier hashed-only repositories and baselines are unsupported, as requested. Quit older GitDrive instances and use an empty/current-format branch. **Re-initialize** can archive obsolete local state for the same profile; a different folder/remote/branch still requires a separate `--data-dir`. Existing original files in your local folder can be uploaded normally; there is no legacy reader or migration tool.
 
 1. Create a private repository on your preferred Git host. Leave the `gitdrive` branch empty, or use an existing protocol-v2 GitDrive storage branch. Keep application source code on a different branch or repository.
 2. Open `GitDrive.Desktop.exe` and enter the remote, storage branch and local folder. If you have multiple Git accounts, enter the **Git account username** that has access to this repository. It can differ from the repository owner or organization name.
@@ -46,6 +46,17 @@ git -c credential.username=your-account ls-remote --heads https://github.com/OWN
 If the browser does not open, replace `--browser` with `--device --no-ui` in the login command. GCM prints a one-time code to enter at GitHub's device authorization page. Run that command in your normal interactive terminal; background-sync prompt restrictions must not be applied to this explicit device login.
 
 An empty successful `ls-remote` result is valid for an empty repository. Git's `user.name` and `user.email` select commit attribution; they do not choose the login account. If access still fails, verify repository permissions and any organization authorization requirements.
+
+## Repository tools
+
+Open **Repository tools** in the sidebar after saving a connection. Both actions stop the worker and acquire the exclusive profile lease before changing private state.
+
+- **Re-initialize** archives the owned private Git cache, baseline and staging directory under `%LOCALAPPDATA%\GitDrive\maintenance-backups\<id>`, then reconnects and starts normal synchronization. It keeps settings, profile identity and the complete local folder. Re-initialization itself does not change remote history; the subsequent normal sync can publish current local files. Backups are retained for manual recovery and consume disk space. Re-initialization is not a way to rebind a profile or read unsupported remote formats.
+- **Remove branch history…** prepares the reconciled current snapshot, including unsynced local files and conflict copies, without pushing. Review the repository, branch, file/conflict counts and commit count, then type the exact branch name. Confirmation replaces only that storage branch with one parentless commit. Other branches and tags remain. If the branch or local files change during review, prepare a new preview; branch protections may reject the operation. Successful completion resumes sync only if it was previously running. Coordinate other devices and reconnect them before further edits.
+
+A missing storage branch or an existing commit with an empty file tree is initialized from current local files, ignoring an obsolete baseline. This is different from a valid GitDrive manifest with zero files, which represents intentional deletions. A nonempty unsupported remote tree is still rejected.
+
+History removal changes branch ancestry; it does not guarantee permanent deletion or immediate quota reduction. Other branches/tags, forks, clones, hosting caches and local maintenance backups can retain old versions. Future changes create history again. See [GitHub's history-removal limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). The guarded update uses Git's [explicit expected-head force-with-lease](https://git-scm.com/docs/git-push).
 
 ## Large files
 
@@ -90,7 +101,7 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.0.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.1.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
 
 Each completed change set updates [CHANGELOG.md](CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. The complete workflow is recorded in [AGENTS.md](AGENTS.md).
 

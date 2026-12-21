@@ -47,15 +47,7 @@ public sealed class SyncSession : IDisposable
         lease = new(Path.Combine(dataDirectory, "sync.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         try
         {
-            var bindingPath = Path.Combine(dataDirectory, "binding.json");
-            var binding = new ProfileBinding(profile.RemoteUrl, profile.Branch, Path.GetFullPath(profile.Folder));
-            if (File.Exists(bindingPath))
-            {
-                SafeFileSystem.RejectReparsePoints(bindingPath);
-                var existing = JsonSerializer.Deserialize<ProfileBinding>(File.ReadAllText(bindingPath), JsonFiles.Options);
-                if (existing != binding) throw new IOException("This profile is bound to another folder or repository. Start with a new --data-dir.");
-            }
-            else File.WriteAllText(bindingPath, JsonSerializer.Serialize(binding, JsonFiles.Options));
+            ProfileIdentity.Bind(profile, dataDirectory);
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
@@ -68,5 +60,21 @@ public sealed class SyncSession : IDisposable
 
     public void Dispose() => lease.Dispose();
 
-    private sealed record ProfileBinding(string Remote, string Branch, string Folder);
+}
+
+internal static class ProfileIdentity
+{
+    public static void Bind(SyncProfile profile, string dataDirectory)
+    {
+        var path = Path.Combine(dataDirectory, "binding.json");
+        var binding = new Binding(profile.RemoteUrl, profile.Branch, Path.GetFullPath(profile.Folder));
+        if (File.Exists(path))
+        {
+            SafeFileSystem.RejectReparsePoints(path);
+            var existing = JsonSerializer.Deserialize<Binding>(File.ReadAllText(path), JsonFiles.Options);
+            if (existing != binding) throw new IOException("This profile is bound to another folder or repository. Start with a new --data-dir.");
+        }
+        else File.WriteAllText(path, JsonSerializer.Serialize(binding, JsonFiles.Options));
+    }
+    private sealed record Binding(string Remote, string Branch, string Folder);
 }

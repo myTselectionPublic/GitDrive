@@ -1,10 +1,11 @@
 # GitDrive storage protocol v2
 
-This is the normative repository layout for GitDrive 1.0.0. Ordinary files keep
+This is the normative repository layout for GitDrive 1.1.0, introduced in 1.0.0. Ordinary files keep
 their original paths and bytes in Git; only large files use archive fragments.
 The user explicitly removed the need for backwards compatibility or migration
 tooling. Protocol v1 and its old baselines are unsupported. Start with an empty
-or current-format storage branch and a fresh application profile.
+or current-format storage branch. A fresh profile or explicit local
+re-initialization can discard obsolete private state without migrating it.
 
 ## Branch layout
 
@@ -136,8 +137,14 @@ object/push/storage quotas still apply. Empty directories, timestamps, ACLs,
 alternate data streams, symlinks and junctions are not stored.
 
 Private `baseline.json` uses this versioned schema and means the last snapshot
-both published and applied. Unknown/corrupt baselines stop sync; they are never
-silently treated as empty.
+both published and applied. Unknown/corrupt baselines stop sync for initialized
+remotes. An absent branch or an existing commit with an empty Git tree has no
+managed deletion history; the engine ignores stale baseline bytes and uploads
+current local files against an empty comparison baseline. The in-memory
+`IsUninitialized` marker is never read from or written into manifest JSON.
+A valid zero-file manifest remains initialized and represents intentional
+deletions. Explicit re-initialization archives old local state without reading
+its format. Neither path interprets unsupported nonempty remote content.
 
 Application 1.0.0 introduces protocol v2 because older applications cannot read
 this layout. Protocol v1 readers/writers and migration tools are intentionally
@@ -146,3 +153,19 @@ Future incompatible protocol changes require a protocol-version increment,
 an application MAJOR bump and clear documentation; compatibility tooling is
 only added if requested. Never reinterpret an unsupported format as a new empty
 repository or overwrite its contents.
+
+## Optional branch history reset (application 1.1.0)
+
+The snapshot schema and protocol version remain v2. A user-reviewed reset
+publishes the reconciled current snapshot as a single parentless commit on
+the configured storage branch. Normal sync never rewrites ancestry. Exact
+branch-name confirmation, a matching local scan and an explicit observed-head
+force-with-lease guard the operation. Failed concurrency/protection checks
+require a fresh preview. Other branches/tags are preserved, and later sync
+changes create new versions as usual.
+
+This changes reachable history from that branch, not physical retention.
+Other refs, clones, forks, provider caches and private maintenance backups may
+retain old objects. No remote garbage collection, permanent deletion or
+immediate quota reduction is guaranteed. Re-initialization only archives local
+state; its subsequent ordinary synchronization does not rewrite remote history.

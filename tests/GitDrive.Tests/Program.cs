@@ -6,6 +6,11 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Missing remote and empty commits bootstrap local files despite stale state", TestEmptyRemoteRecovery),
+    ("A managed empty snapshot still propagates intentional deletions", TestManagedEmpty),
+    ("Re-initialize archives stale state, preserves files and honors the lease", TestReinitialize),
+    ("History reset retains the reviewed current files and only rewrites its branch", TestHistoryReset),
+    ("History reset rejects changed remote/local state and protected branches", TestHistoryResetGuards),
     ("Ordinary clones expose original files and accept manual Git edits", TestReadableRepository),
     ("Standalone PowerShell recovers numbered gzip parts and rejects unsafe input", TestStandaloneRecovery),
     ("Three-way changes, deletes and deterministic conflict copies", TestMerge),
@@ -31,6 +36,142 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestEmptyRemoteRecovery()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var device = Device(box, "a", remote);
+    await File.WriteAllTextAsync(box.At("a-visible/current.txt"), "current local content");
+    await device.Engine.SyncAsync();
+    await Git("--git-dir", remote, "update-ref", "-d", "refs/heads/gitdrive");
+    await JsonFiles.WriteAsync(box.At("a-state/baseline.json"), new { format = "gitdrive", version = 1, files = new Dictionary<string, object>() });
+    await device.Engine.SyncAsync();
+    Check(await File.ReadAllTextAsync(box.At("a-visible/current.txt")) == "current local content");
+    Check(await Git("--git-dir", remote, "show", "gitdrive:current.txt") == "current local content");
+    Check((await JsonFiles.ReadAsync<Manifest>(box.At("a-state/baseline.json"))).Version == 2);
+
+    var emptyRemote = box.At("empty-commit.git");
+    var seed = box.At("seed");
+    await Git("init", "--bare", "--initial-branch=gitdrive", emptyRemote);
+    await Git("init", "--initial-branch=gitdrive", seed);
+    await Git("-C", seed, "-c", "user.name=Tests", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Empty tree");
+    await Git("-C", seed, "push", emptyRemote, "HEAD:gitdrive");
+    using var other = Device(box, "b", emptyRemote);
+    await File.WriteAllTextAsync(box.At("b-visible/keep.txt"), "preserve me");
+    await JsonFiles.WriteAsync(box.At("b-state/baseline.json"), new { format = "gitdrive", version = 1, files = new Dictionary<string, object>() });
+    await other.Engine.SyncAsync();
+    Check(await Git("--git-dir", emptyRemote, "show", "gitdrive:keep.txt") == "preserve me");
+    Check(await Git("--git-dir", emptyRemote, "rev-list", "--count", "gitdrive") == "2", "Bootstrap must preserve the existing empty commit's history");
+}
+static async Task TestManagedEmpty()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "delete intentionally");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    File.Delete(box.At("b-visible/note"));
+    await b.Engine.SyncAsync();
+    await a.Engine.SyncAsync();
+    Check(!File.Exists(box.At("a-visible/note")), "A valid empty manifest must still represent deletions");
+}
+static async Task TestReinitialize()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    var profile = new SyncProfile(remote, "gitdrive", box.At("visible"));
+    using (var session = new SyncSession(profile, box.At("state"), true))
+    {
+        await File.WriteAllTextAsync(box.At("visible/keep.txt"), "keep original bytes");
+        await session.Engine.SyncAsync();
+        await Throws<IOException>(() => ProfileMaintenance.ReinitializeAsync(profile, box.At("state"), allowLocalRemoteForTests: true));
+    }
+    await JsonFiles.WriteAsync(box.At("state/settings.json"), profile);
+    await File.WriteAllTextAsync(box.At("state/baseline.json"), "{\"format\":\"gitdrive\",\"version\":1,\"files\":{}}");
+    var original = await Hashing.FileAsync(box.At("visible/keep.txt"));
+    var binding = await File.ReadAllTextAsync(box.At("state/binding.json"));
+    var settings = await File.ReadAllTextAsync(box.At("state/settings.json"));
+    var before = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    using (var held = new FileStream(box.At("state/baseline.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        await Throws<IOException>(() => ProfileMaintenance.ReinitializeAsync(profile, box.At("state"), allowLocalRemoteForTests: true));
+    Check(Directory.Exists(box.At("state/repository/.git")) && File.Exists(box.At("state/repository.owner")), "A failed move must restore prior state");
+    var reset = await ProfileMaintenance.ReinitializeAsync(profile, box.At("state"), allowLocalRemoteForTests: true);
+    Check(reset.ArchivedItems == 4 && Directory.Exists(Path.Combine(reset.BackupDirectory, "repository", ".git")));
+    Check(File.Exists(Path.Combine(reset.BackupDirectory, "baseline.json")) && !File.Exists(box.At("state/baseline.json")));
+    Check(await Hashing.FileAsync(box.At("visible/keep.txt")) == original);
+    Check(await File.ReadAllTextAsync(box.At("state/binding.json")) == binding && await File.ReadAllTextAsync(box.At("state/settings.json")) == settings);
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == before, "Re-initialize itself must not write remote history");
+    using (var session = new SyncSession(profile, box.At("state"), true)) await session.Engine.SyncAsync();
+    Check((await JsonFiles.ReadAsync<Manifest>(box.At("state/baseline.json"))).Version == 2);
+    Check(await Hashing.FileAsync(box.At("visible/keep.txt")) == original);
+}
+static async Task TestHistoryReset()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "first version");
+    await a.Engine.SyncAsync();
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "second version");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "unsynced local edit");
+    await File.WriteAllTextAsync(box.At("a-visible/added"), "unsynced addition");
+    await File.WriteAllTextAsync(box.At("b-visible/note"), "concurrent remote edit");
+    await b.Engine.SyncAsync();
+    var old = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    await Git("--git-dir", remote, "update-ref", "refs/heads/other", old);
+    await Git("--git-dir", remote, "update-ref", "refs/tags/archive", old);
+    var preview = await a.Engine.PrepareHistoryResetAsync();
+    Check(preview.Files == 3 && preview.Conflicts == 1 && preview.PreviousCommits >= 3);
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == old, "Preparation must never push");
+    await Throws<ArgumentException>(() => a.Engine.ApplyHistoryResetAsync(preview.Id, "wrong branch"));
+    await a.Engine.ApplyHistoryResetAsync(preview.Id, "gitdrive");
+    Check(await Git("--git-dir", remote, "rev-list", "--count", "gitdrive") == "1");
+    Check((await Git("--git-dir", remote, "rev-list", "--parents", "-n", "1", "gitdrive")).Split(' ').Length == 1);
+    Check(await Git("--git-dir", remote, "rev-parse", "refs/heads/other") == old && await Git("--git-dir", remote, "rev-parse", "refs/tags/archive") == old);
+    Check(await File.ReadAllTextAsync(box.At("a-visible/note")) == "concurrent remote edit");
+    Check(await File.ReadAllTextAsync(Directory.GetFiles(box.At("a-visible"), "*conflict*").Single()) == "unsynced local edit");
+    Check(await File.ReadAllTextAsync(box.At("a-visible/added")) == "unsynced addition");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(await Git("--git-dir", remote, "rev-list", "--count", "gitdrive") == "1", "No-op reconnect must not reintroduce old history");
+}
+static async Task TestHistoryResetGuards()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "base");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    var preview = await a.Engine.PrepareHistoryResetAsync();
+    await File.WriteAllTextAsync(box.At("b-visible/peer"), "peer update");
+    await b.Engine.SyncAsync();
+    var current = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    await Throws<IOException>(() => a.Engine.ApplyHistoryResetAsync(preview.Id, "gitdrive"));
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == current, "The exact lease must reject a newer remote");
+    await Throws<InvalidOperationException>(() => a.Engine.ApplyHistoryResetAsync(preview.Id, "gitdrive"));
+    preview = await a.Engine.PrepareHistoryResetAsync();
+    await File.WriteAllTextAsync(box.At("a-visible/note"), "edited after review");
+    await Throws<IOException>(() => a.Engine.ApplyHistoryResetAsync(preview.Id, "gitdrive"));
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == current);
+    Check(await File.ReadAllTextAsync(box.At("a-visible/note")) == "edited after review");
+    preview = await a.Engine.PrepareHistoryResetAsync();
+    await Git("--git-dir", remote, "config", "receive.denyNonFastForwards", "true");
+    await Throws<IOException>(() => a.Engine.ApplyHistoryResetAsync(preview.Id, "gitdrive"));
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == current, "Server rejection must preserve the remote head");
+}
 
 static async Task TestGitAccounts()
 {

@@ -27,6 +27,8 @@ public partial class MainWindow : Window
     private bool changing;
     private readonly CancellationTokenSource lifetime = new();
     private Task? authentication;
+    private Task? maintenance;
+    private HistoryResetWindow? historyDialog;
 
     public MainWindow(string dataDirectory, bool noStart, string? smokeOutput)
     {
@@ -60,6 +62,24 @@ public partial class MainWindow : Window
                 using (var stream = File.Create(smokeOutput)) encoder.Save(stream);
                 using (var trayBitmap = trayIcon.ToBitmap())
                     trayBitmap.Save(Path.Combine(Path.GetDirectoryName(smokeOutput)!, "tray-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
+                RepositoryTools.IsExpanded = true;
+                RepositoryTools.BringIntoView();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                SaveVisual((FrameworkElement)Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "repository-tools.png"));
+                var sample = new HistoryResetPreview(Guid.NewGuid(), "https://github.com/example/GitDrive.git", "gitdrive", 6, 0, 42, new string('a', 40));
+                var preview = new HistoryResetWindow(sample) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+                preview.Show();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                if (preview.ConfirmButton.IsEnabled) throw new InvalidOperationException("History confirmation must start disabled.");
+                preview.ConfirmationBox.Text = "wrong";
+                if (preview.ConfirmButton.IsEnabled) throw new InvalidOperationException("Incorrect branch confirmation was accepted.");
+                preview.ConfirmationBox.Text = sample.Branch.ToUpperInvariant();
+                if (preview.ConfirmButton.IsEnabled) throw new InvalidOperationException("Branch confirmation must be case-sensitive.");
+                preview.ConfirmationBox.Text = sample.Branch;
+                if (!preview.ConfirmButton.IsEnabled) throw new InvalidOperationException("Correct branch confirmation was rejected.");
+                preview.ConfirmationBox.Text = "";
+                SaveVisual((FrameworkElement)preview.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "history-reset-preview.png"));
+                preview.Close();
                 await ExitAsync();
                 return;
             }
@@ -78,6 +98,16 @@ public partial class MainWindow : Window
             }
             catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
         };
+    }
+
+    private static void SaveVisual(FrameworkElement visual, string path)
+    {
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth), (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e) => await StartAsync();
@@ -141,6 +171,119 @@ public partial class MainWindow : Window
     {
         if (SignInButton is not null && GitUsernameBox is not null)
             SignInButton.IsEnabled = !changing && !exiting && GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim()) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text);
+        if (ReinitializeButton is not null && RemoveHistoryButton is not null)
+            ReinitializeButton.IsEnabled = RemoveHistoryButton.IsEnabled = saved is not null && !changing && !exiting;
+    }
+
+    private SyncProfile ReadProfile()
+    {
+        if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
+        var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim());
+        profile.Validate(dataDirectory);
+        return profile;
+    }
+
+    private void RepositoryTools_Click(object sender, RoutedEventArgs e)
+    {
+        RepositoryTools.IsExpanded = true;
+        RepositoryTools.BringIntoView();
+    }
+
+    private async void Reinitialize_Click(object sender, RoutedEventArgs e)
+    {
+        if (changing || saved is null) return;
+        if (System.Windows.MessageBox.Show(this,
+            $"Rebuild local GitDrive state and reconnect?\n\nRepository: {saved.RemoteUrl}\nBranch: {saved.Branch}\n\nYour local folder and remote history are kept. The private cache and old baseline are archived locally, then normal synchronization restarts.",
+            "Re-initialize GitDrive", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        maintenance = ReinitializeAsync();
+        await maintenance;
+        maintenance = null;
+    }
+
+    private void BeginMaintenance()
+    {
+        changing = true;
+        StartButton.IsEnabled = PauseButton.IsEnabled = SyncButton.IsEnabled = false;
+        UpdateSignInAvailability();
+    }
+
+    private void EndMaintenance()
+    {
+        changing = false;
+        if (exiting) return;
+        StartButton.IsEnabled = worker is null;
+        PauseButton.IsEnabled = SyncButton.IsEnabled = worker is not null;
+        StartButton.Content = worker is null ? "Resume syncing" : "Syncing enabled";
+        UpdateSignInAvailability();
+    }
+
+    private async Task ReinitializeAsync()
+    {
+        BeginMaintenance();
+        var success = false;
+        try
+        {
+            var profile = ReadProfile();
+            await StopAsync();
+            ShowStatus(new("Rebuilding local sync state…"));
+            var result = await Task.Run(() => ProfileMaintenance.ReinitializeAsync(profile, dataDirectory, lifetime.Token), lifetime.Token);
+            await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile, lifetime.Token);
+            saved = profile;
+            ShowStatus(new($"Local state re-initialized. Previous cache/baseline: {result.BackupDirectory}"));
+            success = true;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
+        finally { EndMaintenance(); }
+        if (success && !exiting) await StartAsync();
+    }
+
+    private async void RemoveHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (changing || saved is null) return;
+        maintenance = RemoveHistoryAsync();
+        await maintenance;
+        maintenance = null;
+    }
+
+    private async Task RemoveHistoryAsync()
+    {
+        var resume = worker is not null;
+        var allowResume = false;
+        BeginMaintenance();
+        try
+        {
+            var profile = ReadProfile();
+            await StopAsync();
+            await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile, lifetime.Token);
+            saved = profile;
+            using var operation = new SyncSession(profile, dataDirectory);
+            ShowStatus(new("Preparing current files for history review…"));
+            var preview = await Task.Run(() => operation.Engine.PrepareHistoryResetAsync(lifetime.Token), lifetime.Token);
+            if (exiting) return;
+            historyDialog = new HistoryResetWindow(preview) { Owner = this };
+            var confirmed = historyDialog.ShowDialog() == true;
+            var branch = historyDialog.ConfirmedBranch;
+            historyDialog = null;
+            if (!confirmed)
+            {
+                ShowStatus(new("History reset cancelled. Remote history was kept."));
+                allowResume = true;
+                return;
+            }
+            ShowStatus(new("Replacing storage-branch history with the reviewed snapshot…"));
+            var result = await Task.Run(() => operation.Engine.ApplyHistoryResetAsync(preview.Id, branch, lifetime.Token), lifetime.Token);
+            ShowStatus(new("Branch history reset to one current snapshot", Result: result));
+            allowResume = true;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
+        finally
+        {
+            historyDialog = null;
+            EndMaintenance();
+            if (allowResume && resume && !exiting) await StartAsync();
+        }
     }
 
     private async void SignIn_Click(object sender, RoutedEventArgs e)
@@ -248,7 +391,9 @@ public partial class MainWindow : Window
         exiting = true;
         IsEnabled = false;
         await lifetime.CancelAsync();
+        historyDialog?.Close();
         if (authentication is not null) await authentication;
+        if (maintenance is not null) await maintenance;
         await StopAsync();
         tray?.Dispose();
         trayIcon.Dispose();

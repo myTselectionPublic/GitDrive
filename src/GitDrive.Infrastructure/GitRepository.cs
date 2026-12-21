@@ -5,9 +5,11 @@ using GitDrive.Core;
 namespace GitDrive.Infrastructure;
 
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
-public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null) : ISyncRepository
+public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null) : ISyncRepository, IRepositoryMaintenance
 {
     private bool initialized;
+    private bool refreshed;
+    private string? remoteHead;
     private readonly ObjectStore content = contentStore ?? new(root, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(root))!, "staging"));
 
     private async Task InitializeAsync(CancellationToken cancellationToken)
@@ -63,10 +65,20 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
             await RunAsync(["update-ref", "-d", $"refs/heads/{branch}"], cancellationToken);
             await RunAsync(["read-tree", "--empty"], cancellationToken);
             ClearUnwantedFiles([]);
-            return new();
+            remoteHead = null;
+            refreshed = true;
+            return new() { IsUninitialized = true };
         }
         await RunAsync(["fetch", "--no-tags", "--no-recurse-submodules", "origin", $"refs/heads/{branch}"], cancellationToken);
         var tree = await RunAsync(["ls-tree", "-r", "-z", "FETCH_HEAD"], cancellationToken);
+        remoteHead = (await RunAsync(["rev-parse", "FETCH_HEAD"], cancellationToken)).Output.Trim();
+        refreshed = true;
+        if (tree.Output.Length == 0)
+        {
+            ClearUnwantedFiles([]);
+            await RunAsync(["reset", "--hard", remoteHead], cancellationToken);
+            return new() { IsUninitialized = true };
+        }
         var version = RepositoryLayout.ValidateTree(tree.Output);
         var paths = tree.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(line => line[(line.IndexOf('\t') + 1)..]).ToHashSet(StringComparer.Ordinal);
         ClearUnwantedFiles(paths);
@@ -96,6 +108,21 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
 
     public async Task<bool> PublishAsync(Manifest manifest, CancellationToken cancellationToken)
     {
+        await StageSnapshotAsync(manifest, cancellationToken);
+        var difference = await RunAsync(["diff", "--cached", "--quiet"], cancellationToken, allowFailure: true);
+        if (difference.Code == 0) return true;
+        if (difference.Code != 1) throw new IOException("Could not inspect staged Git changes.");
+        await RunAsync(["commit", "-m", $"GitDrive: synchronize {manifest.Files.Count} file(s)"], cancellationToken);
+        var pushed = await RunAsync(["push", "--porcelain", "origin", $"HEAD:refs/heads/{branch}"], cancellationToken, allowFailure: true);
+        if (pushed.Code == 0) return true;
+        var detail = pushed.Output + pushed.Error;
+        if (detail.Contains("[rejected]", StringComparison.OrdinalIgnoreCase) &&
+            (detail.Contains("fetch first", StringComparison.OrdinalIgnoreCase) || detail.Contains("non-fast-forward", StringComparison.OrdinalIgnoreCase))) return false;
+        throw new IOException(GitErrorMessages.Describe("push", remoteUrl, gitUsername, pushed.Error));
+    }
+
+    private async Task<string> StageSnapshotAsync(Manifest manifest, CancellationToken cancellationToken)
+    {
         manifest.Validate();
         // Freeze all payloads outside the checkout before a layout change, rename or pruning.
         foreach (var entry in manifest.Files.Values)
@@ -116,16 +143,34 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
         var indexTree = await RunAsync(["write-tree"], cancellationToken);
         if (RepositoryLayout.ValidateTree((await RunAsync(["ls-tree", "-r", "-z", indexTree.Output.Trim()], cancellationToken)).Output) != manifest.Version)
             throw new InvalidDataException("Staged storage layout does not match its manifest.");
-        var difference = await RunAsync(["diff", "--cached", "--quiet"], cancellationToken, allowFailure: true);
-        if (difference.Code == 0) return true;
-        if (difference.Code != 1) throw new IOException("Could not inspect staged Git changes.");
-        await RunAsync(["commit", "-m", $"GitDrive: synchronize {manifest.Files.Count} file(s)"], cancellationToken);
-        var pushed = await RunAsync(["push", "--porcelain", "origin", $"HEAD:refs/heads/{branch}"], cancellationToken, allowFailure: true);
-        if (pushed.Code == 0) return true;
-        var detail = pushed.Output + pushed.Error;
-        if (detail.Contains("[rejected]", StringComparison.OrdinalIgnoreCase) &&
-            (detail.Contains("fetch first", StringComparison.OrdinalIgnoreCase) || detail.Contains("non-fast-forward", StringComparison.OrdinalIgnoreCase))) return false;
-        throw new IOException(GitErrorMessages.Describe("push", remoteUrl, gitUsername, pushed.Error));
+        return indexTree.Output.Trim();
+    }
+
+    public async Task<HistoryCommit> PrepareHistoryResetAsync(Manifest manifest, CancellationToken cancellationToken)
+    {
+        if (!refreshed) throw new InvalidOperationException("Refresh the repository before preparing a history reset.");
+        var tree = await StageSnapshotAsync(manifest, cancellationToken);
+        var count = remoteHead is null ? 0 : int.Parse((await RunAsync(["rev-list", "--count", remoteHead], cancellationToken)).Output.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        // commit-tree without -p produces a parentless commit; preparation never pushes it.
+        var commit = (await RunAsync(["commit-tree", tree, "-m", "GitDrive: keep current files, remove previous history"], cancellationToken)).Output.Trim();
+        return new(remoteUrl, branch, remoteHead, commit, count);
+    }
+
+    public async Task ApplyHistoryResetAsync(HistoryCommit commit, CancellationToken cancellationToken)
+    {
+        if (commit.RemoteUrl != remoteUrl || commit.Branch != branch || commit.RootCommit.Length is not (40 or 64) || !commit.RootCommit.All(Uri.IsHexDigit))
+            throw new ArgumentException("The reviewed snapshot belongs to a different repository or branch.");
+        var lease = $"--force-with-lease=refs/heads/{branch}:{commit.ExpectedHead ?? ""}";
+        var result = await RunAsync(["push", "--porcelain", lease, "origin", $"{commit.RootCommit}:refs/heads/{branch}"], cancellationToken, allowFailure: true);
+        if (result.Code != 0)
+        {
+            var actual = await RunAsync(["ls-remote", "--heads", "origin", $"refs/heads/{branch}"], cancellationToken, allowFailure: true);
+            if (actual.Code != 0 || !actual.Output.StartsWith(commit.RootCommit + "\t", StringComparison.Ordinal))
+                throw new IOException("History reset was rejected or could not be confirmed. The remote may have changed, or branch protection may forbid rewriting it. Refresh and review a new snapshot before retrying.");
+        }
+        await RunAsync(["update-ref", $"refs/heads/{branch}", commit.RootCommit], cancellationToken);
+        await RunAsync(["reset", "--hard", commit.RootCommit], cancellationToken);
+        remoteHead = commit.RootCommit;
     }
 
     private void ClearUnwantedFiles(HashSet<string> keep)

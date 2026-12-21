@@ -27,6 +27,8 @@ public sealed class Manifest
     private readonly SortedDictionary<string, FileEntry> files = new(StringComparer.Ordinal);
     public string Format { get; init; } = "gitdrive";
     public int Version { get; init; } = StorageFormat.Version;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsUninitialized { get; init; }
     public SortedDictionary<string, FileEntry> Files
     {
         get => files;

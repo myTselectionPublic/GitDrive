@@ -13,6 +13,7 @@
         <StackPanel Grid.Row="1" Margin="0,45,0,0">
           <Border Background="#24415F" CornerRadius="7" Padding="14,12"><TextBlock Text="◉   Overview" Foreground="White" FontWeight="SemiBold" /></Border>
           <Button Content="↗   Open GitDrive folder" Click="OpenFolder_Click" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,18" />
+          <Button Content="⚙   Repository tools" Click="RepositoryTools_Click" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />
         </StackPanel>
         <StackPanel Grid.Row="3">
           <Border Background="#28435E" CornerRadius="5" HorizontalAlignment="Left" Padding="8,4"><TextBlock Text="WINDOWS  x64" Foreground="#B8D7FF" FontSize="10" FontWeight="Bold" /></Border>
@@ -64,6 +65,15 @@
             <StackPanel Orientation="Horizontal"><Button x:Name="StartButton" Content="Connect and start" Background="#286FE3" Foreground="White" Click="Start_Click" /><Button x:Name="PauseButton" Content="Pause" Margin="10,0,0,0" Click="Pause_Click" IsEnabled="False" /></StackPanel>
           </StackPanel>
         </Border>
+        <Expander x:Name="RepositoryTools" Header="Repository tools" Margin="0,18,0,0" Padding="4" Foreground="{StaticResource Ink}">
+          <StackPanel Margin="0,12,0,4">
+            <TextBlock Text="Re-initialize repairs local sync state and reconnects. Remove history retains one current snapshot on the configured storage branch." TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,12" />
+            <StackPanel Orientation="Horizontal">
+              <Button x:Name="ReinitializeButton" Content="Re-initialize" Click="Reinitialize_Click" IsEnabled="False" />
+              <Button x:Name="RemoveHistoryButton" Content="Remove branch history…" Click="RemoveHistory_Click" IsEnabled="False" Background="#F7E5DF" Foreground="#943F33" Margin="10,0,0,0" />
+            </StackPanel>
+          </StackPanel>
+        </Expander>
         <Grid Margin="0,22,0,10"><TextBlock Text="Recent activity" FontSize="16" FontWeight="SemiBold" /><TextBlock Text="LOCAL TIME" HorizontalAlignment="Right" Foreground="{StaticResource Muted}" FontSize="10" VerticalAlignment="Center" /></Grid>
         <ListBox x:Name="ActivityList" Height="100" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Muted}" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style></ListBox.ItemContainerStyle>

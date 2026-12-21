@@ -2,6 +2,18 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.1.0
+
+Compatible maintenance features and empty-repository recovery; storage protocol v2 is unchanged.
+
+- Fixed synchronization against an existing empty Git tree or a removed storage branch when an obsolete local baseline remains. Current local files bootstrap the branch; valid zero-file GitDrive snapshots still propagate intentional deletions.
+- Added **Repository tools → Re-initialize**. Archive the owned private cache, baseline and staging under the profile lease, preserve originals/settings/binding, roll back failed moves and restart ordinary synchronization. Recovery backups are retained locally.
+- Added **Remove branch history…**, scoped to the configured storage branch as requested. Preview the reconciled snapshot and counts, preserve pending files/conflict copies, require the exact typed branch name and publish one parentless commit with an explicit observed-head lease.
+- Preserve other branches/tags. Reject changed local/remote state, consumed previews and server protection failures; do not retry stale history-reset consent. Explain retained copies/provider caches and the absence of permanent deletion/quota guarantees.
+- Extended the packaged UI smoke check with repository-tool/history-dialog renders and exact, case-sensitive confirmation checks. Updated regeneration, architecture, protocol and decision records.
+
+Validation: full Release build passed with zero warnings/errors; 20/20 isolated regression checks passed, including re-initialization rollback, empty-tree recovery, unsynced conflicts, branch/tag scope and concurrent/protected-reset rejection. Self-contained Windows x64 publish and UI/resource smoke checks passed. Read-only live diagnostics confirmed an empty remote tree and stale local v1 state; no live reset/history rewrite was performed. See [docs/VALIDATION.md](docs/VALIDATION.md).
+
 ## 1.0.0
 
 Breaking storage change: protocol v2 keeps ordinary files directly usable in Git. The application remains a Windows preview; the major version reflects the changed persistent contract.

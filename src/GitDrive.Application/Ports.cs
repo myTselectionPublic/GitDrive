@@ -9,6 +9,15 @@ public interface ISyncRepository
     Task<bool> PublishAsync(Manifest manifest, CancellationToken cancellationToken);
 }
 
+public sealed record HistoryCommit(string RemoteUrl, string Branch, string? ExpectedHead, string RootCommit, int PreviousCommits);
+public sealed record HistoryResetPreview(Guid Id, string RemoteUrl, string Branch, int Files, int Conflicts, int PreviousCommits, string NewCommit);
+
+public interface IRepositoryMaintenance
+{
+    Task<HistoryCommit> PrepareHistoryResetAsync(Manifest manifest, CancellationToken cancellationToken);
+    Task ApplyHistoryResetAsync(HistoryCommit commit, CancellationToken cancellationToken);
+}
+
 public interface IContentStore
 {
     Task<FileEntry> CaptureAsync(string sourcePath, Fingerprint expected, CancellationToken cancellationToken);

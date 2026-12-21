@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-GitDrive 1.0.0 is a Windows x64 preview that synchronizes complete local files with a dedicated Git branch. Protocol v2 keeps ordinary files directly readable at their original Git paths and archives only files over 80 MB. A local materialized folder provides the transparent file view; metadata and archive fragments never appear there. There is no filesystem driver, drive-letter mount or placeholder hydration. Previous storage formats are unsupported; compatibility and migration tooling were explicitly excluded by the user.
+GitDrive 1.1.0 is a Windows x64 preview that synchronizes complete local files with a dedicated Git branch. Protocol v2 keeps ordinary files directly readable at their original Git paths and archives only files over 80 MB. A local materialized folder provides the transparent file view; metadata and archive fragments never appear there. There is no filesystem driver, drive-letter mount or placeholder hydration. Previous storage formats are unsupported; compatibility and migration tooling were explicitly excluded by the user.
 
 Git is the transport, version store and concurrency boundary. HTTPS/SSH support comes from native Git rather than a GitHub/GitLab API. Provider-specific authentication and quota displays can be added as adapters without changing the domain model.
 
@@ -37,6 +37,7 @@ Desktop owns its visual assets. A canonical SVG under `Assets/` generates a comm
   baseline.json                     # last published AND applied manifest
   sync.lock                         # exclusive FileStream lease
   repository.owner                  # cache ownership / remote / branch marker
+  maintenance-backups/<id>/          # archived local cache, owner, baseline and staging after reset
   disabled-hooks/                   # empty hooks directory
   staging/                          # private capture/restore spools and verified object cache
     objects/<prefix>/<sha256>/       # never committed to Git
@@ -66,8 +67,8 @@ For HTTPS remotes on github.com, the desktop provides a user-initiated browser s
 
 ```mermaid
 flowchart TD
-  B[Load last applied baseline B] --> F[Fetch and validate remote R]
-  F --> L[Scan complete local namespace L]
+  F[Fetch and validate remote R] --> B[Load baseline B or use empty B for uninitialized remote]
+  B --> L[Scan complete local namespace L]
   L --> M[Three-way reconcile B / L / R]
   M --> C[Capture local content and validate desired manifest]
   C --> P[Commit and push without force]
@@ -82,7 +83,23 @@ Publication precedes local materialization. A rejected push does not change the 
 
 There is no distributed transaction across the Git host, local files and baseline. The design provides conservative, retryable reconciliation; it does not claim that a multi-file application is atomic. If a local file changes partway through applying a large batch, earlier operations can have completed. The old baseline and remote snapshot let the next pass recover. Rename/write locking closes ordinary Windows writer races, but an external process that deliberately replaces directories or renames a target while handles permit deletion is outside the current guarantee.
 
-The remote branch is fetched before each publication attempt. A failed non-fast-forward push discards only private pending Git state, fetches the new tip and computes a fresh merge using the same baseline. No force push, text merge, rebase or history rewrite is used. Because originals remain local until publication succeeds, unpublished captures can be recreated.
+The remote branch is fetched before each publication attempt. A failed non-fast-forward push discards only private pending Git state, fetches the new tip and computes a fresh merge using the last applied baseline. Normal sync uses no force push, text merge, rebase or history rewrite. Because originals remain local until publication succeeds, unpublished captures can be recreated.
+
+An absent branch or an existing commit with an empty file tree returns an in-memory `Manifest.IsUninitialized` marker. The marker is ignored by JSON serialization/deserialization and does not change protocol v2. Only in this case does the engine skip baseline loading and compare against an empty baseline: the remote has no managed deletion history. Current local files are uploaded, and an existing empty commit remains a normal ancestor. A valid GitDrive manifest with zero logical files is initialized and propagates intentional deletions. Nonempty unsupported trees still fail before visible files change.
+
+## Explicit repository maintenance
+
+Desktop's Repository tools pause/dispose the worker before acquiring a maintenance session. Long scans/archive work run off the UI thread, while application exit cancels the operation, closes the review dialog and waits for cleanup. The same exclusive profile lease prevents overlap with another session.
+
+`ProfileMaintenance.ReinitializeAsync` is an Infrastructure operation. It validates profile identity, owned cache marker, absolute containment and reparse safety, then moves the private repository, owner marker, baseline and staging into a unique `maintenance-backups/<id>` directory. Completed moves are rolled back in reverse order if a later move fails. It never removes originals, settings, binding or remote refs. The desktop then starts ordinary sync, which can publish pending local files. Backups remain on disk for recovery and can retain previous versions. This discards opaque obsolete local state; it does not parse/migrate unsupported metadata or change the profile's bound identity.
+
+History removal has a separate Application workflow through `IRepositoryMaintenance`, keeping Git details in Infrastructure. Preparation fetches the observed remote head, loads the appropriate baseline, scans/reconciles local/remote changes and freezes the desired snapshot. Infrastructure writes its tree and creates a parentless commit using `commit-tree` without `-p`, without pushing or changing remote refs. The engine retains the snapshot, local fingerprints and proposal privately and exposes only an opaque ID plus review details.
+
+The modal review shows remote URL, branch, logical file/conflict counts, reachable commit count and the prepared commit. Exact ordinal branch-name confirmation and a fresh matching local scan are required. The confirmed attempt is consumed once. Infrastructure pushes only `<new-root>:refs/heads/<branch>` with `--force-with-lease=refs/heads/<branch>:<observed-head>`; it never relies on a tracking ref for the lease. A changed remote or branch protection rejects the update and requires a new review. On an unsuccessful push response, a read-only head check can confirm the exact proposed root was accepted. Other branches/tags are untouched. See [Git's explicit lease contract](https://git-scm.com/docs/git-push).
+
+After accepted publication, guarded materialization and baseline saving follow the same safety rules as normal sync. A later local failure reports that the branch was already reset and that local synchronization needs retrying. Normal sync resumes only if it was previously running; a failed operation leaves it paused. Subsequent changes create normal history again. Two-client reconnect/no-op behavior is covered locally; coordinate devices before rewriting a shared branch.
+
+Removing ancestry is not physical erasure: preserved refs, clones, forks, provider caches and local backups can retain content. No remote garbage collection or permanent deletion/quota guarantee is provided. See [GitHub's retention limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
 
 ## Reconciliation rules
 
@@ -110,7 +127,7 @@ The combined namespace is validated before publishing. Case-insensitive collisio
 - Restore each incoming file into a generated temporary file in the visible root. Verify all archives and originals before deleting/replacing user files. Temporary names start with `.gitdrive-tmp-` and are excluded from scans.
 - Rescan after staging. If the namespace/content changed, abandon staged files without advancing the baseline. Immediately before each existing-file mutation, hold a Windows handle denying writes, compare content again, then delete/rename. New destinations use non-overwriting moves.
 - Never recursively delete a visible folder. Remove only files present in the scanned namespace and empty parent directories created by those paths.
-- JSON writes flush the temporary file, then rename it into place. Malformed or unsupported baseline data stops synchronization; it is not silently discarded.
+- JSON writes flush the temporary file, then rename it into place. Malformed or unsupported baseline data stops synchronization for initialized remotes; an uninitialized remote deliberately bootstraps current local files. Explicit re-initialization archives baseline bytes without interpreting them.
 
 Validation protects against malformed/untrusted repository paths and objects, but the prototype has not undergone independent security review or fault-injection for every filesystem race.
 

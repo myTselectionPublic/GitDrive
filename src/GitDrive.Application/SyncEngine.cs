@@ -5,16 +5,19 @@ namespace GitDrive.Application;
 public sealed class SyncEngine(ISyncRepository repository, IContentStore content, IWorkspace workspace, ISyncState state)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+    private PreparedReset? preparedReset;
 
     public async Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default)
     {
         await gate.WaitAsync(cancellationToken);
         try
         {
-            var baseline = await state.LoadAsync(cancellationToken);
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 var remote = await repository.RefreshAsync(cancellationToken);
+                // A missing/uninitialized remote has no deletion history. Upload current local
+                // files rather than applying a stale baseline's files as remote deletions.
+                var baseline = remote.IsUninitialized ? new Manifest() : await state.LoadAsync(cancellationToken);
                 var local = await workspace.ScanAsync(cancellationToken);
                 var plan = MergePlanner.Plan(baseline, local, remote);
                 var desired = new Manifest { Version = remote.Version };
@@ -46,4 +49,68 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
         }
         finally { gate.Release(); }
     }
+
+    public async Task<HistoryResetPreview> PrepareHistoryResetAsync(CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            preparedReset = null;
+            var maintenance = repository as IRepositoryMaintenance ?? throw new NotSupportedException("This repository does not support history reset.");
+            var remote = await repository.RefreshAsync(cancellationToken);
+            var baseline = remote.IsUninitialized ? new Manifest() : await state.LoadAsync(cancellationToken);
+            var local = await workspace.ScanAsync(cancellationToken);
+            var plan = MergePlanner.Plan(baseline, local, remote);
+            var desired = new Manifest();
+            var captured = new Dictionary<Fingerprint, FileEntry>();
+            foreach (var existing in remote.Files.Values) captured.TryAdd(existing.Fingerprint, existing);
+            foreach (var (path, file) in plan.Files)
+            {
+                if (file.RemoteEntry is not null) desired.Files[path] = file.RemoteEntry;
+                else
+                {
+                    if (!captured.TryGetValue(file.Fingerprint, out var entry))
+                    {
+                        entry = await content.CaptureAsync(PathRules.Resolve(workspace.Root, file.SourcePath), file.Fingerprint, cancellationToken);
+                        captured[file.Fingerprint] = entry;
+                    }
+                    desired.Files[path] = entry;
+                }
+            }
+            desired.Validate();
+            var commit = await maintenance.PrepareHistoryResetAsync(desired, cancellationToken);
+            var preview = new HistoryResetPreview(Guid.NewGuid(), commit.RemoteUrl, commit.Branch, desired.Files.Count, plan.Conflicts, commit.PreviousCommits, commit.RootCommit);
+            preparedReset = new(preview, commit, desired, local);
+            return preview;
+        }
+        finally { gate.Release(); }
+    }
+
+    public async Task<SyncResult> ApplyHistoryResetAsync(Guid previewId, string confirmedBranch, CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var prepared = preparedReset;
+            if (prepared is null || prepared.Preview.Id != previewId) throw new InvalidOperationException("Prepare and review a new history reset first.");
+            if (!string.Equals(confirmedBranch, prepared.Preview.Branch, StringComparison.Ordinal))
+                throw new ArgumentException("Type the exact storage branch name to confirm removing its history.");
+            preparedReset = null; // A confirmed attempt is one-shot, including a rejected lease.
+            var current = await workspace.ScanAsync(cancellationToken);
+            if (current.Count != prepared.Local.Count || current.Any(pair => prepared.Local.GetValueOrDefault(pair.Key) != pair.Value))
+                throw new IOException("Local files changed during the preview. Review a new snapshot before removing history.");
+            await ((IRepositoryMaintenance)repository).ApplyHistoryResetAsync(prepared.Commit, cancellationToken);
+            try
+            {
+                await workspace.ApplyAsync(prepared.Desired, prepared.Local, content, cancellationToken);
+                await state.SaveAsync(prepared.Desired, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            { throw new IOException("Branch history was reset, but local synchronization needs a retry. Your local edits are retained. " + exception.Message, exception); }
+            return new(prepared.Desired.Files.Count, prepared.Preview.Conflicts, DateTimeOffset.Now);
+        }
+        finally { gate.Release(); }
+    }
+
+    private sealed record PreparedReset(HistoryResetPreview Preview, HistoryCommit Commit, Manifest Desired, IReadOnlyDictionary<string, Fingerprint> Local);
 }
