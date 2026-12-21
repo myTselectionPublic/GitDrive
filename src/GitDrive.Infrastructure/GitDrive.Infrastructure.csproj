@@ -4,4 +4,7 @@
     <EmbeddedResource Include="Recovery/restore.ps1" LogicalName="GitDrive.Recovery.restore.ps1" />
     <EmbeddedResource Include="Recovery/RECOVERY.md" LogicalName="GitDrive.Recovery.RECOVERY.md" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RequireBundledTools)' == 'true'">
+    <AssemblyMetadata Include="GitDrive.RequireBundledTools" Value="true" />
+  </ItemGroup>
 </Project>

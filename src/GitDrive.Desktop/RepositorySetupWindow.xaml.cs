@@ -46,9 +46,16 @@ public partial class RepositorySetupWindow : Window
         UpdateToolText();
         UpdateControls();
     }
-    private void UpdateToolText() => ToolText.Text = Provider == "github"
-        ? "Browser sign-in uses the official GitHub CLI (gh). Install it once, then reopen GitDrive."
-        : "Browser sign-in uses the official GitLab CLI (glab), including its Git credential helper. Install the latest release, then reopen GitDrive.";
+    private void UpdateToolText()
+    {
+        var bundled = NativeTools.HasBundle();
+        DownloadButton.Visibility = bundled ? Visibility.Collapsed : Visibility.Visible;
+        ToolText.Text = bundled
+            ? $"Git and the official {(Provider == "github" ? "GitHub" : "GitLab")} tools are included. No separate installation is needed."
+            : Provider == "github"
+                ? "Development build: browser sign-in requires GitHub CLI (gh) on PATH. The complete Windows package includes it."
+                : "Development build: browser sign-in requires GitLab CLI (glab) on PATH. The complete Windows package includes it.";
+    }
     private void Details_Changed(object sender, TextChangedEventArgs e) { if (CreateButton is not null) UpdateControls(); }
     private void UpdateControls()
     {

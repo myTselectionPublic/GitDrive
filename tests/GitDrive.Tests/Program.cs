@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("App-relative tools take priority and incomplete bundles fail closed", TestBundledToolResolution),
     ("Both providers sign in through the browser and create private empty repositories", TestRepositoryCreation),
     ("Creation rejects changed accounts, unverified repositories and uncertain failures", TestRepositoryCreationGuards),
     ("Provider credentials stay scoped and plaintext fallback is rejected", TestProviderCredentials),
@@ -42,6 +43,41 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestBundledToolResolution()
+{
+    using var box = new TestDirectory();
+    var app = box.At("application space-é");
+    Directory.CreateDirectory(app);
+    Check(NativeTools.Executable("git", app) == "git");
+    var root = Path.Combine(app, "tools");
+    Directory.CreateDirectory(root);
+    await Throws<IOException>(() => { NativeTools.Executable("git", app); return Task.CompletedTask; });
+    var manifest = Path.Combine(root, "toolchain.json");
+    await JsonFiles.WriteAsync(manifest, new { format = "gitdrive-toolchain", version = 1, platform = "win-x64" });
+    foreach (var relative in new[] { "git/cmd/git.exe", "gh/bin/gh.exe", "glab/bin/glab.exe", "gitdrive.gitconfig" })
+    {
+        var path = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "fixture only");
+    }
+    Check(NativeTools.Executable("git", app) == Path.Combine(root, "git", "cmd", "git.exe"));
+    Check(NativeTools.Executable("gh", app) == Path.Combine(root, "gh", "bin", "gh.exe"));
+    var before = Environment.GetEnvironmentVariable("PATH");
+    var start = new ProcessStartInfo("git");
+    start.Environment["PATH"] = "Z:\\unrelated-tools";
+    start.Environment["GIT_EXEC_PATH"] = "Z:\\wrong-installation";
+    start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+    NativeTools.ConfigureEnvironment(start, app);
+    Check(start.Environment["PATH"]!.StartsWith(Path.Combine(root, "git", "cmd")));
+    Check(start.Environment["GIT_CONFIG_SYSTEM"] == Path.Combine(root, "gitdrive.gitconfig"));
+    Check(!start.Environment.ContainsKey("GIT_EXEC_PATH") && !start.Environment.ContainsKey("GIT_CONFIG_NOSYSTEM"));
+    Check(Environment.GetEnvironmentVariable("PATH") == before, "Parent PATH must remain unchanged");
+    File.Delete(Path.Combine(root, "glab", "bin", "glab.exe"));
+    await Throws<IOException>(() => { NativeTools.ConfigureEnvironment(start, app); return Task.CompletedTask; });
+    await File.WriteAllTextAsync(manifest, "{\"format\":\"unknown\"}");
+    await Throws<IOException>(() => { NativeTools.Executable("git", app); return Task.CompletedTask; });
+}
 
 static async Task TestRepositoryCreation()
 {

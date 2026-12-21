@@ -1,0 +1,37 @@
+{
+  "format": "gitdrive-toolchain",
+  "version": 1,
+  "platform": "win-x64",
+  "components": [
+    {
+      "id": "git",
+      "name": "Git for Windows MinGit (including GCM and OpenSSH)",
+      "version": "2.56.1.windows.2",
+      "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+      "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
+      "executable": "git/cmd/git.exe",
+      "license": "git/LICENSE.txt",
+      "source": "https://github.com/git-for-windows/git/tree/v2.56.1.windows.2"
+    },
+    {
+      "id": "gh",
+      "name": "GitHub CLI",
+      "version": "2.108.0",
+      "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip",
+      "sha256": "fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7",
+      "executable": "gh/bin/gh.exe",
+      "license": "gh/LICENSE",
+      "source": "https://github.com/cli/cli/tree/v2.108.0"
+    },
+    {
+      "id": "glab",
+      "name": "GitLab CLI",
+      "version": "1.140.0",
+      "url": "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/1%2E140%2E0/glab_1%2E140%2E0_windows_amd64%2Ezip",
+      "sha256": "fbe54cfde07d8552f02b424412b91325442a3d95faa719227cd7012b626d8bf1",
+      "executable": "glab/bin/glab.exe",
+      "license": "glab/LICENSE",
+      "source": "https://gitlab.com/gitlab-org/cli/-/tree/v1.140.0"
+    }
+  ]
+}

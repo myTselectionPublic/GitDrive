@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Windows;
+using System.Threading.Tasks;
+using GitDrive.Infrastructure;
 
 namespace GitDrive.Desktop;
 
@@ -16,6 +18,27 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
         try
         {
+            var verifyIndex = Array.IndexOf(e.Args, "--verify-tools");
+            if (verifyIndex >= 0)
+            {
+                if (verifyIndex + 1 >= e.Args.Length) throw new ArgumentException("--verify-tools needs a report path.");
+                var report = Path.GetFullPath(e.Args[verifyIndex + 1]);
+                try
+                {
+                    Task.Run(async () =>
+                    {
+                        var result = await NativeToolDiagnostics.RunAsync(Path.GetDirectoryName(report)!);
+                        await JsonFiles.WriteAsync(report, result);
+                    }).GetAwaiter().GetResult();
+                    Shutdown(0);
+                }
+                catch (Exception exception)
+                {
+                    Task.Run(() => JsonFiles.WriteAsync(report, new { success = false, error = exception.Message })).GetAwaiter().GetResult();
+                    Shutdown(1);
+                }
+                return;
+            }
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitDrive");
             var index = Array.IndexOf(e.Args, "--data-dir");
             if (index >= 0)
@@ -43,7 +66,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception exception)
         {
-            System.Windows.MessageBox.Show(exception.Message, "GitDrive", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (!e.Args.Contains("--verify-tools")) System.Windows.MessageBox.Show(exception.Message, "GitDrive", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }

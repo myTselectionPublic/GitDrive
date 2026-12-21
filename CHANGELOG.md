@@ -2,6 +2,18 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.3.0
+
+Compatible Windows packaging feature; storage protocol v2 is unchanged.
+
+- Bundle Git for Windows MinGit 2.56.1.windows.2, including Git Credential Manager 3.1.0, OpenSSH, shell and supporting files, plus GitHub CLI 2.108.0 and GitLab CLI 1.140.0. Users of the complete Windows package need no separate Git/CLI/.NET installs.
+- Resolve app-relative executable paths and prepend bundled helper/runtime directories only to child PATH. Use a separate app-specific Git system configuration and preserve the user's system PATH, installations and credential infrastructure.
+- Require a complete tools folder in published builds through assembly metadata. Missing/malformed bundles fail with repair guidance instead of silently selecting installed tools; development builds retain PATH support.
+- Pin official archive URLs/SHA-256 values, validate fresh/cached downloads before extraction, preserve complete upstream distributions/notices/source references, and emit the full portable ZIP. Native binaries remain outside Git.
+- Update onboarding to show included tools and hide installation links in packaged builds. Add offline toolchain verification and relocated package/UI checks with system tools removed from PATH, plus resolver/incomplete-bundle regression coverage.
+
+Validation: full Release build passed with zero warnings/errors; 26/26 checks passed using bundled Git. Relocated native/local-sync/UI/private/review checks passed with system tools removed from PATH, including a lone-executable failure check. Corrupt cached downloads were rejected, and anonymous bundled HTTPS reads succeeded against public GitHub/GitLab repositories. Live browser authorization and clean-OS testing remain gaps. See [docs/VALIDATION.md](docs/VALIDATION.md).
+
 ## 1.2.0
 
 Compatible GitHub/GitLab onboarding feature; storage protocol v2 and existing Git credential profiles are unchanged.

@@ -8,13 +8,15 @@ A Windows x64 desktop preview that synchronizes an ordinary folder with a Git re
 
 ## Run
 
-The current preview is **v1.2.0** in `artifacts/v1.2.0/win-x64/GitDrive.Desktop.exe`, using readable repository storage (protocol v2). Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`.
+The current preview is **v1.3.0**, using readable repository storage (protocol v2). Extract the complete `artifacts/v1.3.0/GitDrive-1.3.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. The extracted preview is also at `artifacts/v1.3.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+
+Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](docs/THIRD_PARTY.md).
 
 Earlier hashed-only repositories and baselines are unsupported, as requested. Quit older GitDrive instances and use an empty/current-format branch. **Re-initialize** can archive obsolete local state for the same profile; a different folder/remote/branch still requires a separate `--data-dir`. Existing original files in your local folder can be uploaded normally; there is no legacy reader or migration tool.
 
 ### Create a repository in GitDrive
 
-1. Install the latest [GitHub CLI (gh)](https://cli.github.com/) or [GitLab CLI (glab)](https://docs.gitlab.com/cli/installation/) for your chosen provider, then reopen GitDrive so it sees the updated PATH. These tools are required for this onboarding path and its subsequent account authentication; the existing-URL path still uses your established Git credentials. Command compatibility was checked with gh 2.108.0 and glab 1.140.0.
+1. Extract and open the complete Windows package. Both official provider tools are included and selected automatically.
 2. Choose **Create a repository…**, select GitHub or GitLab, and choose **Sign in with your browser**. Authorize the official provider application. For GitHub, GitDrive opens the device authorization page and displays a selectable one-time code; use **Open sign-in page** if the browser did not open.
 3. Check the displayed account, enter a repository name and choose the local folder. **Private repository is checked by default.** Unchecking it explicitly requests public visibility. Existing files in the chosen folder will be uploaded.
 4. Choose **Create and connect**. GitDrive creates an empty repository in your personal account, verifies its owner, clone URL and visibility, saves the connection, and starts syncing its `gitdrive` branch automatically. No README/license/template is inserted by the creation step.
@@ -118,7 +120,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.2.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.3.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.3.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.3.0/GitDrive-1.3.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.3.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. The complete workflow is recorded in [AGENTS.md](AGENTS.md).
 

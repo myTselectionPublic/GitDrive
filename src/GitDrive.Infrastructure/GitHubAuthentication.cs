@@ -18,19 +18,20 @@ public sealed class GitHubAuthentication
     public async Task SignInAsync(string username, CancellationToken cancellationToken = default)
     {
         ValidateUsername(username);
-        var start = new ProcessStartInfo("git")
+        var start = new ProcessStartInfo(NativeTools.Executable("git"))
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
         foreach (var argument in new[] { "credential-manager", "github", "login", "--username", username, "--browser", "--force" })
             start.ArgumentList.Add(argument);
+        NativeTools.ConfigureEnvironment(start);
         start.Environment["GCM_INTERACTIVE"] = "always";
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         using var process = new Process { StartInfo = start };
         try { process.Start(); }
         catch (System.ComponentModel.Win32Exception exception)
-        { throw new IOException("Install Git for Windows with Git Credential Manager to sign in.", exception); }
+        { throw new IOException("Git could not start. Extract the complete GitDrive package, including its bundled Git and Credential Manager.", exception); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
         var output = process.StandardOutput.ReadToEndAsync(deadline.Token);

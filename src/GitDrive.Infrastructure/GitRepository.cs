@@ -191,7 +191,7 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
 
     private async Task<(int Code, string Output, string Error)> RunAsync(string[] arguments, CancellationToken cancellationToken, bool allowFailure = false)
     {
-        var start = new ProcessStartInfo("git")
+        var start = new ProcessStartInfo(NativeTools.Executable("git"))
         {
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
@@ -199,6 +199,7 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
         var hooks = Path.Combine(Path.GetDirectoryName(root)!, "disabled-hooks");
         foreach (var argument in new[] { "-c", $"core.hooksPath={hooks}", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never" }.Concat(arguments))
             start.ArgumentList.Add(argument);
+        NativeTools.ConfigureEnvironment(start);
         if (credentialProvider is not null)
         {
             var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(root))!;
@@ -208,7 +209,7 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
         start.Environment["GCM_INTERACTIVE"] = "never";
         using var process = new Process { StartInfo = start };
         try { process.Start(); }
-        catch (System.ComponentModel.Win32Exception exception) { throw new IOException("Install Git for Windows and sign in to your repository using Git Credential Manager first.", exception); }
+        catch (System.ComponentModel.Win32Exception exception) { throw new IOException("Git could not start. Extract the complete GitDrive package, including its tools folder. Source builds require Git for Windows.", exception); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
         var output = process.StandardOutput.ReadToEndAsync(deadline.Token);

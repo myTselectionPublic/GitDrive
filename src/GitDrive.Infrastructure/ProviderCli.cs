@@ -51,6 +51,7 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GCM_INTERACTIVE"] = "never";
         _ = Tool(provider);
+        NativeTools.ConfigureEnvironment(start);
     }
 
     public static void ConfigureGitCredentials(ProcessStartInfo start, string dataDirectory, string provider, string remoteUrl)
@@ -93,7 +94,7 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
         SafeFileSystem.RejectReparsePoints(directory);
         Directory.CreateDirectory(directory);
         CheckCredentialFiles(dataDirectory, provider);
-        var start = new ProcessStartInfo(Tool(provider))
+        var start = new ProcessStartInfo(NativeTools.Executable(Tool(provider)))
         {
             WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
@@ -103,7 +104,7 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
         using var process = new Process { StartInfo = start };
         try { process.Start(); }
         catch (System.ComponentModel.Win32Exception)
-        { throw new IOException($"Install the official {(provider == "github" ? "GitHub CLI (gh)" : "GitLab CLI (glab)")}, then reopen GitDrive to refresh PATH. Use the download link in this dialog."); }
+        { throw new IOException($"The {Tool(provider)} tool could not start. Extract the complete GitDrive Windows package, including its tools folder. Unbundled source builds require the official provider CLI on PATH."); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(signingIn ? TimeSpan.FromMinutes(10) : TimeSpan.FromMinutes(2));
         var output = ReadAsync(process.StandardOutput, signingIn, authenticationLine, deadline.Token);

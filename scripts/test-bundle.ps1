@@ -1,0 +1,49 @@
+param([string]$PackageDirectory = 'artifacts/win-x64', [string]$ArchivePath)
+$ErrorActionPreference = 'Stop'
+$packageRoot = [IO.Path]::GetFullPath($PackageDirectory)
+$root = [IO.Path]::GetFullPath("$PSScriptRoot/..")
+$probeRoot = Join-Path $root ('.tools/bundle-probes/GitDrive space-' + [char]0x00E9 + '-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $probeRoot | Out-Null
+# Relocate the entire package; do not rely on the build machine's tool installations.
+if ($ArchivePath) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory([IO.Path]::GetFullPath($ArchivePath), $probeRoot)
+} else {
+    Get-ChildItem -LiteralPath $packageRoot -Force | Copy-Item -Destination $probeRoot -Recurse -Force
+}
+$executable = Join-Path $probeRoot 'GitDrive.Desktop.exe'
+$report = Join-Path $probeRoot 'toolchain-report.json'
+function Invoke-Package([string[]]$Arguments, [int]$TimeoutSeconds, [int]$ExpectedExit = 0) {
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $executable
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    # ProcessStartInfo.ArgumentList is unavailable on Windows PowerShell 5.1; these paths cannot contain quotes.
+    $start.Arguments = ($Arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    $start.EnvironmentVariables['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+    $start.EnvironmentVariables['GIT_EXEC_PATH'] = 'Z:\not-installed\git'
+    $process = [Diagnostics.Process]::Start($start)
+    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) { $process.Kill(); throw 'Bundled package check timed out.' }
+    if ($process.ExitCode -ne $ExpectedExit) { throw "Bundled package check failed ($($process.ExitCode)). Report: $report" }
+    $process.Dispose()
+}
+Invoke-Package @('--verify-tools', $report) 120
+$result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+if (-not $result.success -or -not $result.bundled -or -not $result.localSynchronization -or -not $result.shellToolResolution) { throw 'Incomplete toolchain verification.' }
+foreach ($tool in $result.tools) {
+    if (-not $tool.executable.StartsWith($probeRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'A system tool was selected.' }
+    Write-Output "$($tool.tool): $($tool.version) (bundled)"
+    $component = (Get-Content -LiteralPath (Join-Path $probeRoot 'tools/toolchain.json') -Raw | ConvertFrom-Json).components | Where-Object { $_.id -eq $tool.tool }
+    if (-not $tool.version.Contains($component.version)) { throw 'A bundled tool does not match its pinned version.' }
+}
+Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
+Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
+$incompleteRoot = Join-Path $probeRoot 'incomplete-package'
+New-Item -ItemType Directory -Path $incompleteRoot | Out-Null
+Copy-Item -LiteralPath $executable -Destination $incompleteRoot
+$executable = Join-Path $incompleteRoot 'GitDrive.Desktop.exe'
+$negativeReport = Join-Path $incompleteRoot 'missing-tools.json'
+Invoke-Package @('--verify-tools', $negativeReport) 45 1
+$rejected = Get-Content -LiteralPath $negativeReport -Raw | ConvertFrom-Json
+if ($rejected.success -ne $false -or $rejected.error -notlike '*bundled tools are incomplete*') { throw 'A published executable without its tools did not fail closed.' }
+Write-Output "Relocated no-system-tools package/UI checks passed: $probeRoot"

@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.2.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.3.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
@@ -16,6 +16,7 @@ The v1.2.0 implementation is an evaluable Windows preview. Priorities below pres
 ## Windows product work
 
 - Package and sign an installer/update flow, with explicit install-at-login preference. A tray close is implemented; login auto-start and updates are not.
+- The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.
 - Manually validate the implemented gh/glab browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Extend onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
 - Persist bounded diagnostic logs with redaction, actionable remediation and export controls. Current activity is an in-memory list.
 - Improve file progress/cancellation, conflict review, multiple profiles in one window and profile migration/export.
