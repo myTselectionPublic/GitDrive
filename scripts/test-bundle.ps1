@@ -38,6 +38,11 @@ foreach ($tool in $result.tools) {
 }
 Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
 Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
+New-Item -ItemType File -Path (Join-Path $probeRoot 'portable.txt') | Out-Null
+Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 45
+foreach ($relative in @('GitDriveData/shortcut-test','smoke-profile/shortcut-test','create-repository-codeberg-review.png')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
+}
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'
 New-Item -ItemType Directory -Path $incompleteRoot | Out-Null
 Copy-Item -LiteralPath $executable -Destination $incompleteRoot

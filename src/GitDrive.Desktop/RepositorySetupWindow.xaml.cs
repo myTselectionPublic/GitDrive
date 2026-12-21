@@ -42,12 +42,19 @@ public partial class RepositorySetupWindow : Window
         if (AccountText is null) return;
         account = null;
         AccountText.Text = "Not signed in";
+        StatusText.Text = "Sign in to continue.";
         CodePanel.Visibility = Visibility.Collapsed;
         UpdateToolText();
         UpdateControls();
     }
     private void UpdateToolText()
     {
+        if (Provider == "codeberg")
+        {
+            DownloadButton.Visibility = Visibility.Collapsed;
+            ToolText.Text = "Codeberg is for free software contributors. Its usual private allowance is 100 MB. Avoid media backups. Git Credential Manager requests broad account access in your browser.";
+            return;
+        }
         var bundled = NativeTools.HasBundle();
         DownloadButton.Visibility = bundled ? Visibility.Collapsed : Visibility.Visible;
         ToolText.Text = bundled

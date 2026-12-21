@@ -3,6 +3,9 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/dotnet.ps1"
 Push-Location "$PSScriptRoot/.."
 try {
+    if ((Test-Path -LiteralPath (Join-Path $OutputDirectory 'GitDriveData')) -or (Test-Path -LiteralPath (Join-Path $OutputDirectory 'portable.txt'))) {
+        throw 'Publish to a fresh directory. This one contains a portable profile or marker.'
+    }
     $sdkExecutable = Get-GitDriveDotnet
     & $sdkExecutable publish src/GitDrive.Desktop --configuration Release --runtime win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:RequireBundledTools=true' '-p:DebugType=None' --output $OutputDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }

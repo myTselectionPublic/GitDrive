@@ -1,8 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Threading.Tasks;
@@ -40,14 +38,17 @@ public partial class App : System.Windows.Application
                 return;
             }
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitDrive");
+            if (File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.txt")))
+                directory = Path.Combine(AppContext.BaseDirectory, "GitDriveData");
             var index = Array.IndexOf(e.Args, "--data-dir");
             if (index >= 0)
             {
                 if (index + 1 >= e.Args.Length) throw new ArgumentException("--data-dir needs a path.");
                 directory = Path.GetFullPath(e.Args[index + 1]);
             }
-            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(directory.ToUpperInvariant())))[..24];
+            var key = StartupShortcut.ProfileKey(directory);
             instance = new Mutex(true, @"Local\GitDrive-" + key, out var created);
+            if (!created && e.Args.Contains("--background")) { Shutdown(0); return; }
             if (!created) throw new IOException("GitDrive is already running for this profile. Open it from the system tray.");
             string? smokeOutput = null;
             index = Array.IndexOf(e.Args, "--smoke-test");

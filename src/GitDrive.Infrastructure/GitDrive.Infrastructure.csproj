@@ -2,6 +2,7 @@
   <ItemGroup><ProjectReference Include="../GitDrive.Application/GitDrive.Application.csproj" /></ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Recovery/restore.ps1" LogicalName="GitDrive.Recovery.restore.ps1" />
+    <InternalsVisibleTo Include="GitDrive.Tests" />
     <EmbeddedResource Include="Recovery/RECOVERY.md" LogicalName="GitDrive.Recovery.RECOVERY.md" />
   </ItemGroup>
   <ItemGroup Condition="'$(RequireBundledTools)' == 'true'">

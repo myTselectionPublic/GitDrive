@@ -17,15 +17,15 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
 {
     public static string Tool(string provider) => provider switch
     {
-        "github" => "gh", "gitlab" => "glab", _ => throw new ArgumentException("Choose GitHub or GitLab.")
+        "github" => "gh", "gitlab" => "glab", _ => throw new ArgumentException("Unsupported provider for this operation.")
     };
     public static string Host(string provider) => provider switch
     {
-        "github" => "github.com", "gitlab" => "gitlab.com", _ => throw new ArgumentException("Choose GitHub or GitLab.")
+        "github" => "github.com", "gitlab" => "gitlab.com", "codeberg" => "codeberg.org", _ => throw new ArgumentException("Unsupported provider for this operation.")
     };
     public static string DownloadUrl(string provider) => provider switch
     {
-        "github" => "https://cli.github.com/", "gitlab" => "https://docs.gitlab.com/cli/installation/", _ => throw new ArgumentException("Choose GitHub or GitLab.")
+        "github" => "https://cli.github.com/", "gitlab" => "https://docs.gitlab.com/cli/installation/", _ => throw new ArgumentException("Unsupported provider for this operation.")
     };
 
     public static string ConfigurationDirectory(string dataDirectory, string provider) =>
@@ -50,7 +50,7 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
         start.Environment["NO_COLOR"] = "1";
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GCM_INTERACTIVE"] = "never";
-        _ = Tool(provider);
+        _ = Host(provider);
         NativeTools.ConfigureEnvironment(start);
     }
 
@@ -62,7 +62,9 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
         CheckCredentialFiles(dataDirectory, provider);
         ConfigureEnvironment(start, dataDirectory, provider);
         // Reset the helper list for this host only; never modify the user's global Git config.
-        start.ArgumentList.Insert(0, $"credential.https://{host}.helper=!{Tool(provider)} auth git-credential");
+        if (provider == "codeberg") Codeberg.Configure(start, dataDirectory);
+        var helper = provider == "codeberg" ? "manager" : $"!{Tool(provider)} auth git-credential";
+        start.ArgumentList.Insert(0, $"credential.https://{host}.helper={helper}");
         start.ArgumentList.Insert(0, "-c");
         start.ArgumentList.Insert(0, $"credential.https://{host}.helper=");
         start.ArgumentList.Insert(0, "-c");
@@ -70,6 +72,7 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
 
     public static void CheckCredentialFiles(string dataDirectory, string provider)
     {
+        if (provider == "codeberg") return; // GCM has no CLI YAML.
         var directory = ConfigurationDirectory(dataDirectory, provider);
         SafeFileSystem.RejectReparsePoints(directory);
         if (!Directory.Exists(directory)) return;
@@ -90,6 +93,8 @@ public sealed class ProviderCli(string dataDirectory) : IProviderCommandRunner
     public async Task<ProviderCommandResult> RunAsync(string provider, IReadOnlyList<string> arguments, string? input,
         bool signingIn, Action<string>? authenticationLine, CancellationToken cancellationToken)
     {
+        if (provider == "codeberg")
+            return await Codeberg.RequestAsync(dataDirectory, input, signingIn, cancellationToken);
         var directory = ConfigurationDirectory(dataDirectory, provider);
         SafeFileSystem.RejectReparsePoints(directory);
         Directory.CreateDirectory(directory);

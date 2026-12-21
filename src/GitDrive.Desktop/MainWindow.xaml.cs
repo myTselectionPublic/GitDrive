@@ -42,6 +42,8 @@ public partial class MainWindow : Window
         FolderBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive");
         if (smokeOutput is null)
         {
+            try { StartupBox.IsChecked = Startup.Apply(); }
+            catch (Exception ex) { StartupBox.IsEnabled = false; StartupBox.ToolTip = ex.Message; }
             var menu = new Forms.ContextMenuStrip();
             menu.Items.Add("Show GitDrive", null, (_, _) => Dispatcher.Invoke(ShowWindow));
             menu.Items.Add("Open folder", null, (_, _) => Dispatcher.Invoke(OpenFolder));
@@ -56,6 +58,7 @@ public partial class MainWindow : Window
             if (smokeOutput is not null)
             {
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                StartupShortcut.SmokeTest(Path.Combine(dataDirectory, "shortcut-test", Guid.NewGuid().ToString("N")));
                 var visual = (FrameworkElement)Content;
                 var bitmap = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth), (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                 bitmap.Render(visual);
@@ -93,13 +96,18 @@ public partial class MainWindow : Window
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
                 if (setup.PrivateBox.IsChecked != true || setup.CreateButton.IsEnabled) throw new InvalidOperationException("GitLab setup must remain private and require sign-in.");
                 SaveVisual((FrameworkElement)setup.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "create-repository-gitlab.png"));
+                setup.ProviderBox.SelectedIndex = 2;
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                if (setup.PrivateBox.IsChecked != true || setup.CreateButton.IsEnabled || !setup.ToolText.Text.Contains("100 MB"))
+                    throw new InvalidOperationException("Codeberg must show usage guidance and default to private.");
+                SaveVisual((FrameworkElement)setup.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "create-repository-codeberg.png"));
                 setup.Close();
-                foreach (var provider in new[] { "github", "gitlab" })
+                foreach (var provider in new[] { "github", "gitlab", "codeberg" })
                 {
                     var fixture = new SmokeProvisioner();
                     var reviewed = new RepositorySetupWindow(fixture, FolderBox.Text, false, _ => { }, lifetime.Token)
                     { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
-                    reviewed.ProviderBox.SelectedIndex = provider == "github" ? 0 : 1;
+                    reviewed.ProviderBox.SelectedIndex = provider == "github" ? 0 : provider == "gitlab" ? 1 : 2;
                     _ = Dispatcher.BeginInvoke(() =>
                     {
                         reviewed.SignInButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
@@ -132,6 +140,18 @@ public partial class MainWindow : Window
         };
     }
 
+    private StartupShortcut Startup => new(Environment.GetFolderPath(Environment.SpecialFolder.Startup), dataDirectory, Environment.ProcessPath!);
+
+    private void Startup_Click(object sender, RoutedEventArgs e)
+    {
+        try { StartupBox.IsChecked = Startup.Apply(StartupBox.IsChecked == true); }
+        catch (Exception ex)
+        {
+            StartupBox.IsChecked = StartupBox.IsChecked != true;
+            ShowStatus(new("Could not change Windows startup. " + ex.Message, true));
+        }
+    }
+
     private static void SaveVisual(FrameworkElement visual, string path)
     {
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth), (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
@@ -149,7 +169,7 @@ public partial class MainWindow : Window
         public Task<CreatedRepository> CreateAsync(HostedAccount account, RepositoryCreationRequest request, CancellationToken cancellationToken)
         {
             Request = request;
-            return Task.FromResult(new CreatedRepository($"https://{account.Provider}.com/smoke-user/{request.Name}.git", account, request.IsPrivate));
+            return Task.FromResult(new CreatedRepository($"https://{ProviderCli.Host(account.Provider)}/smoke-user/{request.Name}.git", account, request.IsPrivate));
         }
     }
 
@@ -209,13 +229,20 @@ public partial class MainWindow : Window
         finally { changing = false; UpdateSignInAvailability(); }
     }
 
-    private void ConnectionDetails_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e) => UpdateSignInAvailability();
+    private void ConnectionDetails_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (sender == RemoteBox && credentialProvider == "codeberg" && !Codeberg.Supports(RemoteBox.Text.Trim()))
+            credentialProvider = null;
+        UpdateSignInAvailability();
+    }
     private void UpdateSignInAvailability()
     {
         if (SignInButton is not null && GitUsernameBox is not null)
         {
-            SignInButton.Content = credentialProvider == "gitlab" ? "Sign in to GitLab…" : "Sign in to GitHub…";
-            SignInButton.IsEnabled = !changing && !exiting && (credentialProvider is not null || GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text);
+            var codeberg = Codeberg.Supports(RemoteBox.Text.Trim());
+            GitUsernameBox.IsReadOnly = credentialProvider == "codeberg";
+            SignInButton.Content = codeberg ? "Sign in to Codeberg…" : credentialProvider == "gitlab" ? "Sign in to GitLab…" : "Sign in to GitHub…";
+            SignInButton.IsEnabled = !changing && !exiting && (codeberg || (credentialProvider is not null || GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text));
         }
         if (CreateRepositoryButton is not null) CreateRepositoryButton.IsEnabled = !changing && !exiting;
         if (ReinitializeButton is not null && RemoveHistoryButton is not null)
@@ -414,9 +441,10 @@ public partial class MainWindow : Window
     private async Task AuthenticateAsync()
     {
         var username = GitUsernameBox.Text.Trim();
+        var provider = Codeberg.Supports(RemoteBox.Text.Trim()) ? "codeberg" : credentialProvider;
         try
         {
-            if (credentialProvider is null)
+            if (provider is null)
             {
                 GitHubAuthentication.ValidateUsername(username);
                 if (!GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) throw new ArgumentException("Browser sign-in supports HTTPS repositories on github.com. Use your Git credential tools for other hosts.");
@@ -430,9 +458,9 @@ public partial class MainWindow : Window
         try
         {
             await StopAsync();
-            var providerName = credentialProvider == "gitlab" ? "GitLab" : "GitHub";
-            ShowStatus(new($"Complete {providerName} sign-in as {username} in your browser…"));
-            if (credentialProvider is null) await new GitHubAuthentication().SignInAsync(username, lifetime.Token);
+            var providerName = provider == "codeberg" ? "Codeberg" : provider == "gitlab" ? "GitLab" : "GitHub";
+            ShowStatus(new($"Complete {providerName} sign-in in your browser…"));
+            if (provider is null) await new GitHubAuthentication().SignInAsync(username, lifetime.Token);
             else
             {
                 var progress = new Progress<BrowserSignInPrompt>(prompt =>
@@ -442,14 +470,15 @@ public partial class MainWindow : Window
                     try { Process.Start(new ProcessStartInfo(prompt.VerificationUrl) { UseShellExecute = true }); }
                     catch (Exception) { /* The verification URL and code remain visible for manual opening. */ }
                 });
-                var account = await new HostedRepositoryProvisioner(new ProviderCli(dataDirectory)).SignInAsync(credentialProvider, progress, lifetime.Token);
+                var account = await new HostedRepositoryProvisioner(new ProviderCli(dataDirectory)).SignInAsync(provider, progress, lifetime.Token);
+                credentialProvider = provider;
                 username = account.Username;
                 GitUsernameBox.Text = username;
                 SummaryText.Text = "Browser sign-in completed.";
             }
             if (saved is not null)
             {
-                saved = saved with { GitUsername = username };
+                saved = saved with { GitUsername = username, CredentialProvider = provider };
                 await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), saved, lifetime.Token);
             }
             success = true;

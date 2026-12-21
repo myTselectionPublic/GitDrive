@@ -51,3 +51,12 @@ No provider-specific quotas are hard-coded into the protocol. The app surfaces G
 ## Existing license
 
 The initial repository contained the GNU GPL version 3 license. Keep it unchanged. The project metadata declares GPL-3.0-only; there was no owner-provided permission to relicense the project.
+
+
+## ADR 036 · Portable startup
+
+Keep the tray app in the logged-in user session. Use opt-in, removable, per-profile Startup shortcuts. No installer, Run key, scheduled task or machine service. Portable state requires a marker to avoid silently abandoning existing LocalAppData profiles. Refuse to publish over that state.
+
+## ADR 037 · Codeberg
+
+Use [Forgejo’s preconfigured GCM integration](https://forgejo.org/docs/v17.0/user/authentication/oauth2-provider/) with the bundled helper and a narrow API adapter. Browser access can be broad. Show the [private usage guidance](https://docs.codeberg.org/getting-started/faq/) before creation. Keep SSH available for existing repositories.

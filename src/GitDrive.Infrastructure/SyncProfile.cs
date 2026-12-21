@@ -15,7 +15,7 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
         var scp = Regex.IsMatch(RemoteUrl, @"^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9_./-]+$");
         if ((!httpsOrSsh && !scp) || RemoteUrl.Any(char.IsControl)) throw new ArgumentException("Enter an HTTPS or SSH Git URL without embedded passwords or tokens.");
         if (CredentialProvider is not null && (!httpsOrSsh || uri!.Scheme != "https" || !uri.IsDefaultPort || uri.Host != ProviderCli.Host(CredentialProvider)))
-            throw new ArgumentException("The selected browser account must use its matching github.com or gitlab.com HTTPS remote.");
+            throw new ArgumentException("The selected browser account must use its matching HTTPS provider host.");
         if (!string.IsNullOrEmpty(GitUsername) && !Regex.IsMatch(GitUsername, @"\A[A-Za-z0-9][A-Za-z0-9._@-]{0,253}\z"))
             throw new ArgumentException("Enter a Git account username, rather than a password or token.");
         if (GitHubAuthentication.IsSupportedRemote(RemoteUrl) && !string.IsNullOrEmpty(GitUsername))

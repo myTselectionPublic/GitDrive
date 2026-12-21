@@ -1,10 +1,10 @@
 # Roadmap and remaining scope
 
-The v1.3.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.4.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
-- Manually validate GitHub, GitLab and self-hosted HTTPS/SSH authentication, including expired credentials, proxy/VPN behavior and protected branches.
+- Manually validate GitHub, GitLab, Codeberg and self-hosted HTTPS/SSH authentication, including expired credentials, proxy/VPN behavior and protected branches.
 - Test on a clean Windows x64 machine without an installed .NET runtime. Validate the portable bundle, tray behavior, sleep/wake, logout/shutdown, antivirus interactions and accessibility.
 - Add crash/fault injection at every transaction boundary, disk-full handling, interrupted archive capture, cancelled Git processes and file/directory replacement races.
 - Add a durable operation journal if stronger crash/rename guarantees are required. The baseline-last design is retryable, but multi-file application is not transactional.
@@ -15,9 +15,9 @@ The v1.3.0 implementation is an evaluable Windows preview. Priorities below pres
 
 ## Windows product work
 
-- Package and sign an installer/update flow, with explicit install-at-login preference. A tray close is implemented; login auto-start and updates are not.
+- Test the optional Startup shortcut across actual Windows sign-outs, removable drive changes and Windows startup policies. Keep any future signed updater compatible with the portable package.
 - The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.
-- Manually validate the implemented gh/glab browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Extend onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
+- Manually validate the implemented gh/glab and Codeberg GCM browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Extend onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
 - Persist bounded diagnostic logs with redaction, actionable remediation and export controls. Current activity is an in-memory list.
 - Improve file progress/cancellation, conflict review, multiple profiles in one window and profile migration/export.
 - Add a file journal/hash cache to avoid hashing the complete collection on each event while retaining periodic integrity scans.

@@ -9,6 +9,7 @@
         <TextBlock Text="Git provider" FontWeight="SemiBold" Margin="0,0,0,6" />
         <ComboBox x:Name="ProviderBox" SelectedIndex="0" Padding="10,8" SelectionChanged="Provider_Changed" AutomationProperties.Name="Git provider">
           <ComboBoxItem Content="GitHub · github.com" Tag="github" /><ComboBoxItem Content="GitLab · gitlab.com" Tag="gitlab" />
+          <ComboBoxItem Content="Codeberg · codeberg.org" Tag="codeberg" />
         </ComboBox>
         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
           <Button x:Name="SignInButton" Content="Sign in with your browser" Click="SignIn_Click" />

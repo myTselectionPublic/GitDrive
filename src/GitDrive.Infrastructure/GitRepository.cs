@@ -42,7 +42,7 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
         await File.WriteAllTextAsync(Path.Combine(root, ".git", "info", "attributes"), "* -text -filter -ident -eol -working-tree-encoding\n", cancellationToken);
         await RunAsync(["config", "user.name", "GitDrive"], cancellationToken);
         await RunAsync(["config", "user.email", "gitdrive@localhost"], cancellationToken);
-        if (!string.IsNullOrEmpty(gitUsername))
+        if (credentialProvider != "codeberg" && !string.IsNullOrEmpty(gitUsername))
             await RunAsync(["config", "--local", "credential.username", gitUsername], cancellationToken);
         else
         {

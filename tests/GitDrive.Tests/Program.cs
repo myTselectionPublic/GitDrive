@@ -8,7 +8,8 @@ using GitDrive.Infrastructure;
 var tests = new (string Name, Func<Task> Run)[]
 {
     ("App-relative tools take priority and incomplete bundles fail closed", TestBundledToolResolution),
-    ("Both providers sign in through the browser and create private empty repositories", TestRepositoryCreation),
+    ("Codeberg API limits credential renewal to account reads and never retries creation", TestCodebergHttp),
+    ("All three providers sign in through the browser and create private empty repositories", TestRepositoryCreation),
     ("Creation rejects changed accounts, unverified repositories and uncertain failures", TestRepositoryCreationGuards),
     ("Provider credentials stay scoped and plaintext fallback is rejected", TestProviderCredentials),
     ("Browser credential profiles preserve settings and reject other hosts", TestProviderProfiles),
@@ -79,13 +80,41 @@ static async Task TestBundledToolResolution()
     await Throws<IOException>(() => { NativeTools.Executable("git", app); return Task.CompletedTask; });
 }
 
+static async Task TestCodebergHttp()
+{
+    var erases = 0;
+    Task<string> Credential(bool erase)
+    {
+        if (erase) erases++;
+        return Task.FromResult(Guid.NewGuid().ToString("N"));
+    }
+    var handler = new CodebergHandler();
+    using var client = new HttpClient(handler);
+    handler.Statuses.Enqueue(System.Net.HttpStatusCode.Unauthorized);
+    handler.Statuses.Enqueue(System.Net.HttpStatusCode.OK);
+    Check((await Codeberg.SendAsync(client, Credential, null, true, default)).ExitCode == 0);
+    Check(erases == 1 && handler.Calls.Count == 2 && handler.Calls.All(call => call == ("GET", "https://codeberg.org/api/v1/user", null)));
+    var body = JsonSerializer.Serialize(new { name = "demo", @private = true });
+    foreach (var status in new[] { System.Net.HttpStatusCode.Unauthorized, System.Net.HttpStatusCode.Redirect, System.Net.HttpStatusCode.Created })
+    {
+        var before = handler.Calls.Count;
+        handler.Statuses.Enqueue(status);
+        var result = await Codeberg.SendAsync(client, Credential, body, false, default);
+        Check((result.ExitCode == 0) == (status == System.Net.HttpStatusCode.Created));
+        Check(handler.Calls.Count == before + 1 && erases == 1 && handler.Calls[^1] == ("POST", "https://codeberg.org/api/v1/user/repos", body));
+    }
+}
+
 static async Task TestRepositoryCreation()
 {
-    foreach (var provider in new[] { "github", "gitlab" })
+    foreach (var provider in new[] { "github", "gitlab", "codeberg" })
     {
         var commands = new ScriptedProviderCommands();
-        commands.Responses.Enqueue(new(0, "helper available"));
-        commands.Responses.Enqueue(new(0, ""));
+        if (provider != "codeberg")
+        {
+            commands.Responses.Enqueue(new(0, "helper available"));
+            commands.Responses.Enqueue(new(0, ""));
+        }
         commands.Responses.Enqueue(new(0, AccountJson(provider)));
         commands.Responses.Enqueue(new(0, AccountJson(provider)));
         commands.Responses.Enqueue(new(0, RepositoryJson(provider)));
@@ -93,26 +122,26 @@ static async Task TestRepositoryCreation()
         BrowserSignInPrompt? prompt = null;
         var account = await service.SignInAsync(provider, new ImmediateProgress<BrowserSignInPrompt>(value => prompt = value), default);
         Check(account == new HostedAccount(provider, "alice", 42));
-        Check(commands.Calls[1].Arguments.Contains("--web") && !commands.Calls[1].Arguments.Contains("--insecure-storage"));
+        if (provider != "codeberg") Check(commands.Calls[1].Arguments.Contains("--web") && !commands.Calls[1].Arguments.Contains("--insecure-storage"));
         if (provider == "github") Check(prompt == new BrowserSignInPrompt("https://github.com/login/device", "ABCD-1234"));
         else Check(prompt is null);
         var created = await service.CreateAsync(account, new("GitDrive"), default);
         Check(created.IsPrivate && created.RemoteUrl == $"https://{ProviderCli.Host(provider)}/alice/GitDrive.git");
         using var body = JsonDocument.Parse(commands.Calls[^1].Input!);
-        Check(provider == "github" ? body.RootElement.GetProperty("private").GetBoolean() : body.RootElement.GetProperty("visibility").GetString() == "private");
-        Check(!body.RootElement.GetProperty(provider == "github" ? "auto_init" : "initialize_with_readme").GetBoolean());
+        Check(provider != "gitlab" ? body.RootElement.GetProperty("private").GetBoolean() : body.RootElement.GetProperty("visibility").GetString() == "private");
+        Check(!body.RootElement.GetProperty(provider != "gitlab" ? "auto_init" : "initialize_with_readme").GetBoolean());
         Check(commands.Calls.Count(call => call.Arguments.Contains("POST")) == 1);
         Check(commands.Calls.All(call => call.Input is null || !call.Input.Contains("token")));
     }
 }
 static string AccountJson(string provider, string username = "alice", long id = 42) => JsonSerializer.Serialize(new Dictionary<string, object>
-{ [provider == "github" ? "login" : "username"] = username, ["id"] = id });
-static string RepositoryJson(string provider, bool isPrivate = true, string? url = null) => provider == "github"
-    ? JsonSerializer.Serialize(new { clone_url = url ?? "https://github.com/alice/GitDrive.git", @private = isPrivate, owner = new { id = 42 } })
+{ [provider != "gitlab" ? "login" : "username"] = username, ["id"] = id });
+static string RepositoryJson(string provider, bool isPrivate = true, string? url = null) => provider != "gitlab"
+    ? JsonSerializer.Serialize(new { clone_url = url ?? $"https://{ProviderCli.Host(provider)}/alice/GitDrive.git", @private = isPrivate, owner = new { id = 42 } })
     : JsonSerializer.Serialize(new { http_url_to_repo = url ?? "https://gitlab.com/alice/GitDrive.git", visibility = isPrivate ? "private" : "public", @namespace = new { path = "alice", kind = "user" } });
 static async Task TestRepositoryCreationGuards()
 {
-    foreach (var provider in new[] { "github", "gitlab" })
+    foreach (var provider in new[] { "github", "gitlab", "codeberg" })
     {
         var account = new HostedAccount(provider, "alice", 42);
         var commands = new ScriptedProviderCommands();
@@ -153,8 +182,9 @@ static Task TestProviderCredentials()
     ProviderCli.ConfigureEnvironment(start, box.At("state"), "gitlab");
     Check(!start.Environment.ContainsKey("GH_TOKEN") && !start.Environment.ContainsKey("GITLAB_TOKEN") && !start.Environment.ContainsKey("GH_DEBUG") && !start.Environment.ContainsKey("GIT_CONFIG_COUNT"));
     Check(start.Environment["GIT_CONFIG_GLOBAL"]!.StartsWith(box.At("state")));
-    foreach (var provider in new[] { "github", "gitlab" })
+    foreach (var provider in new[] { "github", "gitlab", "codeberg" })
     {
+        if (provider == "codeberg") continue;
         var directory = ProviderCli.ConfigurationDirectory(box.At("state"), provider);
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, provider == "github" ? "hosts.yml" : "config.yml");
@@ -171,7 +201,7 @@ static Task TestProviderCredentials()
 static async Task TestProviderProfiles()
 {
     using var box = new TestDirectory();
-    foreach (var provider in new[] { "github", "gitlab" })
+    foreach (var provider in new[] { "github", "gitlab", "codeberg" })
     {
         var profile = new SyncProfile($"https://{ProviderCli.Host(provider)}/alice/GitDrive.git", "gitdrive", box.At("visible"), GitUsername: "alice", CredentialProvider: provider);
         profile.Validate(box.At("state"));
@@ -186,7 +216,7 @@ static async Task TestProviderProfiles()
 static async Task TestProviderGitHelper()
 {
     using var box = new TestDirectory();
-    foreach (var provider in new[] { "github", "gitlab" })
+    foreach (var provider in new[] { "github", "gitlab", "codeberg" })
     {
         var start = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         var host = ProviderCli.Host(provider);
@@ -198,7 +228,13 @@ static async Task TestProviderGitHelper()
         await process.WaitForExitAsync();
         Check(process.ExitCode == 0, await error);
         var helpers = (await output).Replace("\r", "").Split('\n');
-        Check(helpers[0] == "" && helpers[1] == $"!{ProviderCli.Tool(provider)} auth git-credential");
+        Check(helpers[0] == "" && helpers[1] == (provider == "codeberg" ? "manager" : $"!{ProviderCli.Tool(provider)} auth git-credential"));
+        if (provider == "codeberg")
+        {
+            Check(start.ArgumentList.Contains("credential.https://codeberg.org.oauthAuthorizeEndpoint=/login/oauth/authorize"));
+            Check(start.Environment["GCM_INTERACTIVE"] == "never" && start.Environment["GCM_NAMESPACE"]!.StartsWith("GitDrive-"));
+            Check(!Codeberg.Supports("https://codeberg.org.evil.invalid/repo") && Codeberg.Supports("https://codeberg.org/alice/demo.git"));
+        }
         Check(!File.Exists(box.At("state/provider-auth/gitconfig")), "Querying scoped credentials must not write a global Git config");
     }
 }
@@ -789,6 +825,18 @@ sealed class CallbackContent(Func<string, Task> restore) : IContentStore
     public Task<FileEntry> CaptureAsync(string sourcePath, Fingerprint expected, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task RestoreAsync(FileEntry entry, string destination, CancellationToken cancellationToken) => restore(destination);
 }
+sealed class CodebergHandler : HttpMessageHandler
+{
+    public Queue<System.Net.HttpStatusCode> Statuses { get; } = new();
+    public List<(string, string, string?)> Calls { get; } = [];
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.Headers.Authorization?.Scheme != "Bearer") throw new Exception("Missing Codeberg authorization");
+        Calls.Add((request.Method.Method, request.RequestUri!.AbsoluteUri, request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken)));
+        return new HttpResponseMessage(Statuses.Dequeue()) { Content = new StringContent("{}") };
+    }
+}
+
 sealed record ProviderCall(string Provider, string[] Arguments, string? Input);
 sealed class ScriptedProviderCommands : IProviderCommandRunner
 {

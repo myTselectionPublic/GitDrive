@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.4.0
+
+- Add optional per-profile Windows sign-in startup in the tray using a removable user shortcut. Keep the installation-free ZIP and allow an optional portable.txt profile beside the executable.
+- Add Codeberg HTTPS browser sign-in, private-by-default personal repository creation, verified automatic connection and usage guidance through bundled GCM and the Forgejo API.
+- Exercise shortcut changes, portable selection, all three setup flows and Codeberg HTTP behavior offline. Storage protocol v2 stays unchanged.
+
 ## 1.3.0
 
 Compatible Windows packaging feature; storage protocol v2 is unchanged.

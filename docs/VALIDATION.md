@@ -9,7 +9,17 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
-## Current run
+## Version 1.4.0
+
+- All 27 checks in scripts/test.ps1 passed, including three-provider account and visibility guards, scoped native helpers and a simulated Codeberg HTTP transport covering expired credentials, redirects, failures and single-attempt creation.
+- The publish script rejected an isolated output directory containing GitDriveData before packaging any files.
+- Release build passed with zero warnings and errors after waiting for the earlier suite to release its test DLL.
+- Relocated the Windows package into a path containing a space and an accented character. The restricted-PATH bundle test passed with isolated two-client synchronization, both profile modes, three provider dialogs, simulated private creation, missing-tool rejection and Windows shortcut creation, inspection, retargeting and removal in disposable directories. Inspected the main and Codeberg setup renders.
+- Launched the published application with --background and a quoted disposable profile. A saved fixture reached binding and correctly stopped at a missing established folder before running Git. A duplicate instance exited successfully while the first stayed running. Closed the isolated test instance.
+- Bundled GCM recognized the configured Forgejo authorization, access and loopback endpoints in a disposable namespace with interaction disabled. The expected no-prompt failure was observed.
+- No changes to the real Startup folder or saved profiles. Actual Windows sign-out/reboot, Codeberg browser consent, credential renewal, repository creation and hosted sync remain unverified. Provider tests use simulated responses.
+
+## Version 1.3.0
 
 | Check | Outcome |
 | --- | --- |

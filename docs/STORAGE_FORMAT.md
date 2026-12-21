@@ -179,3 +179,6 @@ Application 1.3.0 bundles native Git/GCM/SSH and provider tools beside the app.
 This changes packaging only: no tool binaries, licenses or runtime metadata
 are inserted into storage branches or visible synced folders. Protocol v2 and
 the 80,000,000-byte / 50,000,000-byte boundaries remain unchanged.
+
+
+Application 1.4.0 adds Windows startup, optional portable profile selection and Codeberg. All three are outside the storage protocol. Keep v2 and the existing file thresholds unchanged.
