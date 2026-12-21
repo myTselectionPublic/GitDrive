@@ -5,7 +5,7 @@ using GitDrive.Core;
 namespace GitDrive.Infrastructure;
 
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
-public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null) : ISyncRepository, IRepositoryMaintenance
+public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null, string? credentialProvider = null) : ISyncRepository, IRepositoryMaintenance
 {
     private bool initialized;
     private bool refreshed;
@@ -199,6 +199,11 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
         var hooks = Path.Combine(Path.GetDirectoryName(root)!, "disabled-hooks");
         foreach (var argument in new[] { "-c", $"core.hooksPath={hooks}", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never" }.Concat(arguments))
             start.ArgumentList.Add(argument);
+        if (credentialProvider is not null)
+        {
+            var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(root))!;
+            ProviderCli.ConfigureGitCredentials(start, dataDirectory, credentialProvider, remoteUrl);
+        }
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GCM_INTERACTIVE"] = "never";
         using var process = new Process { StartInfo = start };
@@ -221,6 +226,11 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
             try { await Task.WhenAll(output, error); } catch (OperationCanceledException) { }
             cancellationToken.ThrowIfCancellationRequested();
             throw new IOException($"Git {arguments[0]} timed out. Check network connectivity and authentication.");
+        }
+        finally
+        {
+            if (credentialProvider is not null)
+                ProviderCli.CheckCredentialFiles(Path.GetDirectoryName(Path.GetFullPath(root))!, credentialProvider);
         }
     }
 

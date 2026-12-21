@@ -5,7 +5,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null)
 {
     public void Validate(string dataDirectory)
     {
@@ -14,6 +14,8 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
             (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
         var scp = Regex.IsMatch(RemoteUrl, @"^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9_./-]+$");
         if ((!httpsOrSsh && !scp) || RemoteUrl.Any(char.IsControl)) throw new ArgumentException("Enter an HTTPS or SSH Git URL without embedded passwords or tokens.");
+        if (CredentialProvider is not null && (!httpsOrSsh || uri!.Scheme != "https" || !uri.IsDefaultPort || uri.Host != ProviderCli.Host(CredentialProvider)))
+            throw new ArgumentException("The selected browser account must use its matching github.com or gitlab.com HTTPS remote.");
         if (!string.IsNullOrEmpty(GitUsername) && !Regex.IsMatch(GitUsername, @"\A[A-Za-z0-9][A-Za-z0-9._@-]{0,253}\z"))
             throw new ArgumentException("Enter a Git account username, rather than a password or token.");
         if (GitHubAuthentication.IsSupportedRemote(RemoteUrl) && !string.IsNullOrEmpty(GitUsername))
@@ -51,7 +53,7 @@ public sealed class SyncSession : IDisposable
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
-            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content);
+            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider);
             Engine = new(repository, content, workspace,
                 new JsonSyncState(Path.Combine(dataDirectory, "baseline.json")));
         }

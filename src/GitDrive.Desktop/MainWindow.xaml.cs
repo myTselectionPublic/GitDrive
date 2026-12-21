@@ -29,6 +29,9 @@ public partial class MainWindow : Window
     private Task? authentication;
     private Task? maintenance;
     private HistoryResetWindow? historyDialog;
+    private RepositorySetupWindow? setupDialog;
+    private Task? onboarding;
+    private string? credentialProvider;
 
     public MainWindow(string dataDirectory, bool noStart, string? smokeOutput)
     {
@@ -80,6 +83,34 @@ public partial class MainWindow : Window
                 preview.ConfirmationBox.Text = "";
                 SaveVisual((FrameworkElement)preview.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "history-reset-preview.png"));
                 preview.Close();
+                var setup = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(dataDirectory)), FolderBox.Text, false, _ => { }, lifetime.Token)
+                { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+                setup.Show();
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                if (setup.PrivateBox.IsChecked != true || setup.CreateButton.IsEnabled) throw new InvalidOperationException("Repository setup must default to private and require sign-in.");
+                SaveVisual((FrameworkElement)setup.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "create-repository-github.png"));
+                setup.ProviderBox.SelectedIndex = 1;
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                if (setup.PrivateBox.IsChecked != true || setup.CreateButton.IsEnabled) throw new InvalidOperationException("GitLab setup must remain private and require sign-in.");
+                SaveVisual((FrameworkElement)setup.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "create-repository-gitlab.png"));
+                setup.Close();
+                foreach (var provider in new[] { "github", "gitlab" })
+                {
+                    var fixture = new SmokeProvisioner();
+                    var reviewed = new RepositorySetupWindow(fixture, FolderBox.Text, false, _ => { }, lifetime.Token)
+                    { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false };
+                    reviewed.ProviderBox.SelectedIndex = provider == "github" ? 0 : 1;
+                    _ = Dispatcher.BeginInvoke(() =>
+                    {
+                        reviewed.SignInButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                        if (!reviewed.CreateButton.IsEnabled || !reviewed.AccountText.Text.Contains("smoke-user")) throw new InvalidOperationException("Verified account must enable reviewed creation.");
+                        reviewed.UpdateLayout();
+                        SaveVisual((FrameworkElement)reviewed.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, $"create-repository-{provider}-review.png"));
+                        reviewed.CreateButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    });
+                    if (reviewed.ShowDialog() != true || reviewed.Created?.Account.Provider != provider || fixture.Request != new RepositoryCreationRequest("GitDrive"))
+                        throw new InvalidOperationException("Repository setup did not return a verified private connection.");
+                }
                 await ExitAsync();
                 return;
             }
@@ -88,6 +119,7 @@ public partial class MainWindow : Window
                 var path = Path.Combine(dataDirectory, "settings.json");
                 if (!File.Exists(path)) return;
                 saved = await JsonFiles.ReadAsync<SyncProfile>(path);
+                credentialProvider = saved.CredentialProvider;
                 RemoteBox.Text = saved.RemoteUrl;
                 BranchBox.Text = saved.Branch;
                 FolderBox.Text = saved.Folder;
@@ -110,6 +142,17 @@ public partial class MainWindow : Window
         encoder.Save(stream);
     }
 
+    private sealed class SmokeProvisioner : IRepositoryProvisioner
+    {
+        public RepositoryCreationRequest? Request { get; private set; }
+        public Task<HostedAccount> SignInAsync(string provider, IProgress<BrowserSignInPrompt>? progress, CancellationToken cancellationToken) => Task.FromResult(new HostedAccount(provider, "smoke-user", 1));
+        public Task<CreatedRepository> CreateAsync(HostedAccount account, RepositoryCreationRequest request, CancellationToken cancellationToken)
+        {
+            Request = request;
+            return Task.FromResult(new CreatedRepository($"https://{account.Provider}.com/smoke-user/{request.Name}.git", account, request.IsPrivate));
+        }
+    }
+
     private async void Start_Click(object sender, RoutedEventArgs e) => await StartAsync();
     private async Task StartAsync()
     {
@@ -119,7 +162,7 @@ public partial class MainWindow : Window
         try
         {
             if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-            var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim());
+            var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider);
             profile.Validate(dataDirectory);
             session = new SyncSession(profile, dataDirectory);
             await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile);
@@ -170,7 +213,11 @@ public partial class MainWindow : Window
     private void UpdateSignInAvailability()
     {
         if (SignInButton is not null && GitUsernameBox is not null)
-            SignInButton.IsEnabled = !changing && !exiting && GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim()) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text);
+        {
+            SignInButton.Content = credentialProvider == "gitlab" ? "Sign in to GitLab…" : "Sign in to GitHub…";
+            SignInButton.IsEnabled = !changing && !exiting && (credentialProvider is not null || GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text);
+        }
+        if (CreateRepositoryButton is not null) CreateRepositoryButton.IsEnabled = !changing && !exiting;
         if (ReinitializeButton is not null && RemoveHistoryButton is not null)
             ReinitializeButton.IsEnabled = RemoveHistoryButton.IsEnabled = saved is not null && !changing && !exiting;
     }
@@ -178,7 +225,7 @@ public partial class MainWindow : Window
     private SyncProfile ReadProfile()
     {
         if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-        var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim());
+        var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider);
         profile.Validate(dataDirectory);
         return profile;
     }
@@ -187,6 +234,76 @@ public partial class MainWindow : Window
     {
         RepositoryTools.IsExpanded = true;
         RepositoryTools.BringIntoView();
+    }
+
+    private async void CreateRepository_Click(object sender, RoutedEventArgs e)
+    {
+        if (changing || exiting) return;
+        onboarding = CreateRepositoryAsync();
+        await onboarding;
+        onboarding = null;
+    }
+
+    private async Task CreateRepositoryAsync()
+    {
+        var separate = saved is not null || File.Exists(Path.Combine(dataDirectory, "binding.json"));
+        var profileDirectory = separate ? Path.Combine(dataDirectory, "profiles", Guid.NewGuid().ToString("N")) : dataDirectory;
+        var folder = separate ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive-" + Guid.NewGuid().ToString("N")[..6]) : FolderBox.Text;
+        CreatedRepository? created = null;
+        var connectHere = false;
+        BeginMaintenance();
+        try
+        {
+            void ValidateFolder(string candidate)
+            {
+                new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate).Validate(profileDirectory);
+                new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate).Validate(dataDirectory);
+                if (separate && saved is not null)
+                {
+                    var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
+                    var existing = Path.TrimEndingDirectorySeparator(Path.GetFullPath(saved.Folder));
+                    if (target.Equals(existing, StringComparison.OrdinalIgnoreCase) || target.StartsWith(existing + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || existing.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                        throw new ArgumentException("Choose a separate folder for the new profile, outside the current GitDrive folder.");
+                }
+            }
+            setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(profileDirectory)), folder, separate, ValidateFolder, lifetime.Token) { Owner = this };
+            if (setupDialog.ShowDialog() != true || setupDialog.Created is null) return;
+            created = setupDialog.Created;
+            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", setupDialog.Folder, GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider);
+            profile.Validate(profileDirectory);
+            // Persist a confirmed creation even if Quit was requested after the provider accepted it.
+            await JsonFiles.WriteAsync(Path.Combine(profileDirectory, "settings.json"), profile, CancellationToken.None);
+            if (exiting) return;
+            if (separate)
+            {
+                var executable = Path.Combine(AppContext.BaseDirectory, "GitDrive.Desktop.exe");
+                var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+                start.ArgumentList.Add("--data-dir");
+                start.ArgumentList.Add(profileDirectory);
+                Process.Start(start);
+                ShowStatus(new($"Created {created.RemoteUrl}. A separate GitDrive profile is connecting. Settings: {profileDirectory}"));
+            }
+            else
+            {
+                saved = profile;
+                credentialProvider = profile.CredentialProvider;
+                RemoteBox.Text = profile.RemoteUrl;
+                BranchBox.Text = profile.Branch;
+                FolderBox.Text = profile.Folder;
+                GitUsernameBox.Text = profile.GitUsername;
+                IntervalBox.Text = profile.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                LockIdentity();
+                connectHere = true;
+                ShowStatus(new($"Created {created.RemoteUrl}. Connecting GitDrive…"));
+            }
+        }
+        catch (Exception exception)
+        {
+            var message = created is null ? exception.Message : $"Created {created.RemoteUrl}, but connection setup needs attention. Profile: {profileDirectory}. {exception.Message}";
+            ShowStatus(new(message, true));
+        }
+        finally { setupDialog = null; EndMaintenance(); }
+        if (connectHere && !exiting) await StartAsync();
     }
 
     private async void Reinitialize_Click(object sender, RoutedEventArgs e)
@@ -299,8 +416,11 @@ public partial class MainWindow : Window
         var username = GitUsernameBox.Text.Trim();
         try
         {
-            GitHubAuthentication.ValidateUsername(username);
-            if (!GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) throw new ArgumentException("Browser sign-in supports HTTPS repositories on github.com. Use your Git credential tools for other hosts.");
+            if (credentialProvider is null)
+            {
+                GitHubAuthentication.ValidateUsername(username);
+                if (!GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) throw new ArgumentException("Browser sign-in supports HTTPS repositories on github.com. Use your Git credential tools for other hosts.");
+            }
         }
         catch (ArgumentException exception) { ShowStatus(new(exception.Message, true)); return; }
         var resume = worker is not null;
@@ -310,15 +430,30 @@ public partial class MainWindow : Window
         try
         {
             await StopAsync();
-            ShowStatus(new($"Complete GitHub sign-in as {username} in your browser…"));
-            await new GitHubAuthentication().SignInAsync(username, lifetime.Token);
+            var providerName = credentialProvider == "gitlab" ? "GitLab" : "GitHub";
+            ShowStatus(new($"Complete {providerName} sign-in as {username} in your browser…"));
+            if (credentialProvider is null) await new GitHubAuthentication().SignInAsync(username, lifetime.Token);
+            else
+            {
+                var progress = new Progress<BrowserSignInPrompt>(prompt =>
+                {
+                    // This path is for reconnecting; expose only the short-lived code, never CLI diagnostics.
+                    SummaryText.Text = $"Enter code {prompt.Code} at {prompt.VerificationUrl}";
+                    try { Process.Start(new ProcessStartInfo(prompt.VerificationUrl) { UseShellExecute = true }); }
+                    catch (Exception) { /* The verification URL and code remain visible for manual opening. */ }
+                });
+                var account = await new HostedRepositoryProvisioner(new ProviderCli(dataDirectory)).SignInAsync(credentialProvider, progress, lifetime.Token);
+                username = account.Username;
+                GitUsernameBox.Text = username;
+                SummaryText.Text = "Browser sign-in completed.";
+            }
             if (saved is not null)
             {
                 saved = saved with { GitUsername = username };
                 await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), saved, lifetime.Token);
             }
             success = true;
-            ShowStatus(new($"GitHub sign-in completed for {username}. Repository access will be checked when syncing."));
+            ShowStatus(new($"{providerName} sign-in completed for {username}. Repository access will be checked when syncing."));
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
@@ -392,6 +527,9 @@ public partial class MainWindow : Window
         IsEnabled = false;
         await lifetime.CancelAsync();
         historyDialog?.Close();
+        setupDialog?.RequestClose();
+        if (setupDialog is not null) await setupDialog.Completion;
+        if (onboarding is not null) await onboarding;
         if (authentication is not null) await authentication;
         if (maintenance is not null) await maintenance;
         await StopAsync();

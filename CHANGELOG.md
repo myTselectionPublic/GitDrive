@@ -2,6 +2,19 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.2.0
+
+Compatible GitHub/GitLab onboarding feature; storage protocol v2 and existing Git credential profiles are unchanged.
+
+- Added **Create a repository…** with provider selection, browser sign-in, verified personal account, repository name, local folder and **Private repository** checked by default. Public visibility requires explicitly clearing the checkbox.
+- Delegated OAuth and credential refresh to the official GitHub CLI (gh) and GitLab CLI (glab), with prerequisite/helper checks and download links. GitHub device codes appear only in the active sign-in UI with a browser-reopen link; GitLab uses its tool's browser callback.
+- Created repositories start empty. Recheck account identity, then verify the returned owner/namespace, HTTPS clone URL and requested visibility before saving settings and automatically starting gitdrive synchronization.
+- Keep CLI metadata/configuration scoped to the profile, reject/remove known plaintext credential fallback, clear inherited token/debug overrides and pass credentials directly through the selected host's official Git helper. Existing settings without credentialProvider retain GCM/SSH behavior.
+- Creating from an already-bound profile opens a separate profile/window and requires a separate folder. Preserve the existing connection, and retain known successful URL/settings if later local connection setup fails. Never automatically retry uncertain creation, adopt a duplicate repository or delete a successfully created one.
+- Added provider-response regressions, native Git helper/environment checks and signed-out/simulated-reviewed creation UI smoke coverage for both providers. Updated regeneration, architecture, decision and roadmap documentation.
+
+Validation: full Release build passed with zero warnings/errors; 25/25 isolated checks passed; self-contained publish and packaged UI/default-private/sign-in/create-result smoke passed. Official gh 2.108.0/glab 1.140.0 command capabilities were checked without signing in. Live browser authorization/creation and second-profile launch remain manual validation gaps. See [docs/VALIDATION.md](docs/VALIDATION.md).
+
 ## 1.1.0
 
 Compatible maintenance features and empty-repository recovery; storage protocol v2 is unchanged.

@@ -2,17 +2,32 @@
 
 A Windows x64 desktop preview that synchronizes an ordinary folder with a Git repository. Ordinary files keep their original names and paths in Git and remain usable without GitDrive. Only files larger than 80 MB use split gzip archives under `.gitdrive/`.
 
-**Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, explicit GitHub browser sign-in, local state re-initialization, reviewed storage-branch history removal, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
+**Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, GitHub/GitLab repository creation with browser sign-in and automatic connection, local state re-initialization, reviewed storage-branch history removal, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
 
-**Preview boundaries:** files are fully downloaded; this is a folder, not a virtual filesystem or files-on-demand provider. There is no installer, Explorer overlay, version-history UI or mobile application yet. GitHub sign-in delegates to Git Credential Manager; other hosts use existing credential tools. Use a test folder and a dedicated storage branch while evaluating it. Automated synchronization tests use local Git remotes; hosted authentication requires manual validation with your account.
+**Preview boundaries:** files are fully downloaded; this is a folder, not a virtual filesystem or files-on-demand provider. There is no installer, Explorer overlay, version-history UI or mobile application yet. New-repository onboarding delegates browser sign-in to the official provider CLI; manual GitHub connections retain Git Credential Manager. Use a test folder and a dedicated storage branch while evaluating it. Automated synchronization tests use local Git remotes and simulated provider responses; hosted authorization/creation still needs manual validation with your account.
 
 ## Run
 
-The current preview is **v1.1.0** in `artifacts/v1.1.0/win-x64/GitDrive.Desktop.exe`, using readable repository storage (protocol v2). Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`.
+The current preview is **v1.2.0** in `artifacts/v1.2.0/win-x64/GitDrive.Desktop.exe`, using readable repository storage (protocol v2). Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`.
 
 Earlier hashed-only repositories and baselines are unsupported, as requested. Quit older GitDrive instances and use an empty/current-format branch. **Re-initialize** can archive obsolete local state for the same profile; a different folder/remote/branch still requires a separate `--data-dir`. Existing original files in your local folder can be uploaded normally; there is no legacy reader or migration tool.
 
-1. Create a private repository on your preferred Git host. Leave the `gitdrive` branch empty, or use an existing protocol-v2 GitDrive storage branch. Keep application source code on a different branch or repository.
+### Create a repository in GitDrive
+
+1. Install the latest [GitHub CLI (gh)](https://cli.github.com/) or [GitLab CLI (glab)](https://docs.gitlab.com/cli/installation/) for your chosen provider, then reopen GitDrive so it sees the updated PATH. These tools are required for this onboarding path and its subsequent account authentication; the existing-URL path still uses your established Git credentials. Command compatibility was checked with gh 2.108.0 and glab 1.140.0.
+2. Choose **Create a repository…**, select GitHub or GitLab, and choose **Sign in with your browser**. Authorize the official provider application. For GitHub, GitDrive opens the device authorization page and displays a selectable one-time code; use **Open sign-in page** if the browser did not open.
+3. Check the displayed account, enter a repository name and choose the local folder. **Private repository is checked by default.** Unchecking it explicitly requests public visibility. Existing files in the chosen folder will be uploaded.
+4. Choose **Create and connect**. GitDrive creates an empty repository in your personal account, verifies its owner, clone URL and visibility, saves the connection, and starts syncing its `gitdrive` branch automatically. No README/license/template is inserted by the creation step.
+
+If the current profile is already connected, creation opens a separate profile/window with its own folder and state under `profiles/<id>` in the current data directory. The old connection keeps running. Overlap with the current folder and private state is refused. The new profile can later be reopened using `--data-dir` with the recorded profile path.
+
+Repository creation currently supports personal accounts on **github.com** and **gitlab.com**. Organization/group creation and self-hosted onboarding remain future work; those repositories can still be connected by URL. Names use a restricted 1–63-character letters/digits/hyphens subset. Duplicate names, denied permissions and uncertain responses show an error; GitDrive never silently connects an existing repository or automatically retries creation. Check the provider website before retrying an interrupted operation. A repository that was created successfully is retained if connection setup later fails, and its URL/profile path is shown for recovery.
+
+Provider tools handle OAuth and keep credentials in the OS store. GitDrive scopes their configuration to `provider-auth/` under the profile, uses their Git credential helper for subsequent HTTPS synchronization and does not change your normal global Git configuration. It rejects/removes plaintext token fallback in its own known CLI config files, then asks you to repair the Windows credential store. Passwords/tokens never go into GitDrive settings or activity messages. See [GitHub browser authentication](https://cli.github.com/manual/gh_auth_login) and [GitLab authentication](https://docs.gitlab.com/cli/authentication/).
+
+### Connect an existing repository
+
+1. Create a repository on your preferred Git host if needed. Leave the `gitdrive` branch empty, or use an existing protocol-v2 GitDrive storage branch. Keep application source code on a different branch or repository.
 2. Open `GitDrive.Desktop.exe` and enter the remote, storage branch and local folder. If you have multiple Git accounts, enter the **Git account username** that has access to this repository. It can differ from the repository owner or organization name.
 3. For HTTPS on github.com, choose **Sign in to GitHub…** and complete browser sign-in with that account, then choose **Connect and start**. Other hosts and SSH use your existing Git credential tools or SSH agent. Background sync does not open credential prompts. GitDrive never asks you to paste a token into its settings. See [GitHub's GCM setup](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git).
 4. Add, change or remove files in the folder. Changes are batched, committed and pushed automatically. Other devices using the same storage branch download changes on their next pass.
@@ -30,11 +45,13 @@ Settings, the private checkout and the last applied baseline are under `%LOCALAP
 
 `--background` hides the window after launching and resumes a saved profile; it does not install a Windows login task. `--no-start` opens settings without starting synchronization.
 
-The account username can be changed without creating a new profile. Pause, enter the account with access, sign in, and resume. Account selection is scoped to the private GitDrive checkout through `credential.username`; other repositories' Git settings and saved accounts are not changed. Passwords/tokens stay with Git Credential Manager. A sign-in started while syncing first pauses the worker and resumes it on successful sign-in; sign-in while paused leaves syncing paused until you resume.
+For connections using existing Git credentials, the account username can be changed without creating a new profile. Pause, enter the account with access, sign in, and resume. Account selection is scoped to the private GitDrive checkout through `credential.username`; other repositories' Git settings are not changed. Created repositories use their profile's provider CLI account instead; the sign-in action reauthorizes that provider and updates the verified username. A sign-in started while syncing first pauses the worker and resumes it on successful sign-in; sign-in while paused leaves syncing paused until you resume.
 
 ### GitHub says “Repository not found”
 
 GitHub returns this response both for missing repositories and for accounts without access. Seeing the repository in a browser does not prove that native Git is using that browser's account. See [GitHub's troubleshooting guide](https://docs.github.com/en/repositories/creating-and-managing-repositories/troubleshooting-cloning-errors#error-repository-not-found).
+
+For a profile created through the new-repository wizard, use its in-app sign-in action to reauthorize the provider CLI account. The GCM commands below apply to connections using existing Git credentials.
 
 Pause GitDrive, set the account username, choose **Sign in to GitHub…**, and resume. To check access from a terminal without pushing:
 
@@ -101,7 +118,7 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.1.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.2.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
 
 Each completed change set updates [CHANGELOG.md](CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. The complete workflow is recorded in [AGENTS.md](AGENTS.md).
 

@@ -1,11 +1,17 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text.Json;
 using GitDrive.Application;
 using GitDrive.Core;
 using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Both providers sign in through the browser and create private empty repositories", TestRepositoryCreation),
+    ("Creation rejects changed accounts, unverified repositories and uncertain failures", TestRepositoryCreationGuards),
+    ("Provider credentials stay scoped and plaintext fallback is rejected", TestProviderCredentials),
+    ("Browser credential profiles preserve settings and reject other hosts", TestProviderProfiles),
+    ("Native Git receives only the selected host's scoped CLI credential helper", TestProviderGitHelper),
     ("Missing remote and empty commits bootstrap local files despite stale state", TestEmptyRemoteRecovery),
     ("A managed empty snapshot still propagates intentional deletions", TestManagedEmpty),
     ("Re-initialize archives stale state, preserves files and honors the lease", TestReinitialize),
@@ -36,6 +42,130 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestRepositoryCreation()
+{
+    foreach (var provider in new[] { "github", "gitlab" })
+    {
+        var commands = new ScriptedProviderCommands();
+        commands.Responses.Enqueue(new(0, "helper available"));
+        commands.Responses.Enqueue(new(0, ""));
+        commands.Responses.Enqueue(new(0, AccountJson(provider)));
+        commands.Responses.Enqueue(new(0, AccountJson(provider)));
+        commands.Responses.Enqueue(new(0, RepositoryJson(provider)));
+        var service = new HostedRepositoryProvisioner(commands);
+        BrowserSignInPrompt? prompt = null;
+        var account = await service.SignInAsync(provider, new ImmediateProgress<BrowserSignInPrompt>(value => prompt = value), default);
+        Check(account == new HostedAccount(provider, "alice", 42));
+        Check(commands.Calls[1].Arguments.Contains("--web") && !commands.Calls[1].Arguments.Contains("--insecure-storage"));
+        if (provider == "github") Check(prompt == new BrowserSignInPrompt("https://github.com/login/device", "ABCD-1234"));
+        else Check(prompt is null);
+        var created = await service.CreateAsync(account, new("GitDrive"), default);
+        Check(created.IsPrivate && created.RemoteUrl == $"https://{ProviderCli.Host(provider)}/alice/GitDrive.git");
+        using var body = JsonDocument.Parse(commands.Calls[^1].Input!);
+        Check(provider == "github" ? body.RootElement.GetProperty("private").GetBoolean() : body.RootElement.GetProperty("visibility").GetString() == "private");
+        Check(!body.RootElement.GetProperty(provider == "github" ? "auto_init" : "initialize_with_readme").GetBoolean());
+        Check(commands.Calls.Count(call => call.Arguments.Contains("POST")) == 1);
+        Check(commands.Calls.All(call => call.Input is null || !call.Input.Contains("token")));
+    }
+}
+static string AccountJson(string provider, string username = "alice", long id = 42) => JsonSerializer.Serialize(new Dictionary<string, object>
+{ [provider == "github" ? "login" : "username"] = username, ["id"] = id });
+static string RepositoryJson(string provider, bool isPrivate = true, string? url = null) => provider == "github"
+    ? JsonSerializer.Serialize(new { clone_url = url ?? "https://github.com/alice/GitDrive.git", @private = isPrivate, owner = new { id = 42 } })
+    : JsonSerializer.Serialize(new { http_url_to_repo = url ?? "https://gitlab.com/alice/GitDrive.git", visibility = isPrivate ? "private" : "public", @namespace = new { path = "alice", kind = "user" } });
+static async Task TestRepositoryCreationGuards()
+{
+    foreach (var provider in new[] { "github", "gitlab" })
+    {
+        var account = new HostedAccount(provider, "alice", 42);
+        var commands = new ScriptedProviderCommands();
+        var service = new HostedRepositoryProvisioner(commands);
+        await Throws<ArgumentException>(() => service.CreateAsync(account, new("../other"), default));
+        Check(commands.Calls.Count == 0);
+        commands.Responses.Enqueue(new(0, AccountJson(provider, "bob", 43)));
+        await Throws<IOException>(() => service.CreateAsync(account, new("GitDrive"), default));
+        Check(commands.Calls.All(call => !call.Arguments.Contains("POST")));
+        foreach (var response in new[]
+        {
+            new ProviderCommandResult(0, RepositoryJson(provider, false)),
+            new ProviderCommandResult(0, RepositoryJson(provider, url: "https://example.invalid/alice/GitDrive.git")),
+            new ProviderCommandResult(0, "{\"unexpected\":true}"),
+            new ProviderCommandResult(1, "raw diagnostics must never be shown")
+        })
+        {
+            commands.Responses.Enqueue(new(0, AccountJson(provider)));
+            commands.Responses.Enqueue(response);
+            var before = commands.Calls.Count;
+            try { await service.CreateAsync(account, new("GitDrive"), default); throw new Exception("Expected rejection"); }
+            catch (IOException exception) { Check(!exception.Message.Contains("raw diagnostics")); }
+            Check(commands.Calls.Count == before + 2, "Creation must never retry its POST");
+        }
+        commands.Responses.Enqueue(new(0, AccountJson(provider)));
+        commands.Responses.Enqueue(new(0, RepositoryJson(provider, false)));
+        Check(!(await service.CreateAsync(account, new("GitDrive", false), default)).IsPrivate, "Public requires an explicit opt-in");
+    }
+}
+static Task TestProviderCredentials()
+{
+    using var box = new TestDirectory();
+    var start = new ProcessStartInfo("git");
+    start.Environment["GH_TOKEN"] = "test-only-placeholder";
+    start.Environment["GITLAB_TOKEN"] = "test-only-placeholder";
+    start.Environment["GH_DEBUG"] = "api";
+    start.Environment["GIT_CONFIG_COUNT"] = "2";
+    ProviderCli.ConfigureEnvironment(start, box.At("state"), "gitlab");
+    Check(!start.Environment.ContainsKey("GH_TOKEN") && !start.Environment.ContainsKey("GITLAB_TOKEN") && !start.Environment.ContainsKey("GH_DEBUG") && !start.Environment.ContainsKey("GIT_CONFIG_COUNT"));
+    Check(start.Environment["GIT_CONFIG_GLOBAL"]!.StartsWith(box.At("state")));
+    foreach (var provider in new[] { "github", "gitlab" })
+    {
+        var directory = ProviderCli.ConfigurationDirectory(box.At("state"), provider);
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, provider == "github" ? "hosts.yml" : "config.yml");
+        File.WriteAllText(path, "user: alice\nuse_keyring: true\ntoken: \"\"\n");
+        ProviderCli.CheckCredentialFiles(box.At("state"), provider);
+        Check(File.Exists(path));
+        File.WriteAllText(path, "user: alice\noauth_token: test-only-placeholder\n");
+        try { ProviderCli.CheckCredentialFiles(box.At("state"), provider); throw new Exception("Expected plaintext rejection"); }
+        catch (IOException exception) { Check(!exception.Message.Contains("test-only-placeholder")); }
+        Check(!File.Exists(path));
+    }
+    return Task.CompletedTask;
+}
+static async Task TestProviderProfiles()
+{
+    using var box = new TestDirectory();
+    foreach (var provider in new[] { "github", "gitlab" })
+    {
+        var profile = new SyncProfile($"https://{ProviderCli.Host(provider)}/alice/GitDrive.git", "gitdrive", box.At("visible"), GitUsername: "alice", CredentialProvider: provider);
+        profile.Validate(box.At("state"));
+        await JsonFiles.WriteAsync(box.At("settings.json"), profile);
+        Check((await JsonFiles.ReadAsync<SyncProfile>(box.At("settings.json"))) == profile);
+        await Throws<ArgumentException>(() => { (profile with { RemoteUrl = "https://example.invalid/repo.git" }).Validate(box.At("state")); return Task.CompletedTask; });
+        await Throws<ArgumentException>(() => { (profile with { CredentialProvider = "unknown" }).Validate(box.At("state")); return Task.CompletedTask; });
+    }
+    await File.WriteAllTextAsync(box.At("legacy-settings.json"), JsonSerializer.Serialize(new { remoteUrl = "https://github.com/alice/GitDrive.git", branch = "gitdrive", folder = box.At("visible"), pollSeconds = 60 }));
+    Check((await JsonFiles.ReadAsync<SyncProfile>(box.At("legacy-settings.json"))).CredentialProvider is null);
+}
+static async Task TestProviderGitHelper()
+{
+    using var box = new TestDirectory();
+    foreach (var provider in new[] { "github", "gitlab" })
+    {
+        var start = new ProcessStartInfo("git") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var host = ProviderCli.Host(provider);
+        foreach (var argument in new[] { "config", "--get-all", $"credential.https://{host}.helper" }) start.ArgumentList.Add(argument);
+        ProviderCli.ConfigureGitCredentials(start, box.At("state"), provider, $"https://{host}/alice/GitDrive.git");
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Check(process.ExitCode == 0, await error);
+        var helpers = (await output).Replace("\r", "").Split('\n');
+        Check(helpers[0] == "" && helpers[1] == $"!{ProviderCli.Tool(provider)} auth git-credential");
+        Check(!File.Exists(box.At("state/provider-auth/gitconfig")), "Querying scoped credentials must not write a global Git config");
+    }
+}
 
 static async Task TestEmptyRemoteRecovery()
 {
@@ -622,6 +752,27 @@ sealed class CallbackContent(Func<string, Task> restore) : IContentStore
 {
     public Task<FileEntry> CaptureAsync(string sourcePath, Fingerprint expected, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task RestoreAsync(FileEntry entry, string destination, CancellationToken cancellationToken) => restore(destination);
+}
+sealed record ProviderCall(string Provider, string[] Arguments, string? Input);
+sealed class ScriptedProviderCommands : IProviderCommandRunner
+{
+    public Queue<ProviderCommandResult> Responses { get; } = new();
+    public List<ProviderCall> Calls { get; } = [];
+    public Task<ProviderCommandResult> RunAsync(string provider, IReadOnlyList<string> arguments, string? input, bool signingIn, Action<string>? authenticationLine, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Calls.Add(new(provider, arguments.ToArray(), input));
+        if (signingIn)
+        {
+            authenticationLine?.Invoke("! First copy your one-time code: ABCD-1234");
+            authenticationLine?.Invoke("other output must not be forwarded");
+        }
+        return Task.FromResult(Responses.Dequeue());
+    }
+}
+sealed class ImmediateProgress<T>(Action<T> report) : IProgress<T>
+{
+    public void Report(T value) => report(value);
 }
 sealed class RacingRepository(ISyncRepository inner, Func<Task> beforeFirstPush) : ISyncRepository
 {

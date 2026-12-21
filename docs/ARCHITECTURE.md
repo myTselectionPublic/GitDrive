@@ -2,9 +2,9 @@
 
 ## Product boundary
 
-GitDrive 1.1.0 is a Windows x64 preview that synchronizes complete local files with a dedicated Git branch. Protocol v2 keeps ordinary files directly readable at their original Git paths and archives only files over 80 MB. A local materialized folder provides the transparent file view; metadata and archive fragments never appear there. There is no filesystem driver, drive-letter mount or placeholder hydration. Previous storage formats are unsupported; compatibility and migration tooling were explicitly excluded by the user.
+GitDrive 1.2.0 is a Windows x64 preview that synchronizes complete local files with a dedicated Git branch. Protocol v2 keeps ordinary files directly readable at their original Git paths and archives only files over 80 MB. A local materialized folder provides the transparent file view; metadata and archive fragments never appear there. There is no filesystem driver, drive-letter mount or placeholder hydration. Previous storage formats are unsupported; compatibility and migration tooling were explicitly excluded by the user.
 
-Git is the transport, version store and concurrency boundary. HTTPS/SSH support comes from native Git rather than a GitHub/GitLab API. Provider-specific authentication and quota displays can be added as adapters without changing the domain model.
+Git is the transport, version store and concurrency boundary. HTTPS/SSH synchronization uses native Git. Separate onboarding adapters call provider APIs through official tools to create repositories; that does not change the sync engine or storage format.
 
 ## Dependency direction
 
@@ -32,7 +32,9 @@ Desktop owns its visual assets. A canonical SVG under `Assets/` generates a comm
 %USERPROFILE%/GitDrive/               # visible complete user files only
 
 %LOCALAPPDATA%/GitDrive/              # one profile; outside visible folder
-  settings.json                     # remote, branch, folder, polling interval, optional Git username
+  settings.json                     # remote, branch, folder, interval, optional Git username/credential provider
+  provider-auth/                    # scoped gh/glab metadata and isolated Git config; secrets belong in OS store
+  profiles/<id>/                    # separate profile created when onboarding from an already-bound profile
   binding.json                      # immutable repository/folder identity
   baseline.json                     # last published AND applied manifest
   sync.lock                         # exclusive FileStream lease
@@ -62,6 +64,22 @@ Each cache initializes its own local `credential.username` from the profile's op
 For HTTPS remotes on github.com, the desktop provides a user-initiated browser sign-in action implemented by the Infrastructure GCM adapter. It validates the account name and invokes `git credential-manager github login --username <account> --browser --force` with structured arguments, without collecting tokens. The worker is stopped while sign-in is in progress. That subprocess alone allows GCM interaction; ordinary sync commands keep prompts disabled. Authentication output is discarded, sign-in has a five-minute deadline, and application exit cancels its process tree. Successful sign-in updates the profile username and restarts the worker only if it was previously running.
 
 “Repository not found” is an ambiguous host response. Error handling explains URL/account/permission checks and directs GitHub users to account selection and explicit sign-in. It does not interpret the response as proof that a repository is missing. Hosted authentication remains separate from automated tests, which use local Git remotes.
+
+## Browser onboarding and repository creation
+
+Application defines `IRepositoryProvisioner` and provider-neutral account/request/result/prompt records. Infrastructure implements it with `HostedRepositoryProvisioner` and `ProviderCli`; Desktop owns the modal provider/account/name/private/folder review. Personal github.com and gitlab.com accounts are supported. Organizations, GitLab groups and custom hosts retain the existing URL path and are not provisioned by this wizard.
+
+The official gh/glab executable is an optional dependency for existing-URL users and a required dependency for newly provisioned profiles. A helper-capability preflight checks `auth git-credential --help` before OAuth. Browser login uses structured arguments with `auth login --web`, explicit host/HTTPS and keyring preference for GitLab. The redirected GitHub flow emits a device code; only that recognized one-time code is forwarded to the UI, which opens a fixed HTTPS authorization URL and supports manual reopening. GitLab's tool opens its own OAuth browser callback. Raw login/diagnostic output is discarded. Login is bounded to ten minutes, API commands to two; cancellation terminates the child process tree.
+
+Each profile scopes CLI metadata through GH_CONFIG_DIR/GLAB_CONFIG_DIR and redirects any CLI global Git setup to its own provider-auth/gitconfig. Ambient token, debug and CI overrides are removed from child environments. No provider secret is written into settings, source, URLs or activity. Known app-owned CLI YAML files are checked before/after commands; detected nonempty token/refresh-token fallback is removed and the operation fails rather than accepting plaintext credential storage. No custom OAuth client, cryptographic protocol or token-refresh implementation is added; credential issuance/refresh belongs to the official tools and OS store. The tools can update their normal OS keyring entries for an authorized account; GitDrive does not log out other accounts or modify ordinary global Git/CLI configuration. See [GitHub CLI login](https://cli.github.com/manual/gh_auth_login) and [GitLab CLI authentication](https://docs.gitlab.com/cli/authentication/).
+
+After browser authorization, GET user identifies the account shown for review. Create rechecks that exact provider/username/ID, validates the portable repository name subset and sends one API command to POST user/repos (GitHub) or projects (GitLab), with explicit private/public visibility and initialization disabled. A successful response must match the personal account/namespace, exact expected HTTPS clone URL and requested visibility. Nonzero, malformed or mismatched results never connect/upload; creation is never automatically retried and an existing name is never silently adopted. An uncertain failure can leave a newly created empty repository; users must check the host before retrying. These endpoints are documented by [GitHub](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user) and [GitLab](https://docs.gitlab.com/api/projects/#create-a-project).
+
+Desktop validates the folder before creation, persists the verified URL/username/credentialProvider with branch gitdrive, then automatically starts ordinary sync. A current bound profile is never rebound: its wizard uses a unique separate profile directory and nonoverlapping folder, saves settings and starts another GitDrive process with --data-dir. The original worker keeps running. Successful creations are not automatically deleted if local setup fails; report their URL/profile path. Confirmed settings are saved even when exit was requested after creation, so a later launch can reconnect.
+
+Native Git commands for a CLI-authenticated profile use its scoped CLI environment and an explicit host-specific helper-list reset followed by `!gh auth git-credential` or `!glab auth git-credential`. This passes credentials directly between Git and the established helper and supports provider-managed refresh; GitDrive never needs to retrieve a token. Credential-provider values are restricted to matching public-host HTTPS URLs. Existing settings without the optional field retain GCM/SSH behavior. Profile identity and protocol v2 are unchanged.
+
+The packaged smoke check renders both providers with private selected and creation disabled before sign-in. Automated provider-response simulations cover verification/failure paths; actual browser authorization, host permissions and create/push acceptance remain manual checks.
 
 ## Synchronization transaction
 

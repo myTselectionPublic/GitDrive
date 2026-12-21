@@ -43,6 +43,7 @@
         <Border Background="White" CornerRadius="12" Padding="22" BorderBrush="#E0E7EF" BorderThickness="1">
           <StackPanel>
             <TextBlock Text="Your connection" FontSize="18" FontWeight="SemiBold" />
+            <Button x:Name="CreateRepositoryButton" Content="Create a repository…" Click="CreateRepository_Click" HorizontalAlignment="Left" Margin="0,12,0,0" Background="#E5EFFF" Foreground="#2059AD" />
             <TextBlock Text="Use an empty storage branch on GitHub, GitLab, or another Git host." Foreground="{StaticResource Muted}" Margin="0,5,0,16" TextWrapping="Wrap" />
             <TextBlock Text="Repository URL" Margin="0,0,0,6" FontWeight="SemiBold" FontSize="12" />
             <TextBox x:Name="RemoteBox" AutomationProperties.Name="Repository URL" ToolTip="HTTPS or SSH. GitHub HTTPS supports browser sign-in below." TextChanged="ConnectionDetails_Changed" />

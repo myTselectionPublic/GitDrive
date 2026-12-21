@@ -1,6 +1,6 @@
 # GitDrive storage protocol v2
 
-This is the normative repository layout for GitDrive 1.1.0, introduced in 1.0.0. Ordinary files keep
+This is the normative repository layout for GitDrive 1.2.0, introduced in 1.0.0. Ordinary files keep
 their original paths and bytes in Git; only large files use archive fragments.
 The user explicitly removed the need for backwards compatibility or migration
 tooling. Protocol v1 and its old baselines are unsupported. Start with an empty
@@ -169,3 +169,8 @@ Other refs, clones, forks, provider caches and private maintenance backups may
 retain old objects. No remote garbage collection, permanent deletion or
 immediate quota reduction is guaranteed. Re-initialization only archives local
 state; its subsequent ordinary synchronization does not rewrite remote history.
+
+Application 1.2.0 adds provider-based repository creation without changing this
+protocol. It creates an uninitialized private repository by default, then the
+ordinary sync engine writes the first v2 snapshot to gitdrive. Provider account
+metadata, settings and credential helpers stay outside the published tree.
