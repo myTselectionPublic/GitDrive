@@ -1,0 +1,18 @@
+namespace GitDrive.Infrastructure;
+
+public static class GitErrorMessages
+{
+    public static string Describe(string operation, string remote, string? username, string error)
+    {
+        var detail = error.Trim();
+        if (detail.Length > 1500) detail = detail[..1500];
+        var inaccessible = new[] { "repository not found", "authentication failed", "could not read username", "terminal prompts disabled", "authentication has been canceled", "authentication has been cancelled", "returned error: 401", "returned error: 403" }
+            .Any(message => error.Contains(message, StringComparison.OrdinalIgnoreCase));
+        if (!inaccessible) return $"Git {operation} failed. {detail}";
+        var account = string.IsNullOrEmpty(username) ? "Git is using its default saved account." : $"Selected Git account: {username}.";
+        var action = GitHubAuthentication.IsSupportedRemote(remote)
+            ? "GitHub also returns 'Repository not found' when an account lacks access. Pause syncing, enter the account with access, choose 'Sign in to GitHub…', then resume."
+            : "Check the repository address and sign in with an account that has access using your Git credential tools.";
+        return $"Git cannot access the repository. {account} {action}";
+    }
+}

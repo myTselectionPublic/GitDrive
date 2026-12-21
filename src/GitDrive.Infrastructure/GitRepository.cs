@@ -6,7 +6,7 @@ using GitDrive.Core;
 namespace GitDrive.Infrastructure;
 
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
-public sealed class GitRepository(string root, string remoteUrl, string branch) : ISyncRepository
+public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null) : ISyncRepository
 {
     private bool initialized;
     private static readonly Regex ObjectPath = new(@"^objects/([0-9a-f]{2})/([0-9a-f]{64})/part-[0-9]{6}\.bin$", RegexOptions.CultureInvariant);
@@ -41,6 +41,13 @@ public sealed class GitRepository(string root, string remoteUrl, string branch) 
         await File.WriteAllTextAsync(Path.Combine(root, ".git", "info", "attributes"), "* -text -filter -ident -eol -working-tree-encoding\n", cancellationToken);
         await RunAsync(["config", "user.name", "GitDrive"], cancellationToken);
         await RunAsync(["config", "user.email", "gitdrive@localhost"], cancellationToken);
+        if (!string.IsNullOrEmpty(gitUsername))
+            await RunAsync(["config", "--local", "credential.username", gitUsername], cancellationToken);
+        else
+        {
+            var cleared = await RunAsync(["config", "--local", "--unset-all", "credential.username"], cancellationToken, allowFailure: true);
+            if (cleared.Code is not (0 or 5)) throw new IOException("Could not reset the private cache's Git account selection.");
+        }
         var existing = await RunAsync(["remote", "get-url", "origin"], cancellationToken, allowFailure: true);
         await RunAsync(existing.Code == 0 ? ["remote", "set-url", "origin", remoteUrl] : ["remote", "add", "origin", remoteUrl], cancellationToken);
         initialized = true;
@@ -118,7 +125,7 @@ public sealed class GitRepository(string root, string remoteUrl, string branch) 
         var detail = pushed.Output + pushed.Error;
         if (detail.Contains("[rejected]", StringComparison.OrdinalIgnoreCase) &&
             (detail.Contains("fetch first", StringComparison.OrdinalIgnoreCase) || detail.Contains("non-fast-forward", StringComparison.OrdinalIgnoreCase))) return false;
-        throw new IOException("Git push failed. Check connectivity, credentials and provider quotas. " + Limit(pushed.Error));
+        throw new IOException(GitErrorMessages.Describe("push", remoteUrl, gitUsername, pushed.Error));
     }
 
     private async Task<(int Code, string Output, string Error)> RunAsync(string[] arguments, CancellationToken cancellationToken, bool allowFailure = false)
@@ -144,7 +151,7 @@ public sealed class GitRepository(string root, string remoteUrl, string branch) 
         {
             await process.WaitForExitAsync(deadline.Token);
             var result = (Code: process.ExitCode, Output: await output, Error: await error);
-            if (!allowFailure && result.Code != 0) throw new IOException($"Git {arguments[0]} failed. {Limit(result.Error)}");
+            if (!allowFailure && result.Code != 0) throw new IOException(GitErrorMessages.Describe(arguments[0], remoteUrl, gitUsername, result.Error));
             return result;
         }
         catch (OperationCanceledException)
@@ -156,5 +163,4 @@ public sealed class GitRepository(string root, string remoteUrl, string branch) 
         }
     }
 
-    private static string Limit(string text) => text.Trim() is var trimmed && trimmed.Length > 1500 ? trimmed[..1500] : text.Trim();
 }

@@ -24,13 +24,15 @@ flowchart LR
 
 Core uses ordinary .NET models and pure path/string validation. Application coordinates ports without accessing the disk. Infrastructure owns the BCL watcher and reparse-point checks; platform hosts may replace SyncWorker with their own scheduler while keeping SyncEngine. Infrastructure uses portable .NET/Git APIs, but its final replacement concurrency guarantees are tested only on Windows.
 
+Desktop owns its visual assets. A canonical SVG under `Assets/` generates a committed multi-size ICO and sidebar PNG through `scripts/build-icons.ps1`. The executable's PE icon, `Window.Icon` and native tray icon share that ICO; both ICO and PNG are embedded WPF resources so single-file publishing does not need loose images. `DesktopIcons` clones the native tray image before closing its resource stream, chooses the system's small-icon dimensions and keeps its handle alive through NotifyIcon disposal. This dependency remains entirely in the Windows shell.
+
 ## Runtime storage
 
 ```text
 %USERPROFILE%/GitDrive/               # visible complete user files only
 
 %LOCALAPPDATA%/GitDrive/              # one profile; outside visible folder
-  settings.json                     # remote, branch, folder, polling interval
+  settings.json                     # remote, branch, folder, polling interval, optional Git username
   binding.json                      # immutable repository/folder identity
   baseline.json                     # last published AND applied manifest
   sync.lock                         # exclusive FileStream lease
@@ -45,7 +47,15 @@ Core uses ordinary .NET models and pure path/string validation. Application coor
 
 No password, access token or private SSH key is stored by GitDrive. The remote URL is stored as supplied after UI validation, which rejects embedded HTTPS credentials. See [Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager) for host authentication support.
 
-One running desktop instance is allowed per normalized data directory. An exclusive file lease also protects a profile from multiple sync sessions. The sync engine has a semaphore so manual and automatic requests cannot overlap.
+One running desktop instance is allowed per normalized data directory. An exclusive file lease also protects a profile from multiple sync sessions. The sync engine has a semaphore so manual and automatic requests cannot overlap. The optional Git account is an authentication preference and is deliberately excluded from immutable folder/remote/branch binding.
+
+## Account selection and explicit sign-in
+
+Each cache initializes its own local `credential.username` from the profile's optional `gitUsername`. Clearing the selection unsets only that local key. No global credential setting or other repository is changed. The commit author remains independent from the login account, consistent with [Git credential configuration](https://git-scm.com/docs/gitcredentials).
+
+For HTTPS remotes on github.com, the desktop provides a user-initiated browser sign-in action implemented by the Infrastructure GCM adapter. It validates the account name and invokes `git credential-manager github login --username <account> --browser --force` with structured arguments, without collecting tokens. The worker is stopped while sign-in is in progress. That subprocess alone allows GCM interaction; ordinary sync commands keep prompts disabled. Authentication output is discarded, sign-in has a five-minute deadline, and application exit cancels its process tree. Successful sign-in updates the profile username and restarts the worker only if it was previously running.
+
+“Repository not found” is an ambiguous host response. Error handling explains URL/account/permission checks and directs GitHub users to account selection and explicit sign-in. It does not interpret the response as proof that a repository is missing. Hosted authentication remains separate from automated tests, which use local Git remotes.
 
 ## Synchronization transaction
 
@@ -111,7 +121,7 @@ The adapter stages the desired manifest and active objects, validates the result
 
 The worker starts with a full pass. Watcher changes, creates, deletes, renames and overflows enqueue one coalesced wakeup. After a pass, wait at least ten seconds, then wait for a wakeup or the configured periodic interval, then debounce two seconds. Incoming writes may cause one harmless follow-up no-op pass. Complete scans recover from missed events.
 
-Failures back off exponentially from ten seconds to five minutes before the next wake/periodic wait. The UI shows the error and last successful sync. The app does not claim that files were uploaded while offline. No unattended credential dialog is opened; authenticate through normal Git tools first.
+Failures back off exponentially from ten seconds to five minutes before the next wake/periodic wait. The UI shows the error and last successful sync. The app does not claim that files were uploaded while offline. No unattended credential dialog is opened; use explicit GitHub browser sign-in or authenticate through the host's normal Git tools.
 
 ## Scale and limits
 

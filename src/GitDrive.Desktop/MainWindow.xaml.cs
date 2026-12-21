@@ -2,6 +2,8 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -17,15 +19,20 @@ public partial class MainWindow : Window
 {
     private readonly string dataDirectory;
     private readonly Forms.NotifyIcon? tray;
+    private readonly System.Drawing.Icon trayIcon = DesktopIcons.LoadTrayIcon();
     private SyncProfile? saved;
     private SyncSession? session;
     private SyncWorker? worker;
     private bool exiting;
     private bool changing;
+    private readonly CancellationTokenSource lifetime = new();
+    private Task? authentication;
 
     public MainWindow(string dataDirectory, bool noStart, string? smokeOutput)
     {
         InitializeComponent();
+        var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
+        VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
         FolderBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive");
         if (smokeOutput is null)
@@ -35,7 +42,7 @@ public partial class MainWindow : Window
             menu.Items.Add("Open folder", null, (_, _) => Dispatcher.Invoke(OpenFolder));
             menu.Items.Add("Sync now", null, (_, _) => worker?.RequestSync());
             menu.Items.Add("Quit", null, async (_, _) => await ExitAsync());
-            tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "GitDrive", Visible = true, ContextMenuStrip = menu };
+            tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "GitDrive", Visible = true, ContextMenuStrip = menu };
             tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowWindow);
         }
         Closing += OnClosing;
@@ -51,6 +58,8 @@ public partial class MainWindow : Window
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 Directory.CreateDirectory(Path.GetDirectoryName(smokeOutput)!);
                 using (var stream = File.Create(smokeOutput)) encoder.Save(stream);
+                using (var trayBitmap = trayIcon.ToBitmap())
+                    trayBitmap.Save(Path.Combine(Path.GetDirectoryName(smokeOutput)!, "tray-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
                 await ExitAsync();
                 return;
             }
@@ -62,6 +71,7 @@ public partial class MainWindow : Window
                 RemoteBox.Text = saved.RemoteUrl;
                 BranchBox.Text = saved.Branch;
                 FolderBox.Text = saved.Folder;
+                GitUsernameBox.Text = saved.GitUsername ?? "";
                 IntervalBox.Text = saved.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 LockIdentity();
                 if (!noStart) await StartAsync();
@@ -79,7 +89,7 @@ public partial class MainWindow : Window
         try
         {
             if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-            var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval);
+            var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim());
             profile.Validate(dataDirectory);
             session = new SyncSession(profile, dataDirectory);
             await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile);
@@ -100,7 +110,7 @@ public partial class MainWindow : Window
             StartButton.IsEnabled = true;
             ShowStatus(new(exception.Message, true));
         }
-        finally { changing = false; }
+        finally { changing = false; UpdateSignInAvailability(); }
     }
 
     private void LockIdentity()
@@ -111,11 +121,78 @@ public partial class MainWindow : Window
 
     private async void Pause_Click(object sender, RoutedEventArgs e)
     {
+        if (changing) return;
+        changing = true;
         PauseButton.IsEnabled = false;
-        await StopAsync();
-        ShowStatus(new("Synchronization paused"));
-        StartButton.Content = "Resume syncing";
-        StartButton.IsEnabled = true;
+        UpdateSignInAvailability();
+        try
+        {
+            await StopAsync();
+            ShowStatus(new("Synchronization paused"));
+            StartButton.Content = "Resume syncing";
+            StartButton.IsEnabled = true;
+        }
+        catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
+        finally { changing = false; UpdateSignInAvailability(); }
+    }
+
+    private void ConnectionDetails_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e) => UpdateSignInAvailability();
+    private void UpdateSignInAvailability()
+    {
+        if (SignInButton is not null && GitUsernameBox is not null)
+            SignInButton.IsEnabled = !changing && !exiting && GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim()) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text);
+    }
+
+    private async void SignIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (changing) return;
+        authentication = AuthenticateAsync();
+        await authentication;
+        authentication = null;
+    }
+
+    private async Task AuthenticateAsync()
+    {
+        var username = GitUsernameBox.Text.Trim();
+        try
+        {
+            GitHubAuthentication.ValidateUsername(username);
+            if (!GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) throw new ArgumentException("Browser sign-in supports HTTPS repositories on github.com. Use your Git credential tools for other hosts.");
+        }
+        catch (ArgumentException exception) { ShowStatus(new(exception.Message, true)); return; }
+        var resume = worker is not null;
+        var success = false;
+        changing = true;
+        StartButton.IsEnabled = PauseButton.IsEnabled = SignInButton.IsEnabled = GitUsernameBox.IsEnabled = RemoteBox.IsEnabled = false;
+        try
+        {
+            await StopAsync();
+            ShowStatus(new($"Complete GitHub sign-in as {username} in your browser…"));
+            await new GitHubAuthentication().SignInAsync(username, lifetime.Token);
+            if (saved is not null)
+            {
+                saved = saved with { GitUsername = username };
+                await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), saved, lifetime.Token);
+            }
+            success = true;
+            ShowStatus(new($"GitHub sign-in completed for {username}. Repository access will be checked when syncing."));
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
+        finally
+        {
+            changing = false;
+            if (!exiting)
+            {
+                GitUsernameBox.IsEnabled = true;
+                PauseButton.IsEnabled = SyncButton.IsEnabled = worker is not null;
+                StartButton.IsEnabled = worker is null;
+                StartButton.Content = worker is not null ? "Syncing enabled" : saved is null ? "Connect and start" : "Resume syncing";
+                if (saved is null) RemoteBox.IsEnabled = true;
+                UpdateSignInAvailability();
+            }
+        }
+        if (success && resume && !exiting) await StartAsync();
     }
 
     private async Task StopAsync()
@@ -135,7 +212,7 @@ public partial class MainWindow : Window
     {
         StatusText.Text = status.IsError ? "Sync needs attention" : status.Message;
         StatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(status.IsError ? "#DE7655" : status.Result is null ? "#438BFA" : "#24A58A"));
-        if (status.IsError) SummaryText.Text = "Your local files are retained. GitDrive will retry automatically.";
+        if (status.IsError) SummaryText.Text = worker is null ? "Your local files are retained. Update the connection and resume syncing." : "Your local files are retained. GitDrive will retry automatically.";
         else if (status.Result is { } result)
         {
             SummaryText.Text = $"{result.Files} file(s) synced · {result.Conflicts} conflict(s) preserved";
@@ -170,8 +247,12 @@ public partial class MainWindow : Window
         if (exiting) return;
         exiting = true;
         IsEnabled = false;
+        await lifetime.CancelAsync();
+        if (authentication is not null) await authentication;
         await StopAsync();
         tray?.Dispose();
+        trayIcon.Dispose();
+        lifetime.Dispose();
         Close();
     }
 }

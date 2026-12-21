@@ -2,17 +2,17 @@
 
 A Windows x64 desktop preview that synchronizes an ordinary folder with a Git repository. The folder contains your original files. Git metadata, manifests and large-file archive parts live in a separate private cache.
 
-**Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
+**Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, explicit GitHub browser sign-in, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
 
-**Preview boundaries:** files are fully downloaded; this is a folder, not a virtual filesystem or files-on-demand provider. There is no installer, Explorer overlay, version-history UI, mobile application, or built-in account login yet. Use a test folder and a dedicated storage branch while evaluating it. The current implementation has been tested with local Git remotes; hosted authentication requires manual validation with your account.
+**Preview boundaries:** files are fully downloaded; this is a folder, not a virtual filesystem or files-on-demand provider. There is no installer, Explorer overlay, version-history UI or mobile application yet. GitHub sign-in delegates to Git Credential Manager; other hosts use existing credential tools. Use a test folder and a dedicated storage branch while evaluating it. Automated synchronization tests use local Git remotes; hosted authentication requires manual validation with your account.
 
 ## Run
 
-The generated portable Windows x64 build is in `artifacts/win-x64/GitDrive.Desktop.exe` after publishing. Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime.
+The current preview is **v0.2.0** in `artifacts/v0.2.0/win-x64/GitDrive.Desktop.exe`, including account selection, GitHub sign-in and custom Windows icons. Quit the old application from its tray menu before opening the new build for the same profile. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`. Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime.
 
 1. Create a private repository on your preferred Git host. Leave the `gitdrive` branch empty, or use an existing GitDrive storage branch. Keep application source code on a different branch or repository.
-2. Authenticate with Git Credential Manager or your SSH agent from a terminal first. The background sync process does not open credential prompts. GitDrive accepts HTTPS and SSH Git remotes and never asks you to paste a token into its settings. See [GitHub's GCM setup](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git).
-3. Open `GitDrive.Desktop.exe`, enter the remote, storage branch and local folder, then choose **Connect and start**.
+2. Open `GitDrive.Desktop.exe` and enter the remote, storage branch and local folder. If you have multiple Git accounts, enter the **Git account username** that has access to this repository. It can differ from the repository owner or organization name.
+3. For HTTPS on github.com, choose **Sign in to GitHub…** and complete browser sign-in with that account, then choose **Connect and start**. Other hosts and SSH use your existing Git credential tools or SSH agent. Background sync does not open credential prompts. GitDrive never asks you to paste a token into its settings. See [GitHub's GCM setup](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git).
 4. Add, change or remove files in the folder. Changes are batched, committed and pushed automatically. Other devices using the same storage branch download changes on their next pass.
 5. Closing the window keeps the application in the tray. Choose **Quit** in its tray menu to exit. Open the window to pause or resume syncing.
 
@@ -27,6 +27,23 @@ Settings, the private checkout and the last applied baseline are under `%LOCALAP
 ```
 
 `--background` hides the window after launching and resumes a saved profile; it does not install a Windows login task. `--no-start` opens settings without starting synchronization.
+
+The account username can be changed without creating a new profile. Pause, enter the account with access, sign in, and resume. Account selection is scoped to the private GitDrive checkout through `credential.username`; other repositories' Git settings and saved accounts are not changed. Passwords/tokens stay with Git Credential Manager. A sign-in started while syncing first pauses the worker and resumes it on successful sign-in; sign-in while paused leaves syncing paused until you resume.
+
+### GitHub says “Repository not found”
+
+GitHub returns this response both for missing repositories and for accounts without access. Seeing the repository in a browser does not prove that native Git is using that browser's account. See [GitHub's troubleshooting guide](https://docs.github.com/en/repositories/creating-and-managing-repositories/troubleshooting-cloning-errors#error-repository-not-found).
+
+Pause GitDrive, set the account username, choose **Sign in to GitHub…**, and resume. To check access from a terminal without pushing:
+
+```powershell
+git credential-manager github login --username your-account --browser --force
+git -c credential.username=your-account ls-remote --heads https://github.com/OWNER/REPOSITORY.git
+```
+
+If the browser does not open, replace `--browser` with `--device --no-ui` in the login command. GCM prints a one-time code to enter at GitHub's device authorization page. Run that command in your normal interactive terminal; background-sync prompt restrictions must not be applied to this explicit device login.
+
+An empty successful `ls-remote` result is valid for an empty repository. Git's `user.name` and `user.email` select commit attribution; they do not choose the login account. If access still fails, verify repository permissions and any organization authorization requirements.
 
 ## Large files
 
@@ -49,9 +66,21 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v0.2.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
+
+Each completed change set updates [CHANGELOG.md](CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. The complete workflow is recorded in [AGENTS.md](AGENTS.md).
+
 The scripts also recognize an SDK installed in `.tools/dotnet-<global.json version>` or `.tools/dotnet`. Publishing restores the official Windows runtime packages and needs network access the first time. `test.ps1` runs a dependency-free executable test suite, rather than `dotnet test`. Tests use disposable local bare repositories and actual 80 MB files; they never access a hosting account. A UI smoke render is available with `GitDrive.Desktop.exe --smoke-test <absolute-output.png>`; it does not start synchronization.
 
 ## Design and reproduction
+
+The executable, window/taskbar, tray and sidebar share a custom blue cloud-and-Git mark. Its editable master is `src/GitDrive.Desktop/Assets/GitDrive.svg`. The committed ICO includes 16, 20, 24, 32, 48, 64, 128 and 256 pixel frames with alpha transparency; the PNG is used in the sidebar. After editing the SVG, regenerate both Windows assets without external packages:
+
+```powershell
+powershell.exe -NoProfile -STA -File scripts/build-icons.ps1
+```
+
+The generator also writes `artifacts/icons/icon-preview.png` to inspect exact-size frames on light and dark backgrounds. Icons are embedded into the executable/resources, so no loose icon files are required beside the portable app.
 
 Start with [the regeneration specification](docs/REGENERATE.md), then read [the architecture](docs/ARCHITECTURE.md), [the storage protocol](docs/STORAGE_FORMAT.md), [the implementation decisions](docs/DECISIONS.md), [the validation record](docs/VALIDATION.md) and [the roadmap](docs/ROADMAP.md). Future contributors must keep those files aligned with behavior. Repository working instructions are in [AGENTS.md](AGENTS.md).
 

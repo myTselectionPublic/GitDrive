@@ -16,7 +16,7 @@ The v0.1 implementation is an evaluable Windows prototype. Priorities below pres
 ## Windows product work
 
 - Package and sign an installer/update flow, with explicit install-at-login preference. A tray close is implemented; login auto-start and updates are not.
-- Improve authentication onboarding using an established provider/device-code integration that stores secrets in the OS credential store.
+- Extend the implemented GCM GitHub browser sign-in and per-profile account selection with connection diagnostics and onboarding for other hosts. Keep credential storage with established OS/helper infrastructure.
 - Persist bounded diagnostic logs with redaction, actionable remediation and export controls. Current activity is an in-memory list.
 - Improve file progress/cancellation, conflict review, multiple profiles in one window and profile migration/export.
 - Add a file journal/hash cache to avoid hashing the complete collection on each event while retaining periodic integrity scans.

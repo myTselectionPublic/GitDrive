@@ -5,7 +5,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null)
 {
     public void Validate(string dataDirectory)
     {
@@ -14,6 +14,10 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
             (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
         var scp = Regex.IsMatch(RemoteUrl, @"^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9_./-]+$");
         if ((!httpsOrSsh && !scp) || RemoteUrl.Any(char.IsControl)) throw new ArgumentException("Enter an HTTPS or SSH Git URL without embedded passwords or tokens.");
+        if (!string.IsNullOrEmpty(GitUsername) && !Regex.IsMatch(GitUsername, @"\A[A-Za-z0-9][A-Za-z0-9._@-]{0,253}\z"))
+            throw new ArgumentException("Enter a Git account username, rather than a password or token.");
+        if (GitHubAuthentication.IsSupportedRemote(RemoteUrl) && !string.IsNullOrEmpty(GitUsername))
+            GitHubAuthentication.ValidateUsername(GitUsername);
         if (string.IsNullOrWhiteSpace(Branch) || Branch.StartsWith('-') || Branch.Any(char.IsControl)) throw new ArgumentException("Enter a valid Git branch name.");
         if (PollSeconds is < 30 or > 3600) throw new ArgumentException("The poll interval must be between 30 and 3600 seconds.");
         if (!Path.IsPathFullyQualified(Folder)) throw new ArgumentException("Choose an absolute local folder path.");
@@ -55,7 +59,7 @@ public sealed class SyncSession : IDisposable
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
-            Engine = new(new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch), content, workspace,
+            Engine = new(new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername), content, workspace,
                 new JsonSyncState(Path.Combine(dataDirectory, "baseline.json")));
         }
         catch { lease.Dispose(); throw; }

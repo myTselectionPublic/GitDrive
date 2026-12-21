@@ -8,6 +8,11 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/GitDrive.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../GitDrive.Infrastructure/GitDrive.Infrastructure.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets/GitDrive.ico" />
+    <Resource Include="Assets/GitDrive.png" />
+  </ItemGroup>
 </Project>

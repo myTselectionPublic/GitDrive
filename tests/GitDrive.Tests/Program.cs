@@ -16,7 +16,9 @@ var tests = new (string Name, Func<Task> Run)[]
     ("An interrupted baseline save recovers without duplicate conflict copies", TestRecovery),
     ("Unmanaged repositories and profile rebinding are rejected", TestRepositoryGuard),
     ("Missing established folders cannot publish mass deletions", TestMissingRoot),
-    ("File changes trigger automatic background synchronization", TestWatcher)
+    ("File changes trigger automatic background synchronization", TestWatcher),
+    ("Git accounts are isolated per cache and can change without rebinding", TestGitAccounts),
+    ("Private-repository errors explain account access and sign-in", TestGitAccessErrors)
 };
 var failed = 0;
 foreach (var (name, run) in tests)
@@ -27,6 +29,49 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestGitAccounts()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    var profile = new SyncProfile(remote, "gitdrive", box.At("a-visible"), GitUsername: "first-account");
+    using (var a = new SyncSession(profile, box.At("a-state"), true)) await a.Engine.SyncAsync();
+    Check(await Git("-C", box.At("a-state/repository"), "config", "--local", "--get", "credential.username") == "first-account");
+    using (var b = new SyncSession(new(remote, "gitdrive", box.At("b-visible"), GitUsername: "second-account"), box.At("b-state"), true))
+        await b.Engine.SyncAsync();
+    Check(await Git("-C", box.At("b-state/repository"), "config", "--local", "--get", "credential.username") == "second-account");
+    Check(await Git("-C", box.At("a-state/repository"), "config", "--local", "--get", "credential.username") == "first-account");
+    var baseline = await File.ReadAllTextAsync(box.At("a-state/baseline.json"));
+    using (var a = new SyncSession(profile with { GitUsername = "replacement-account" }, box.At("a-state"), true)) await a.Engine.SyncAsync();
+    Check(await Git("-C", box.At("a-state/repository"), "config", "--local", "--get", "credential.username") == "replacement-account");
+    Check(await File.ReadAllTextAsync(box.At("a-state/baseline.json")) == baseline, "Changing authentication must preserve the baseline");
+    using (var a = new SyncSession(profile with { GitUsername = null }, box.At("a-state"), true)) await a.Engine.SyncAsync();
+    Check(!(await Git("-C", box.At("a-state/repository"), "config", "--local", "--list")).Contains("credential.username="), "Clearing selection must restore default credential selection");
+    await JsonFiles.WriteAsync(box.At("old-settings.json"), new Dictionary<string, object>
+    { ["remoteUrl"] = "https://github.com/example/storage.git", ["branch"] = "gitdrive", ["folder"] = box.At("old-visible"), ["pollSeconds"] = 60 });
+    var old = await JsonFiles.ReadAsync<SyncProfile>(box.At("old-settings.json"));
+    Check(old.GitUsername is null, "Existing settings must load without a selected account");
+    await JsonFiles.WriteAsync(box.At("new-settings.json"), old with { GitUsername = "selected-account" });
+    Check((await JsonFiles.ReadAsync<SyncProfile>(box.At("new-settings.json"))).GitUsername == "selected-account");
+}
+static async Task TestGitAccessErrors()
+{
+    const string remote = "https://github.com/example/storage.git";
+    foreach (var error in new[] { "remote: Repository not found.", "fatal: Authentication failed", "fatal: could not read Username: terminal prompts disabled", "The requested URL returned error: 403" })
+    {
+        var message = GitErrorMessages.Describe("ls-remote", remote, "selected-account", error);
+        Check(message.Contains("selected-account") && message.Contains("lacks access") && message.Contains("Sign in to GitHub"));
+    }
+    Check(GitErrorMessages.Describe("fetch", remote, null, "Repository not found").Contains("default saved account"));
+    Check(GitErrorMessages.Describe("push", remote, null, "quota exceeded").Contains("quota exceeded"), "Unrelated errors must retain their details");
+    Check(!GitErrorMessages.Describe("fetch", "https://gitlab.example/repo.git", null, "Authentication failed").Contains("Sign in to GitHub"));
+    GitHubAuthentication.ValidateUsername("valid-account");
+    foreach (var invalid in new[] { "-option", "user@example.com", "name:password", "name\nvalue", "ghp_not_a_username", new string('a', 40) })
+        await Throws<ArgumentException>(() => { GitHubAuthentication.ValidateUsername(invalid); return Task.CompletedTask; });
+    Check(!GitHubAuthentication.IsSupportedRemote("https://github.com.example/repo.git"));
+    Check(!GitHubAuthentication.IsSupportedRemote("git@github.com:example/repo.git"));
+}
 
 static Fingerprint Finger(string text) => new(Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))), System.Text.Encoding.UTF8.GetByteCount(text));
 static FileEntry Entry(string text)
