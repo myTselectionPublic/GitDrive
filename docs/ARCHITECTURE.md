@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-GitDrive v0.1 is a Windows x64 desktop process that synchronizes complete local files with a dedicated Git branch. A local materialized folder provides the transparent file view. The private storage representation is never mounted into that folder. There is no filesystem driver, drive-letter mount or placeholder hydration in this release.
+GitDrive 1.0.0 is a Windows x64 preview that synchronizes complete local files with a dedicated Git branch. Protocol v2 keeps ordinary files directly readable at their original Git paths and archives only files over 80 MB. A local materialized folder provides the transparent file view; metadata and archive fragments never appear there. There is no filesystem driver, drive-letter mount or placeholder hydration. Previous storage formats are unsupported; compatibility and migration tooling were explicitly excluded by the user.
 
 Git is the transport, version store and concurrency boundary. HTTPS/SSH support comes from native Git rather than a GitHub/GitLab API. Provider-specific authentication and quota displays can be added as adapters without changing the domain model.
 
@@ -38,11 +38,16 @@ Desktop owns its visual assets. A canonical SVG under `Assets/` generates a comm
   sync.lock                         # exclusive FileStream lease
   repository.owner                  # cache ownership / remote / branch marker
   disabled-hooks/                   # empty hooks directory
-  staging/                          # private capture and restore spools
+  staging/                          # private capture/restore spools and verified object cache
+    objects/<prefix>/<sha256>/       # never committed to Git
   repository/
     .git/                           # native Git objects, refs, credentials config references
-    manifest.json                   # current logical namespace
-    objects/<prefix>/<sha256>/part-000000.bin
+    Documents/report.docx            # ordinary original files
+    .gitdrive/
+      manifest.json                 # current logical namespace / archive descriptors
+      RECOVERY.md                   # standalone recovery instructions
+      restore.ps1                   # recovery without the GitDrive app
+      archives/<sha256>/content.gitdrive.gz.000001
 ```
 
 No password, access token or private SSH key is stored by GitDrive. The remote URL is stored as supplied after UI validation, which rejects embedded HTTPS credentials. See [Git Credential Manager](https://github.com/git-ecosystem/git-credential-manager) for host authentication support.
@@ -111,11 +116,15 @@ Validation protects against malformed/untrusted repository paths and objects, bu
 
 ## Git adapter
 
-Only an empty selected branch or a storage tree with `manifest.json` and the approved `objects/.../part-NNNNNN.bin` shape is accepted. Require regular Git blobs with mode `100644` before checkout. Reject source trees, `.gitmodules`, executable files and symlink modes. Validate the manifest after checkout.
+Only an empty selected branch or a current-format tree with `.gitdrive/manifest.json` is accepted. Require regular Git blobs with mode `100644` before checkout, reject symlinks/executable/submodule modes and validate the metadata namespace. Ordinary files live at their logical paths, including user `manifest.json`, `objects/`, `.gitignore`, `.gitattributes` and `.gitmodules` files. Fetch disables submodule recursion. The reserved metadata subtree contains only the manifest, recovery resources and recognized numbered gzip fragments.
 
 The adapter initializes a new private repository, marks its ownership outside the checkout and refuses nonempty unowned directories. `git reset --hard` and index/ref updates are confined to this cache. Commands use `ProcessStartInfo.ArgumentList`, run without a shell or visible console window, disable prompts/hooks/signing/automatic GC/`ext` transport, and time out after two minutes. `.git/info/attributes` disables content filtering and newline/encoding conversion for storage bytes.
 
-The adapter stages the desired manifest and active objects, validates the resulting tree, skips unchanged commits, then pushes the selected branch. Unreferenced object files disappear from the latest tree, but their historical Git blobs remain. The author is `GitDrive <gitdrive@localhost>`.
+On fetch, actual tracked ordinary files are rehashed and become the remote raw-file snapshot. This supports ordinary Git adds/edits/deletes without manually rebuilding metadata. Archived files still use validated manifest descriptors; missing archive fragments fail the pass. Files manually committed raw above 80 MB fail with instructions to add them through GitDrive for splitting.
+
+Before pruning or renaming any private checkout paths, freeze every required representation into the verified cache under `staging/objects`. This prevents a readable file rename/deletion from removing a source needed elsewhere in the same commit. Publication copies verified raw bytes to original paths and archive fragments to `.gitdrive/archives`, writes metadata/recovery resources, and uses `git add --force --all` so user ignore rules cannot suppress files. It validates the resulting tree, skips unchanged commits, then pushes the branch. Pruning never touches `.git` or the visible folder. Historical Git blobs remain. The author is `GitDrive <gitdrive@localhost>`.
+
+Each snapshot embeds recovery instructions and a standalone PowerShell script. The script works without GitDrive/.NET 10, validates destination containment and archive integrity, bounds decompression, and exports to a separate empty folder without overwriting files. Standard concatenation plus gzip is also documented. It is an export tool for the current format, not a legacy migrator.
 
 ## Scheduling and errors
 

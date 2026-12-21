@@ -59,12 +59,14 @@ public sealed class SyncSession : IDisposable
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
-            Engine = new(new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername), content, workspace,
+            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content);
+            Engine = new(repository, content, workspace,
                 new JsonSyncState(Path.Combine(dataDirectory, "baseline.json")));
         }
         catch { lease.Dispose(); throw; }
     }
 
     public void Dispose() => lease.Dispose();
+
     private sealed record ProfileBinding(string Remote, string Branch, string Folder);
 }

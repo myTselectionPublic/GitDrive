@@ -14,9 +14,9 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 | Check | Outcome |
 | --- | --- |
 | Release build of complete solution | Passed with zero warnings and errors |
-| Storage/domain/integration suite | Passed: 13/13 checks on SDK 10.0.405 / .NET 10.0.16, including account isolation and access-error regression checks |
-| Self-contained Windows x64 publish | Passed: v0.2.0 at `artifacts/v0.2.0/win-x64/GitDrive.Desktop.exe`, including .NET and Windows Desktop 10.0.16 |
-| Desktop render smoke check | Passed: packaged v0.2.0 launched, displayed its metadata-derived version label, loaded the embedded window/tray/sidebar artwork, rendered `artifacts/v0.2.0/ui-smoke.png` and `tray-icon.png`, and exited with code 0 without starting sync |
+| Storage/domain/integration suite | Passed: 15/15 checks on SDK 10.0.405 / .NET 10.0.16, including readable clones/manual Git edits and standalone PowerShell recovery |
+| Self-contained Windows x64 publish | Passed: v1.0.0 at `artifacts/v1.0.0/win-x64/GitDrive.Desktop.exe`, including .NET and Windows Desktop 10.0.16 |
+| Desktop render smoke check | Passed: packaged v1.0.0 launched, displayed its metadata-derived version and readable-layout help, loaded embedded window/tray/sidebar artwork, rendered `artifacts/v1.0.0/ui-smoke.png` and `tray-icon.png`, and exited with code 0 without starting sync |
 
 The first test run exposed read-only Git object attributes during disposable test-directory cleanup. Cleanup now clears file attributes only inside verified test roots before removing them. Subsequent integration checks exposed Windows `File.Move(..., overwrite: true)` failing while the destination was held against writes. A native probe and full regression suite verified `File.Replace` for existing destinations; new destinations still use non-overwriting moves.
 
@@ -66,3 +66,14 @@ Manual observation of the live Windows notification area/taskbar, pinned-shortcu
 - Built the full Release solution with zero warnings/errors and published to `artifacts/v0.2.0/win-x64`. Verified the executable's ProductVersion starts with 0.2.0.
 - Ran the packaged UI/tray-resource smoke check, which exited with code 0, and visually confirmed the footer displays `Preview 0.2.0`.
 - This task changes documentation/workflow, version metadata and version-label presentation. The previous 13/13 account/sync regression results remain applicable; the data/sync/authentication behavior was not changed or retested by this task.
+
+## Readable repository layout (v1.0.0 / protocol v2)
+
+- Implemented original-path ordinary files and archive-only large-file fragments under `.gitdrive`, with the manifest and standalone recovery resources in that reserved namespace. Raw content cache entries remain private outside the Git checkout.
+- Followed the user's follow-up that backwards compatibility is unnecessary: no old-format reader/writer or migration command remains. Unsupported protocol versions/baselines are rejected.
+- Full behavioral regression suite passed 15/15. Ordinary clone checks confirmed original-path documents, user root `manifest.json` and `objects/` data, ignored files still being stored, and private Git filters being disabled. Normal Git add/edit/delete changes were reflected back into the synced folder.
+- Invoked the repository's exported recovery script with Windows PowerShell, without GitDrive assemblies/.NET 10. It recovered a file over 80 MB from two gzip fragments and verified the original SHA-256. Corrupt parts, overlapping/nonempty destinations and traversal metadata failed without producing the affected large file or escaping the output root.
+- Existing real 80,000,000-byte / 80,000,001-byte and 50,000,000-byte part checks passed alongside two-device sync, conflicts, rejected pushes, offline recovery, interrupted-baseline recovery and account isolation.
+- An initial clone-byte assertion encountered Git's configured Windows newline conversion. The byte-preservation check now explicitly disables clone-time autocrlf; ordinary external Git clients retain their normal newline/attribute semantics. A changed-original-size test also confirmed that matching cached compressed bytes are reused while decompression still enforces the claimed size and original checksum.
+- All tests used disposable local bare repositories. The user's live repository, profile and original files were not migrated or rewritten.
+- Final full Release build passed with zero warnings/errors; self-contained v1.0.0 publish and packaged UI/tray-resource smoke passed. The version label and readable-layout hint were visually inspected.

@@ -23,7 +23,7 @@ public sealed class ObjectStore : IContentStore
     public string ObjectDirectory(string sha256)
     {
         if (!Manifest.IsHash(sha256)) throw new InvalidDataException("Invalid object identifier.");
-        var path = Path.Combine(root, "objects", sha256[..2], sha256);
+        var path = Path.Combine(staging, "objects", sha256[..2], sha256);
         SafeFileSystem.RejectReparsePoints(path);
         return path;
     }
@@ -49,26 +49,7 @@ public sealed class ObjectStore : IContentStore
             if (await Hashing.StreamAsync(input, cancellationToken) != expected)
                 throw new IOException($"A file changed while being captured: {Path.GetFileName(sourcePath)}");
             var entry = new FileEntry(expected.Sha256, expected.Length, compressed ? "gzip" : "raw", parts.Parts);
-            var destination = ObjectDirectory(expected.Sha256);
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            if (!Directory.Exists(destination)) Directory.Move(temporary, destination);
-            else
-            {
-                // Immutable content-addressed objects must agree; never silently reuse corrupted bytes.
-                for (var i = 0; i < entry.Parts.Count; i++)
-                {
-                    var targetPart = PartPath(destination, i);
-                    SafeFileSystem.RejectReparsePoints(targetPart);
-                    if (!File.Exists(targetPart))
-                    {
-                        File.Move(PartPath(temporary, i), targetPart);
-                        continue;
-                    }
-                    var existing = await Hashing.FileAsync(targetPart, cancellationToken);
-                    if (existing != new Fingerprint(entry.Parts[i].Sha256, entry.Parts[i].Length))
-                        throw new InvalidDataException("An existing repository object is corrupted.");
-                }
-            }
+            await InstallCacheAsync(temporary, entry, cancellationToken);
             return entry;
         }
         finally { DeleteTemporaryDirectory(temporary); }
@@ -79,6 +60,7 @@ public sealed class ObjectStore : IContentStore
         var validation = new Manifest();
         validation.Files["restore"] = entry;
         validation.Validate();
+        await EnsureCachedAsync(entry, cancellationToken);
         SafeFileSystem.RejectReparsePoints(destination);
         var joined = Path.Combine(staging, "restore-" + Guid.NewGuid().ToString("N"));
         try
@@ -117,6 +99,78 @@ public sealed class ObjectStore : IContentStore
             output.Flush(flushToDisk: true);
         }
         finally { if (File.Exists(joined)) File.Delete(joined); }
+    }
+
+    public async Task EnsureCachedAsync(FileEntry entry, CancellationToken cancellationToken)
+    {
+        var directory = ObjectDirectory(entry.Sha256);
+        var metadata = Path.Combine(directory, "entry.json");
+        if (File.Exists(metadata))
+        {
+            var cached = await JsonFiles.ReadAsync<FileEntry>(metadata, cancellationToken);
+            // Original length is still enforced during decode; reuse matching stored bytes.
+            if (cached.Sha256 == entry.Sha256 && cached.Encoding == entry.Encoding && cached.Parts.SequenceEqual(entry.Parts)) return;
+        }
+        var relative = entry.RepositoryPath;
+        if (entry.Encoding == "raw" && relative is null)
+        {
+            var manifest = await JsonFiles.ReadAsync<Manifest>(Path.Combine(root, RepositoryLayout.ReadableManifest), cancellationToken);
+            relative = manifest.Files.FirstOrDefault(pair => pair.Value.Fingerprint == entry.Fingerprint && pair.Value.Encoding == "raw").Key
+                ?? throw new InvalidDataException("Cannot locate a readable file in the repository.");
+        }
+        var temporary = Path.Combine(staging, "cache-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            for (var i = 0; i < entry.Parts.Count; i++)
+            {
+                var source = PathRules.Resolve(root, entry.Encoding == "raw" ? relative! : RepositoryLayout.PartPath(entry, i));
+                await CopyVerifiedAsync(source, PartPath(temporary, i), entry.Parts[i], cancellationToken);
+            }
+            await InstallCacheAsync(temporary, entry, cancellationToken);
+        }
+        finally { DeleteTemporaryDirectory(temporary); }
+    }
+
+    public async Task CopyToRepositoryAsync(string relative, FileEntry entry, CancellationToken cancellationToken)
+    {
+        await EnsureCachedAsync(entry, cancellationToken);
+        for (var i = 0; i < entry.Parts.Count; i++)
+        {
+            var target = entry.Encoding == "raw" ? relative : RepositoryLayout.PartPath(entry, i);
+            var destination = PathRules.Resolve(root, target);
+            SafeFileSystem.RejectReparsePoints(destination);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            if (File.Exists(destination)) File.Delete(destination); // Owned cache only; all sources were cached first.
+            await CopyVerifiedAsync(PartPath(ObjectDirectory(entry.Sha256), i), destination, entry.Parts[i], cancellationToken);
+        }
+    }
+
+    private async Task InstallCacheAsync(string temporary, FileEntry entry, CancellationToken cancellationToken)
+    {
+        await JsonFiles.WriteAsync(Path.Combine(temporary, "entry.json"), entry, cancellationToken);
+        var destination = ObjectDirectory(entry.Sha256);
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        DeleteTemporaryDirectory(destination);
+        Directory.Move(temporary, destination);
+    }
+
+    private static async Task CopyVerifiedAsync(string source, string destination, PartInfo expected, CancellationToken cancellationToken)
+    {
+        SafeFileSystem.RejectReparsePoints(source);
+        await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.Asynchronous);
+        if (input.Length != expected.Length) throw new InvalidDataException("Repository content has an incorrect stored size.");
+        await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, FileOptions.Asynchronous);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[128 * 1024];
+        int read;
+        while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            hash.AppendData(buffer.AsSpan(0, read));
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+        if (Convert.ToHexStringLower(hash.GetHashAndReset()) != expected.Sha256)
+            throw new InvalidDataException("Repository content failed integrity verification.");
     }
 
     private static void DeleteTemporaryDirectory(string path)

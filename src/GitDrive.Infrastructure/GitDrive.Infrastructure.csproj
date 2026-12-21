@@ -1,3 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup><ProjectReference Include="../GitDrive.Application/GitDrive.Application.csproj" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Recovery/restore.ps1" LogicalName="GitDrive.Recovery.restore.ps1" />
+    <EmbeddedResource Include="Recovery/RECOVERY.md" LogicalName="GitDrive.Recovery.RECOVERY.md" />
+  </ItemGroup>
 </Project>

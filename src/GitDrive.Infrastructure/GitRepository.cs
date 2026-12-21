@@ -1,15 +1,14 @@
 using System.Diagnostics;
-using System.Text.RegularExpressions;
 using GitDrive.Application;
 using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
-public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null) : ISyncRepository
+public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null) : ISyncRepository
 {
     private bool initialized;
-    private static readonly Regex ObjectPath = new(@"^objects/([0-9a-f]{2})/([0-9a-f]{64})/part-[0-9]{6}\.bin$", RegexOptions.CultureInvariant);
+    private readonly ObjectStore content = contentStore ?? new(root, Path.Combine(Path.GetDirectoryName(Path.GetFullPath(root))!, "staging"));
 
     private async Task InitializeAsync(CancellationToken cancellationToken)
     {
@@ -63,59 +62,60 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
             await RunAsync(["symbolic-ref", "HEAD", $"refs/heads/{branch}"], cancellationToken);
             await RunAsync(["update-ref", "-d", $"refs/heads/{branch}"], cancellationToken);
             await RunAsync(["read-tree", "--empty"], cancellationToken);
+            ClearUnwantedFiles([]);
             return new();
         }
-        await RunAsync(["fetch", "--no-tags", "origin", $"refs/heads/{branch}"], cancellationToken);
+        await RunAsync(["fetch", "--no-tags", "--no-recurse-submodules", "origin", $"refs/heads/{branch}"], cancellationToken);
         var tree = await RunAsync(["ls-tree", "-r", "-z", "FETCH_HEAD"], cancellationToken);
-        ValidateTree(tree.Output);
+        var version = RepositoryLayout.ValidateTree(tree.Output);
+        var paths = tree.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(line => line[(line.IndexOf('\t') + 1)..]).ToHashSet(StringComparer.Ordinal);
+        ClearUnwantedFiles(paths);
         await RunAsync(["reset", "--hard", "FETCH_HEAD"], cancellationToken);
-        var manifest = await JsonFiles.ReadAsync<Manifest>(Path.Combine(root, "manifest.json"), cancellationToken);
+        var manifest = await JsonFiles.ReadAsync<Manifest>(Path.Combine(root, RepositoryLayout.ReadableManifest), cancellationToken);
         manifest.Validate();
-        return manifest;
-    }
-
-    private static void ValidateTree(string tree)
-    {
-        var entries = tree.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        if (entries.Length > 400_000) throw new InvalidDataException("The repository tree is too large.");
-        var foundManifest = false;
-        foreach (var entry in entries)
+        if (manifest.Version != version) throw new InvalidDataException("The manifest version does not match the repository layout.");
+        var actual = new Manifest();
+        foreach (var (path, entry) in manifest.Files)
         {
-            var tab = entry.IndexOf('\t');
-            if (tab < 0 || !entry.StartsWith("100644 blob ", StringComparison.Ordinal))
-                throw new InvalidDataException("Only regular GitDrive files are permitted in the storage branch.");
-            var path = entry[(tab + 1)..];
-            if (path == "manifest.json") { foundManifest = true; continue; }
-            var match = ObjectPath.Match(path);
-            if (!match.Success || !match.Groups[2].Value.StartsWith(match.Groups[1].Value, StringComparison.Ordinal))
-                throw new InvalidDataException("Use an empty repository/branch or an existing GitDrive storage branch. Source repositories are not storage folders.");
+            if (entry.Encoding != "gzip" || paths.Contains(path)) continue;
+            for (var i = 0; i < entry.Parts.Count; i++)
+                if (!paths.Contains(RepositoryLayout.PartPath(entry, i))) throw new InvalidDataException($"Missing archive part for {path}.");
+            actual.Files[path] = entry;
         }
-        if (!foundManifest) throw new InvalidDataException("This branch is not a GitDrive storage branch. Choose an empty branch.");
+        // Ordinary Git edits/adds/deletes are authoritative for readable files. Never trust stale raw hashes.
+        foreach (var path in paths.Where(path => !path.StartsWith(".gitdrive/", StringComparison.Ordinal)))
+        {
+            var fingerprint = await Hashing.FileAsync(PathRules.Resolve(root, path), cancellationToken);
+            if (fingerprint.Length > StorageFormat.CompressionThreshold)
+                throw new InvalidDataException($"Raw file exceeds 80 MB: {path}. Add large files through GitDrive so they can be archived.");
+            actual.Files[path] = new(fingerprint.Sha256, fingerprint.Length, "raw", [new(fingerprint.Length, fingerprint.Sha256)]) { RepositoryPath = path };
+        }
+        actual.Validate();
+        return actual;
     }
 
     public async Task<bool> PublishAsync(Manifest manifest, CancellationToken cancellationToken)
     {
         manifest.Validate();
-        await JsonFiles.WriteAsync(Path.Combine(root, "manifest.json"), manifest, cancellationToken);
-        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var objects = Path.Combine(root, "objects");
-        Directory.CreateDirectory(objects);
+        // Freeze all payloads outside the checkout before a layout change, rename or pruning.
         foreach (var entry in manifest.Files.Values)
-            for (var i = 0; i < entry.Parts.Count; i++)
-                keep.Add(ObjectStore.PartPath(Path.Combine(objects, entry.Sha256[..2], entry.Sha256), i));
-        foreach (var file in Directory.EnumerateFiles(objects, "*", SearchOption.AllDirectories))
+            await content.EnsureCachedAsync(entry, cancellationToken);
+        var keep = new HashSet<string>(StringComparer.Ordinal) { RepositoryLayout.ReadableManifest, RepositoryLayout.RecoveryGuide, RepositoryLayout.RecoveryScript };
+        foreach (var (path, entry) in manifest.Files)
         {
-            SafeFileSystem.RejectReparsePoints(file);
-            if (!keep.Contains(file)) File.Delete(file);
+            if (entry.Encoding == "raw") keep.Add(path);
+            else for (var i = 0; i < entry.Parts.Count; i++) keep.Add(RepositoryLayout.PartPath(entry, i));
         }
-        foreach (var file in keep)
-        {
-            SafeFileSystem.RejectReparsePoints(file);
-            if (!File.Exists(file)) throw new InvalidDataException("A required archive part is missing.");
-        }
-        await RunAsync(["add", "--all", "--", "."], cancellationToken);
+        ClearUnwantedFiles(keep);
+        foreach (var (path, entry) in manifest.Files)
+            await content.CopyToRepositoryAsync(path, entry, cancellationToken);
+        await JsonFiles.WriteAsync(Path.Combine(root, RepositoryLayout.ReadableManifest), manifest, cancellationToken);
+        await WriteRecoveryResourceAsync("RECOVERY.md", RepositoryLayout.RecoveryGuide, cancellationToken);
+        await WriteRecoveryResourceAsync("restore.ps1", RepositoryLayout.RecoveryScript, cancellationToken);
+        await RunAsync(["add", "--force", "--all", "--", "."], cancellationToken);
         var indexTree = await RunAsync(["write-tree"], cancellationToken);
-        ValidateTree((await RunAsync(["ls-tree", "-r", "-z", indexTree.Output.Trim()], cancellationToken)).Output);
+        if (RepositoryLayout.ValidateTree((await RunAsync(["ls-tree", "-r", "-z", indexTree.Output.Trim()], cancellationToken)).Output) != manifest.Version)
+            throw new InvalidDataException("Staged storage layout does not match its manifest.");
         var difference = await RunAsync(["diff", "--cached", "--quiet"], cancellationToken, allowFailure: true);
         if (difference.Code == 0) return true;
         if (difference.Code != 1) throw new IOException("Could not inspect staged Git changes.");
@@ -126,6 +126,22 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
         if (detail.Contains("[rejected]", StringComparison.OrdinalIgnoreCase) &&
             (detail.Contains("fetch first", StringComparison.OrdinalIgnoreCase) || detail.Contains("non-fast-forward", StringComparison.OrdinalIgnoreCase))) return false;
         throw new IOException(GitErrorMessages.Describe("push", remoteUrl, gitUsername, pushed.Error));
+    }
+
+    private void ClearUnwantedFiles(HashSet<string> keep)
+    {
+        SafeFileSystem.RejectReparsePoints(root);
+        foreach (var relative in RepositoryLayout.EnumerateFiles(root))
+            if (!keep.Contains(relative)) File.Delete(PathRules.Resolve(root, relative));
+        RepositoryLayout.RemoveEmptyDirectories(root);
+    }
+
+    private async Task WriteRecoveryResourceAsync(string name, string relative, CancellationToken cancellationToken)
+    {
+        await using var resource = typeof(GitRepository).Assembly.GetManifestResourceStream("GitDrive.Recovery." + name)
+            ?? throw new InvalidOperationException("Missing recovery resource.");
+        using var reader = new StreamReader(resource);
+        await File.WriteAllTextAsync(PathRules.Resolve(root, relative), await reader.ReadToEndAsync(cancellationToken), cancellationToken);
     }
 
     private async Task<(int Code, string Output, string Error)> RunAsync(string[] arguments, CancellationToken cancellationToken, bool allowFailure = false)

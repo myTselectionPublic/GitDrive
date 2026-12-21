@@ -1,6 +1,6 @@
 # GitDrive
 
-A Windows x64 desktop preview that synchronizes an ordinary folder with a Git repository. The folder contains your original files. Git metadata, manifests and large-file archive parts live in a separate private cache.
+A Windows x64 desktop preview that synchronizes an ordinary folder with a Git repository. Ordinary files keep their original names and paths in Git and remain usable without GitDrive. Only files larger than 80 MB use split gzip archives under `.gitdrive/`.
 
 **Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, explicit GitHub browser sign-in, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
 
@@ -8,9 +8,11 @@ A Windows x64 desktop preview that synchronizes an ordinary folder with a Git re
 
 ## Run
 
-The current preview is **v0.2.0** in `artifacts/v0.2.0/win-x64/GitDrive.Desktop.exe`, including account selection, GitHub sign-in and custom Windows icons. Quit the old application from its tray menu before opening the new build for the same profile. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`. Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime.
+The current preview is **v1.0.0** in `artifacts/v1.0.0/win-x64/GitDrive.Desktop.exe`, introducing readable repository storage (protocol v2). Install **Git for Windows**, including Git Credential Manager, before connecting. The self-contained publish includes .NET; a development build requires the .NET 10 Desktop Runtime. The default publish script writes to `artifacts/win-x64/GitDrive.Desktop.exe`.
 
-1. Create a private repository on your preferred Git host. Leave the `gitdrive` branch empty, or use an existing GitDrive storage branch. Keep application source code on a different branch or repository.
+Earlier hashed-only repositories and baselines are unsupported, as requested. Quit older GitDrive instances, use an empty/current-format branch and start with a fresh profile using `--data-dir`. Existing original files in your local folder can be uploaded to the new branch normally; there is no legacy reader or migration tool.
+
+1. Create a private repository on your preferred Git host. Leave the `gitdrive` branch empty, or use an existing protocol-v2 GitDrive storage branch. Keep application source code on a different branch or repository.
 2. Open `GitDrive.Desktop.exe` and enter the remote, storage branch and local folder. If you have multiple Git accounts, enter the **Git account username** that has access to this repository. It can differ from the repository owner or organization name.
 3. For HTTPS on github.com, choose **Sign in to GitHub…** and complete browser sign-in with that account, then choose **Connect and start**. Other hosts and SSH use your existing Git credential tools or SSH agent. Background sync does not open credential prompts. GitDrive never asks you to paste a token into its settings. See [GitHub's GCM setup](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git).
 4. Add, change or remove files in the folder. Changes are batched, committed and pushed automatically. Other devices using the same storage branch download changes on their next pass.
@@ -49,10 +51,32 @@ An empty successful `ls-remote` result is valid for an empty repository. Git's `
 
 | Original file size | Repository representation | Visible folder |
 | --- | --- | --- |
-| Up to and including 80,000,000 bytes | One raw content object | Original file |
-| Above 80,000,000 bytes | One gzip stream, split into parts of at most 50,000,000 bytes each | Original file |
+| Up to and including 80,000,000 bytes | Ordinary file at its original path | Original file |
+| Above 80,000,000 bytes | One gzip stream, split into parts of at most 50,000,000 bytes under `.gitdrive/archives/<sha256>/content.gitdrive.gz.000001` | Original file |
 
 MB means decimal bytes. Compression happens **before** splitting. Already-compressed and random files may grow slightly, but the stored part size still stays within 50 MB. Parts form one gzip stream when concatenated in numeric order; they are not individually extractable archives. The app restores the complete file automatically and checks stored-part and original-file SHA-256 values.
+
+## Use the files without GitDrive
+
+```text
+Documents/report.docx
+Photos/photo.jpg
+.gitdrive/manifest.json
+.gitdrive/RECOVERY.md
+.gitdrive/restore.ps1
+.gitdrive/archives/<original-sha256>/content.gitdrive.gz.000001
+.gitdrive/archives/<original-sha256>/content.gitdrive.gz.000002
+```
+
+Clone/download the branch and open ordinary files directly. Normal Git adds, edits and deletes up to 80 MB are picked up by GitDrive on its next sync. User `.gitignore` and `.gitattributes` files can be stored, but do not prevent GitDrive from storing the exact file bytes. External Git clients retain their normal newline/filter behavior.
+
+For large files, the repository itself includes instructions and a standalone PowerShell recovery script. It does not need the GitDrive app or .NET 10; Windows PowerShell 5.1 is sufficient:
+
+```powershell
+powershell.exe -NoProfile -File .gitdrive/restore.ps1 -Destination C:\RecoveredGitDrive
+```
+
+Choose an empty destination outside the repository. The script copies normal files, joins/decompresses large files and verifies checksums without overwriting existing output. `.gitdrive/RECOVERY.md` also explains manual recovery using ordinary concatenation and gzip tools. The top-level `.gitdrive` name is reserved for metadata; archive parts never appear in the visible synced folder.
 
 Splitting does not remove hosting quotas. Git retains historical binary content after edits and deletions, and large pushes can still be rejected. Check your provider's [GitHub repository limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits) or [GitLab storage limits](https://docs.gitlab.com/user/storage_usage_quotas/). GitDrive does not use Git LFS, bypass provider quotas or automatically rewrite history.
 
@@ -66,7 +90,7 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v0.2.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.0.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile.
 
 Each completed change set updates [CHANGELOG.md](CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. The complete workflow is recorded in [AGENTS.md](AGENTS.md).
 
@@ -84,7 +108,7 @@ The generator also writes `artifacts/icons/icon-preview.png` to inspect exact-si
 
 Start with [the regeneration specification](docs/REGENERATE.md), then read [the architecture](docs/ARCHITECTURE.md), [the storage protocol](docs/STORAGE_FORMAT.md), [the implementation decisions](docs/DECISIONS.md), [the validation record](docs/VALIDATION.md) and [the roadmap](docs/ROADMAP.md). Future contributors must keep those files aligned with behavior. Repository working instructions are in [AGENTS.md](AGENTS.md).
 
-Only file contents and paths are synchronized. Empty directories, timestamps, ACLs, NTFS alternate streams, symlinks, junctions and cloud placeholders are outside format v1. Locked, unreadable, unsupported or ambiguous paths stop the pass and show an error instead of being treated as deletions. The sync folder must be a separate local folder, outside other cloud providers and the private cache. File names must be compatible with Windows. Case-only renames and file/directory conflicts can require manual resolution.
+Only file contents and paths are synchronized. Empty directories, timestamps, ACLs, NTFS alternate streams, symlinks, junctions and cloud placeholders are outside format v2. Locked, unreadable, unsupported or ambiguous paths stop the pass and show an error instead of being treated as deletions. The sync folder must be a separate local folder, outside other cloud providers and the private cache. File names must be compatible with Windows. Case-only renames and file/directory conflicts can require manual resolution.
 
 Confidentiality depends on repository access and the transport. Content and filenames are not end-to-end encrypted. SHA-256 is used for integrity and content identity, not secrecy. Deleting a file from GitDrive removes it from the latest snapshot; past Git commits still contain it.
 

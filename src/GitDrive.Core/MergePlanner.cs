@@ -40,7 +40,7 @@ public static class MergePlanner
             }
         }
         // Validate names and file/directory conflicts before any publication or local mutation.
-        var structure = new Manifest();
+        var structure = new Manifest { Version = remote.Version };
         foreach (var (path, value) in files)
             structure.Files[path] = new(value.Fingerprint.Sha256, 0, "raw", [new(0, value.Fingerprint.Sha256)]);
         structure.Validate();

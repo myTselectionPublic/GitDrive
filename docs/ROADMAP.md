@@ -44,6 +44,6 @@ Do not assume native Git executable availability or unrestricted continuous back
 ## Later storage evolution
 
 - Explore selective sync and history browsing before redesigning the backend.
-- Consider content-defined chunking or compression variants only with a versioned protocol and migration; these change bandwidth/deduplication behavior.
-- A separate encrypted format could use an established audited construction/library, but encryption is not part of v1 and must not be added through custom primitives.
+- Consider content-defined chunking or compression variants only with a versioned protocol and documented breaking changes; backwards compatibility/migration tooling is only added if requested.
+- A separate encrypted format could use an established audited construction/library, but encryption is not part of v2 and must not be added through custom primitives.
 - Large logical uploads may need a staging protocol across multiple commits to respect host push limits. Define reader visibility and cleanup before implementing it.

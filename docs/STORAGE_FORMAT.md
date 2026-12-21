@@ -1,41 +1,67 @@
-# GitDrive storage protocol v1
+# GitDrive storage protocol v2
 
-This document is normative for the on-branch representation. Names, threshold comparisons, encoding and checksum scope are part of the compatibility contract. Local settings, locks and baseline files are implementation state, not published protocol files.
+This is the normative repository layout for GitDrive 1.0.0. Ordinary files keep
+their original paths and bytes in Git; only large files use archive fragments.
+The user explicitly removed the need for backwards compatibility or migration
+tooling. Protocol v1 and its old baselines are unsupported. Start with an empty
+or current-format storage branch and a fresh application profile.
 
 ## Branch layout
 
 ```text
-manifest.json
-objects/
-  <first 2 lowercase hex characters of original SHA-256>/
+Documents/report.docx                  # original ordinary file
+Photos/photo.jpg                       # original ordinary file
+manifest.json                          # can be an ordinary user file too
+objects/readme.txt                     # can be an ordinary user folder
+.gitdrive/
+  manifest.json                        # logical namespace and archive metadata
+  RECOVERY.md                          # recovery instructions, included in Git
+  restore.ps1                          # standalone recovery, included in Git
+  archives/
     <64-character original SHA-256>/
-      part-000000.bin
-      part-000001.bin
+      content.gitdrive.gz.000001
+      content.gitdrive.gz.000002
       ...
 ```
 
-Parts use a zero-based, six-digit decimal index. All published entries are regular blobs with mode `100644`. No symlinks, Git submodules, `.gitattributes`, `.gitignore`, source files or hooks belong in a storage branch. Storage branches may coexist with unrelated source branches in the same repository.
+All entries are regular Git blobs with mode `100644`. Symlinks, executable modes
+and submodules are rejected. Only the top-level `.gitdrive` name is reserved,
+case-insensitively. Normal files can be named `README.md`, `manifest.json`,
+`.gitignore`, `.gitattributes`, or live under `objects/`. The private checkout's
+`.git/info/attributes` disables filters/encoding/newline conversion and staging
+uses `git add --force --all` so user ignore rules cannot omit content. Ordinary
+external Git clients retain their normal attribute and line-ending behavior.
 
-Only objects referenced by the latest manifest are needed in the current tree. Old Git commits may reference old parts. Removing a part from the latest tree does not erase it from Git history.
+No raw-content object copies are committed under `.gitdrive`. The application's
+verified content cache is outside the checkout and never published. Git history
+can retain older contents after files are updated or removed.
+
+## Size, encoding and naming
+
+| Original size | Repository representation |
+| --- | --- |
+| Up to and including 80,000,000 bytes | One ordinary file at its original path |
+| Above 80,000,000 bytes | Gzip-compress the original, then split compressed output into parts of at most 50,000,000 bytes |
+
+MB is decimal. Exactly 80 MB remains ordinary. Compression happens before
+splitting, and incompressible files still obey the part cap. Writers normally
+fill parts to 50 MB except the last remainder; readers also accept shorter valid
+fragments. There is no trailing empty part at an exact boundary.
+
+Concatenating the six-digit, one-based `content.gitdrive.gz.*` fragments in
+numeric order produces a standard gzip stream. Individual fragments are not
+independent gzip archives. The fixed prefix, suffix and reserved directory
+distinguish them from ordinary user files. The synced folder continues to show
+the original large file with its original name.
 
 ## Manifest
 
-JSON uses UTF-8 and camelCase property names. File keys are ordered ordinally when written. The empty snapshot is:
+`.gitdrive/manifest.json` uses UTF-8, camelCase fields and ordinally ordered keys:
 
 ```json
 {
   "format": "gitdrive",
-  "version": 1,
-  "files": {}
-}
-```
-
-Example for a three-byte UTF-8 file containing `abc` (no newline):
-
-```json
-{
-  "format": "gitdrive",
-  "version": 1,
+  "version": 2,
   "files": {
     "Documents/example.txt": {
       "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -52,58 +78,71 @@ Example for a three-byte UTF-8 file containing `abc` (no newline):
 }
 ```
 
-The content for that entry resides in `objects/ba/ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad/part-000000.bin`.
+The example's original bytes `abc` (no newline) are in `Documents/example.txt`.
+There is no archive or hashed copy of that file in the branch.
 
-| Field | Meaning |
-| --- | --- |
-| `format` | Literal `gitdrive` |
-| `version` | Integer `1`; unknown versions are rejected |
-| `files` | Map from logical relative path to file entry; absent paths are absent files |
-| `sha256` | Lowercase hexadecimal SHA-256 of the entire original, uncompressed content |
-| `length` | Original byte length, nonnegative signed 64-bit integer |
-| `encoding` | `raw` or `gzip` |
-| `parts` | Ordered nonempty list of stored-part byte lengths and SHA-256 hashes |
+`format` must be `gitdrive` and `version` must be `2`. File keys are logical
+relative paths. Each entry has the original `sha256` (64 lowercase hex digits),
+original nonnegative 64-bit byte `length`, `encoding` (`raw` or `gzip`), and an
+ordered nonempty `parts` array with each stored part's byte length and SHA-256.
+A raw entry has one descriptor whose length/hash equal the ordinary file.
+A gzip entry describes fragments under its original-content hash folder.
+Entries sharing an original hash must agree on length, encoding and descriptors.
+Runtime raw-file locators are never serialized or accepted from JSON.
 
-Checksums detect corruption and identify content. They do not authenticate a malicious repository writer or provide confidentiality. GitDrive relies on the configured repository's access controls and normal Git transport authentication.
+Raw metadata is refreshed from actual tracked Git files on every fetch. Ordinary
+Git adds/edits/deletes up to 80 MB work without editing the manifest. The manifest
+is authoritative for archive entries. A normal file committed at an archived
+file's exact original path takes precedence; the stale archive is pruned on the
+next publish. Case/file-directory conflicts fail safely. Manually committed raw
+files over 80 MB are rejected with an instruction to add them through GitDrive
+for splitting.
 
-## Raw objects
+## Recovery without GitDrive
 
-If the original length is **less than or equal to 80,000,000 bytes**, `encoding` is `raw` and there is exactly one part. Its bytes, length and SHA-256 equal those of the original. A zero-byte file has one zero-byte part. Files in the 50–80 MB range stay raw, as requested; the 50 MB cap applies to compressed large-file parts.
+Ordinary files work directly in a clone, a Git-host ZIP download or an individual
+file download. The application is not needed to open them.
 
-## Compressed objects
+Every snapshot includes `.gitdrive/RECOVERY.md` and `.gitdrive/restore.ps1`.
+The script runs on Windows PowerShell 5.1 or PowerShell 7 using standard .NET
+APIs; it does not depend on GitDrive assemblies or .NET 10. It:
 
-If the original length is **greater than 80,000,000 bytes**, `encoding` is `gzip`:
+1. Requires an empty output folder separate from the repository.
+2. Rejects traversal, unsupported names, symlinks/junctions and namespace collisions.
+3. Copies actual ordinary files, including ordinary manual Git changes.
+4. Verifies each fragment's stored length/hash and joins them in numeric order.
+5. Bounds decompression to declared length and checks the original SHA-256.
+6. Installs verified temporary files without overwriting existing output.
 
-1. Encode the entire original with a gzip stream (`GZipStream`, `CompressionLevel.Optimal` in the reference implementation).
-2. Split the **compressed output stream** into contiguous parts of at most **50,000,000 bytes** each. Full parts have exactly that size. The last part contains the remainder; do not append an empty part at an exact boundary.
-3. Store the length and SHA-256 of each actual part. Part checksums cover stored/compressed bytes, independent of the original checksum.
+The included recovery guide also documents concatenation followed by standard
+gzip decompression (`cat | gzip -dc`). A failed export can leave already
+recovered files; it never replaces existing output or source files.
 
-The ordered concatenation of the parts is a valid gzip stream. Individual pieces need not be valid independent archives. Compression output need not be smaller than the original. Readers must use the recorded part lengths/hashes and gzip semantics, rather than attempting to reproduce compression output from scratch.
+Checksums provide integrity/content identity, not secrecy or authentication of
+a malicious repository writer. Access control and transport authentication are
+provided by the Git host and existing credential infrastructure.
 
-Objects are keyed by original content hash and reused across filenames. Writers should reuse an existing valid descriptor for identical original content, including its recorded compressed representation. Changing a compressor must not overwrite an existing representation while retaining stale part descriptors elsewhere in the same manifest.
+## Validation and version policy
 
-## Restoration
+Paths are relative, preserve Unicode spelling and use `/`. Reject traversal,
+rooted paths, `.git` components, Windows device names, invalid/control characters,
+empty components, trailing dots/spaces, case collisions and file/directory
+prefix collisions. Components are at most 240 UTF-16 code units; paths are at
+most 30,000. `.gitdrive-tmp-` is reserved for local temporary files.
 
-Resolve the original content hash into the fixed object directory. Never accept arbitrary repository file paths from part metadata. For each numeric part:
+The reader limits manifests to 200,000 logical files and 128,000,000 JSON bytes,
+fragments to 100,000 per logical file, and the Git tree to 400,000 entries. Host
+object/push/storage quotas still apply. Empty directories, timestamps, ACLs,
+alternate data streams, symlinks and junctions are not stored.
 
-1. Require that it is an ordinary file and matches the declared stored length and SHA-256.
-2. Concatenate verified parts in list order.
-3. Copy raw bytes or decompress gzip into a temporary destination. Stop immediately if output exceeds the original declared length.
-4. Require the exact final original length and SHA-256 before replacing any user-visible file.
+Private `baseline.json` uses this versioned schema and means the last snapshot
+both published and applied. Unknown/corrupt baselines stop sync; they are never
+silently treated as empty.
 
-Missing parts, checksum mismatches, malformed gzip, unsafe paths and unsupported versions abort the pass. Do not write a placeholder with incorrect bytes at the original name. Stage all changed incoming files before applying a pass's deletions.
-
-## Logical namespace
-
-- Paths are relative to the visible root, use `/`, and preserve their Unicode spelling. No case folding or Unicode normalization is applied to stored names.
-- Components cannot be empty, `.` or `..`, contain Windows-invalid/control characters, exceed 240 UTF-16 code units, or end with a space/dot. Paths are limited to 30,000 UTF-16 code units in the reference reader.
-- Reject Windows reserved device names, `.git` components, and the `.gitdrive-tmp-` prefix. The latter is reserved for local materialization and cannot be synchronized as user content.
-- Validate case-insensitive uniqueness for Windows. A file cannot occupy an ancestor directory path of another file.
-- Empty directories, filesystem permissions/ownership, timestamps, alternate streams, symlinks and junctions are not represented. Hard links are treated as independent file contents.
-- An initial snapshot contains at most 200,000 file entries. The reference reader accepts at most 100,000 parts per file and JSON documents up to 128,000,000 bytes. It also bounds the Git tree entry count at 400,000; practical storage-host limits are much smaller.
-
-## Versioning and migrations
-
-Any incompatible change to interpretation, path rules, chunk addressing, encryption or compression choices needs an incremented protocol version and an explicit migration. Readers must never silently interpret an unknown version as an empty namespace. Migration should write a new commit/branch while preserving an export of original files and require interoperability tests. No migration tool is provided in v0.1.
-
-Local `baseline.json` uses the same manifest shape as a convenient checkpoint. It means “last published and applied,” not necessarily the latest fetched or locally committed snapshot. Do not erase a corrupt baseline to make synchronization proceed: preserve it and recover with a separate profile/folder after inspecting the error.
+Application 1.0.0 introduces protocol v2 because older applications cannot read
+this layout. Protocol v1 readers/writers and migration tools are intentionally
+absent, as requested. Historical v1 documentation/code remain in Git history.
+Future incompatible protocol changes require a protocol-version increment,
+an application MAJOR bump and clear documentation; compatibility tooling is
+only added if requested. Never reinterpret an unsupported format as a new empty
+repository or overwrite its contents.

@@ -2,6 +2,19 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.0.0
+
+Breaking storage change: protocol v2 keeps ordinary files directly usable in Git. The application remains a Windows preview; the major version reflects the changed persistent contract.
+
+- Files up to and including 80,000,000 bytes now live at their original repository paths, with no published hashed copies. Only larger files use numbered `content.gitdrive.gz.000001` fragments under `.gitdrive/archives/<original-sha256>/`, capped at 50,000,000 bytes per fragment.
+- Moved the manifest into the reserved `.gitdrive` namespace. User root `manifest.json`, `objects/`, `.gitignore` and `.gitattributes` paths remain ordinary data.
+- Added recovery instructions and a standalone PowerShell script to every snapshot. Users can open ordinary files without GitDrive and recover large files with built-in PowerShell/standard .NET or ordinary concatenation/gzip tools.
+- Added support for normal Git adds, edits and deletes of ordinary files. The app recomputes their actual metadata on fetch, disables private-cache content filters/newline conversion and force-stages managed content despite user ignore rules.
+- Moved the verified content cache outside the checkout and freeze required payloads before pruning or replacing repository paths.
+- Per the user's follow-up, no legacy-format compatibility or migration tooling is provided. Use a fresh profile with an empty/current-format branch; unsupported formats fail explicitly.
+
+Validation: 15/15 regression checks passed, including original-path clones, manual Git changes, exact 80 MB / 80 MB + 1 byte behavior, actual 50 MB parts, standalone Windows PowerShell recovery, corruption/path/output guards and existing conflict/race/offline tests. Final build/publish/UI checks are recorded in [docs/VALIDATION.md](docs/VALIDATION.md).
+
 ## 0.2.0
 
 Compatible feature release collecting the account-access repair and desktop branding updates previously built as local previews 0.1.1 and 0.1.2. The GitDrive storage protocol remains v1; existing profile bindings and baselines are preserved.

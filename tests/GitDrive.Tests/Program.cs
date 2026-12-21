@@ -6,6 +6,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Ordinary clones expose original files and accept manual Git edits", TestReadableRepository),
+    ("Standalone PowerShell recovers numbered gzip parts and rejects unsafe input", TestStandaloneRecovery),
     ("Three-way changes, deletes and deterministic conflict copies", TestMerge),
     ("Unsafe paths and incompatible manifests fail closed", TestValidation),
     ("Real 80 MB boundary, streaming compression, 50 MB parts and integrity", TestStorage),
@@ -54,6 +56,102 @@ static async Task TestGitAccounts()
     Check(old.GitUsername is null, "Existing settings must load without a selected account");
     await JsonFiles.WriteAsync(box.At("new-settings.json"), old with { GitUsername = "selected-account" });
     Check((await JsonFiles.ReadAsync<SyncProfile>(box.At("new-settings.json"))).GitUsername == "selected-account");
+}
+static async Task TestReadableRepository()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var device = Device(box, "a", remote);
+    await device.Engine.SyncAsync();
+    Directory.CreateDirectory(box.At("a-visible/Documents"));
+    Directory.CreateDirectory(box.At("a-visible/objects"));
+    await File.WriteAllTextAsync(box.At("a-visible/Documents/note.txt"), "readable directly");
+    await File.WriteAllTextAsync(box.At("a-visible/manifest.json"), "an ordinary user file");
+    await File.WriteAllTextAsync(box.At("a-visible/objects/readme.txt"), "user objects folder");
+    await File.WriteAllTextAsync(box.At("a-visible/.gitignore"), "ignored.txt\n.gitdrive/\n");
+    await File.WriteAllTextAsync(box.At("a-visible/ignored.txt"), "must still sync");
+    await File.WriteAllTextAsync(box.At("a-visible/.gitattributes"), "payload.blocked filter=gitdrive_test_forbidden_filter\n");
+    await File.WriteAllTextAsync(box.At("a-visible/payload.blocked"), "keep these bytes\n");
+    await Git("-C", box.At("a-state/repository"), "config", "filter.gitdrive_test_forbidden_filter.clean", "gitdrive-command-that-must-not-run");
+    await Git("-C", box.At("a-state/repository"), "config", "filter.gitdrive_test_forbidden_filter.smudge", "gitdrive-command-that-must-not-run");
+    await Git("-C", box.At("a-state/repository"), "config", "filter.gitdrive_test_forbidden_filter.required", "true");
+    await device.Engine.SyncAsync();
+    await Git("-c", "core.autocrlf=false", "clone", "--branch", "gitdrive", remote, box.At("ordinary-clone"));
+    Check(await File.ReadAllTextAsync(box.At("ordinary-clone/Documents/note.txt")) == "readable directly");
+    Check(await File.ReadAllTextAsync(box.At("ordinary-clone/manifest.json")) == "an ordinary user file");
+    Check(await File.ReadAllTextAsync(box.At("ordinary-clone/objects/readme.txt")) == "user objects folder");
+    Check(await File.ReadAllTextAsync(box.At("ordinary-clone/ignored.txt")) == "must still sync");
+    Check(await Hashing.FileAsync(box.At("ordinary-clone/payload.blocked")) == await Hashing.FileAsync(box.At("a-visible/payload.blocked")));
+    Check(!Directory.Exists(box.At("ordinary-clone/.gitdrive/archives")), "Small files must not create archived/hashed copies in Git");
+    File.Delete(box.At("ordinary-clone/Documents/note.txt"));
+    await File.WriteAllTextAsync(box.At("ordinary-clone/ignored.txt"), "edited using ordinary Git");
+    await File.WriteAllTextAsync(box.At("ordinary-clone/added.txt"), "added using ordinary Git");
+    await Git("-C", box.At("ordinary-clone"), "add", "--all");
+    await Git("-C", box.At("ordinary-clone"), "-c", "user.name=Tests", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false", "commit", "-m", "ordinary Git changes");
+    await Git("-C", box.At("ordinary-clone"), "push", "origin", "gitdrive");
+    await device.Engine.SyncAsync();
+    Check(!File.Exists(box.At("a-visible/Documents/note.txt")));
+    Check(await File.ReadAllTextAsync(box.At("a-visible/ignored.txt")) == "edited using ordinary Git");
+    Check(await File.ReadAllTextAsync(box.At("a-visible/added.txt")) == "added using ordinary Git");
+}
+static async Task TestStandaloneRecovery()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    var store = new ObjectStore(box.At("cache/repository"), box.At("cache/staging"));
+    var repository = new GitRepository(box.At("cache/repository"), remote, "gitdrive", contentStore: store);
+    await repository.RefreshAsync(default);
+    await File.WriteAllTextAsync(box.At("small.txt"), "usable without the app");
+    var small = await store.CaptureAsync(box.At("small.txt"), await Hashing.FileAsync(box.At("small.txt")), default);
+    using (var largeFile = File.Create(box.At("large.bin"))) largeFile.SetLength(80_000_001);
+    var large = await store.CaptureAsync(box.At("large.bin"), await Hashing.FileAsync(box.At("large.bin")), default);
+    // Two small valid fragments exercise standalone numeric concatenation without an 80 MB Git pack.
+    var compressed = await File.ReadAllBytesAsync(ObjectStore.PartPath(store.ObjectDirectory(large.Sha256), 0));
+    var pieces = new[] { compressed[..(compressed.Length / 2)], compressed[(compressed.Length / 2)..] };
+    var partInfo = new List<PartInfo>();
+    for (var i = 0; i < pieces.Length; i++)
+    {
+        await File.WriteAllBytesAsync(ObjectStore.PartPath(store.ObjectDirectory(large.Sha256), i), pieces[i]);
+        partInfo.Add(new(pieces[i].Length, Convert.ToHexStringLower(SHA256.HashData(pieces[i]))));
+    }
+    large = large with { Parts = partInfo };
+    await JsonFiles.WriteAsync(Path.Combine(store.ObjectDirectory(large.Sha256), "entry.json"), large);
+    var manifest = new Manifest();
+    manifest.Files["Documents/readme.txt"] = small;
+    manifest.Files["Large/recording.bin"] = large;
+    Check(await repository.PublishAsync(manifest, default));
+    await Git("clone", "--branch", "gitdrive", remote, box.At("clone"));
+    Check(!File.Exists(box.At("clone/Large/recording.bin")));
+    Check(File.Exists(box.At("clone/" + RepositoryLayout.PartPath(large, 0))) && File.Exists(box.At("clone/" + RepositoryLayout.PartPath(large, 1))));
+    var script = box.At("clone/.gitdrive/restore.ps1");
+    await Recover(script, box.At("recovered"));
+    Check(await File.ReadAllTextAsync(box.At("recovered/Documents/readme.txt")) == "usable without the app");
+    Check(await Hashing.FileAsync(box.At("recovered/Large/recording.bin")) == large.Fingerprint);
+    await Throws<IOException>(() => Recover(script, box.At("recovered")));
+    await Throws<IOException>(() => Recover(script, box.At("clone/unsafe-output")));
+    var firstPart = box.At("clone/" + RepositoryLayout.PartPath(large, 0));
+    using (var corrupt = new FileStream(firstPart, FileMode.Open, FileAccess.ReadWrite)) corrupt.WriteByte(0);
+    await Throws<IOException>(() => Recover(script, box.At("corrupt-output")));
+    Check(!File.Exists(box.At("corrupt-output/Large/recording.bin")));
+    var malicious = new Manifest();
+    malicious.Files["../escaped.bin"] = large;
+    await JsonFiles.WriteAsync(box.At("clone/.gitdrive/manifest.json"), malicious);
+    await Throws<IOException>(() => Recover(script, box.At("unsafe-manifest-output")));
+    Check(!File.Exists(box.At("escaped.bin")));
+}
+static async Task Recover(string script, string destination)
+{
+    var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+    foreach (var argument in new[] { "-NoProfile", "-File", script, "-Destination", destination }) start.ArgumentList.Add(argument);
+    using var process = Process.Start(start)!;
+    var output = process.StandardOutput.ReadToEndAsync();
+    var error = process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    await output;
+    var detail = await error;
+    if (process.ExitCode != 0) throw new IOException(detail);
 }
 static async Task TestGitAccessErrors()
 {
@@ -120,6 +218,8 @@ static async Task TestValidation()
     await Throws<InvalidDataException>(() => { ManifestOf(("A.txt", "a"), ("a.txt", "b")).Validate(); return Task.CompletedTask; });
     await Throws<InvalidDataException>(() => { ManifestOf(("a", "a"), ("a/b", "b")).Validate(); return Task.CompletedTask; });
     await Throws<InvalidDataException>(() => { new Manifest { Version = 99 }.Validate(); return Task.CompletedTask; });
+    await Throws<InvalidDataException>(() => { new Manifest { Version = 1 }.Validate(); return Task.CompletedTask; });
+    await Throws<InvalidDataException>(() => { ManifestOf((".gitdrive/user.txt", "reserved")).Validate(); return Task.CompletedTask; });
     using var box = new TestDirectory();
     var profile = new SyncProfile("https://user:token@example.com/repo.git", "gitdrive", box.At("visible"));
     await Throws<ArgumentException>(() => { profile.Validate(box.At("state")); return Task.CompletedTask; });

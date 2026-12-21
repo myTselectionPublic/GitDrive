@@ -60,7 +60,7 @@
               <TextBox x:Name="FolderBox" AutomationProperties.Name="GitDrive folder" />
               <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse…" Click="Browse_Click" Margin="8,0,0,0" />
             </Grid>
-            <TextBlock x:Name="ConnectionHint" Text="Files above 80 MB are compressed and split automatically. You see the original files." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,14,0,16" TextWrapping="Wrap" />
+            <TextBlock x:Name="ConnectionHint" Text="Files up to 80 MB keep their original Git paths. Larger files use recoverable split archives." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,14,0,16" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal"><Button x:Name="StartButton" Content="Connect and start" Background="#286FE3" Foreground="White" Click="Start_Click" /><Button x:Name="PauseButton" Content="Pause" Margin="10,0,0,0" Click="Pause_Click" IsEnabled="False" /></StackPanel>
           </StackPanel>
         </Border>

@@ -17,7 +17,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 var remote = await repository.RefreshAsync(cancellationToken);
                 var local = await workspace.ScanAsync(cancellationToken);
                 var plan = MergePlanner.Plan(baseline, local, remote);
-                var desired = new Manifest();
+                var desired = new Manifest { Version = remote.Version };
                 var captured = new Dictionary<Fingerprint, FileEntry>();
                 foreach (var existing in remote.Files.Values) captured.TryAdd(existing.Fingerprint, existing);
                 foreach (var (path, file) in plan.Files)
