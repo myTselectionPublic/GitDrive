@@ -43,7 +43,7 @@ Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
 Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
 New-Item -ItemType File -Path (Join-Path $probeRoot 'portable.txt') | Out-Null
 Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 45
-foreach ($relative in @('GitDriveData/shortcut-test','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','storage.png','duplicates.png','integrity.png')) {
+foreach ($relative in @('GitDriveData/shortcut-test','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','storage.png','duplicates.png','integrity.png','collapsed.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'

@@ -19,7 +19,7 @@ public partial class MainWindow : Window
 {
     private readonly string dataDirectory;
     private readonly Forms.NotifyIcon? tray;
-    private readonly System.Drawing.Icon trayIcon = DesktopIcons.LoadTrayIcon();
+    private readonly DesktopIcons icons = new();
     private SyncProfile? saved;
     private SyncSession? session;
     private SyncWorker? worker;
@@ -55,7 +55,9 @@ public partial class MainWindow : Window
             menu.Items.Add("Open folder", null, (_, _) => Dispatcher.Invoke(OpenFolder));
             menu.Items.Add("Sync now", null, (_, _) => worker?.RequestSync());
             menu.Items.Add("Quit", null, async (_, _) => await ExitAsync());
-            tray = new Forms.NotifyIcon { Icon = trayIcon, Text = "GitDrive", Visible = true, ContextMenuStrip = menu };
+            tray = new Forms.NotifyIcon { ContextMenuStrip = menu };
+            SetIndicator(SyncIndicator.Ready);
+            tray.Visible = true;
             tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowWindow);
         }
         Closing += OnClosing;
@@ -72,7 +74,7 @@ public partial class MainWindow : Window
                 StorageButton.IsEnabled = RecoveryButton.IsEnabled = SyncButton.IsEnabled = PauseButton.IsEnabled = true;
                 StartButton.IsEnabled = IntervalBox.IsEnabled = false;
                 StartButton.Content = "Syncing enabled";
-                ShowStatus(new("Everything is up to date", Result: new(128, 0, DateTimeOffset.Now.Date.AddHours(10))));
+                ShowStatus(new("Everything is up to date", Result: new(128, 0, DateTimeOffset.Now.Date.AddHours(10))), running: true);
                 Height = 920;
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
                 var visual = (FrameworkElement)Content;
@@ -82,7 +84,16 @@ public partial class MainWindow : Window
                 encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 Directory.CreateDirectory(Path.GetDirectoryName(smokeOutput)!);
                 using (var stream = File.Create(smokeOutput)) encoder.Save(stream);
-                using (var trayBitmap = trayIcon.ToBitmap())
+                CheckIndicators(Path.GetDirectoryName(smokeOutput)!);
+                ConnectionPanel.IsExpanded = false;
+                UpdateLayout();
+                if (RemoteBox.IsVisible || !PauseButton.IsVisible || !StartButton.IsVisible || !ConnectionSummary.IsVisible)
+                    throw new InvalidOperationException("The collapsed connection must keep sync controls and the summary visible.");
+                SaveVisual(visual, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "collapsed.png"));
+                ConnectionPanel.IsExpanded = true;
+                UpdateLayout();
+                if (!RemoteBox.IsVisible || ConnectionSummary.IsVisible) throw new InvalidOperationException("Connection did not reopen.");
+                using (var trayBitmap = icons.Get(SyncIndicator.Current).Tray.ToBitmap())
                     trayBitmap.Save(Path.Combine(Path.GetDirectoryName(smokeOutput)!, "tray-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
                 foreach (var sampleReview in new SafetyReview?[] { null, new(Guid.NewGuid(), "All synced files would be removed.", ["Delete from branch   example.txt"]) })
                 {
@@ -183,7 +194,13 @@ public partial class MainWindow : Window
                 GitUsernameBox.Text = saved.GitUsername ?? "";
                 IntervalBox.Text = saved.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 LockIdentity();
+                ConnectionPanel.IsExpanded = false;
                 if (!noStart) await StartAsync();
+                else
+                {
+                    StartButton.Content = "Resume syncing";
+                    ShowStatus(new("Synchronization paused"));
+                }
             }
             catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
         };
@@ -244,16 +261,16 @@ public partial class MainWindow : Window
                 review = status.Review;
                 SafetyButton.Content = review is null ? "✓   Sync safety" : "⚠   Review changes";
                 SyncButton.Content = review is null ? "Sync now" : "Review changes";
-                ShowStatus(status);
+                ShowStatus(status, running: true);
                 if (review is null) return;
                 StatusText.Text = "Paused for review";
                 SummaryText.Text = $"{review.Changes.Length} pending changes. Review before syncing.";
                 if (tray is not null)
                 {
-                    tray.Text = "GitDrive · Paused for review";
                     tray.ShowBalloonTip(5000, "GitDrive paused", "Open GitDrive to review unusual changes.", Forms.ToolTipIcon.Warning);
                 }
             });
+            SetIndicator(SyncIndicator.Syncing);
             worker.Start();
             IntervalBox.IsEnabled = false;
             LockIdentity();
@@ -277,6 +294,7 @@ public partial class MainWindow : Window
     private void LockIdentity()
     {
         RemoteBox.IsEnabled = BranchBox.IsEnabled = FolderBox.IsEnabled = BrowseButton.IsEnabled = false;
+        ConnectionSummary.Text = $"{FolderBox.Text}   ·   {BranchBox.Text}";
         ConnectionHint.Text = "Folder and repository are linked to this profile. Large-file archives stay hidden from your folder.";
     }
 
@@ -649,13 +667,63 @@ public partial class MainWindow : Window
         session = null;
         SyncButton.IsEnabled = false;
         IntervalBox.IsEnabled = true;
+        if (!exiting && saved is not null)
+        {
+            SetIndicator(SyncIndicator.Paused);
+            StatusText.Text = "Synchronization paused";
+        }
     }
 
-    private void ShowStatus(SyncStatus status)
+    private void SetIndicator(SyncIndicator state)
+    {
+        var (label, color) = DesktopIcons.Describe(state);
+        var pair = icons.Get(state);
+        if (ReferenceEquals(StatusLogo.Source, pair.Window)) return;
+        Icon = pair.Window;
+        StatusLogo.Source = pair.Window;
+        StatusLogo.ToolTip = label;
+        System.Windows.Automation.AutomationProperties.SetName(StatusLogo, label);
+        StatusDot.Fill = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B));
+        if (tray is null) return;
+        tray.Icon = pair.Tray;
+        tray.Text = "GitDrive · " + label;
+    }
+
+    private void CheckIndicators(string directory)
+    {
+        var cases = new (SyncStatus Status, bool Running, bool Connected, SyncIndicator Expected)[]
+        {
+            (new(""), false, false, SyncIndicator.Ready),
+            (new(""), true, true, SyncIndicator.Syncing),
+            (new("", Result: new(1, 0, DateTimeOffset.Now)), true, true, SyncIndicator.Current),
+            (new(""), false, true, SyncIndicator.Paused),
+            (new("", true, Review: new(Guid.NewGuid(), "Review", ["file"])), true, true, SyncIndicator.Review),
+            (new("", true), true, true, SyncIndicator.Error)
+        };
+        var images = new System.Collections.Generic.HashSet<string>();
+        foreach (var test in cases)
+        {
+            var state = DesktopIcons.ForStatus(test.Status, test.Running, test.Connected);
+            if (state != test.Expected) throw new InvalidOperationException("Incorrect sync indicator.");
+            SetIndicator(state);
+            using var bitmap = icons.Get(state).Tray.ToBitmap();
+            using var bytes = new MemoryStream();
+            bitmap.Save(bytes, System.Drawing.Imaging.ImageFormat.Png);
+            if (!images.Add(Convert.ToBase64String(bytes.ToArray()))) throw new InvalidOperationException("Duplicate sync indicator.");
+            File.WriteAllBytes(Path.Combine(directory, $"tray-{state}.png"), bytes.ToArray());
+        }
+        SetIndicator(SyncIndicator.Current);
+    }
+
+    private void ShowStatus(SyncStatus status, bool? running = null)
     {
         StatusText.Text = status.IsError ? "Sync needs attention" : status.Message;
-        StatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(status.IsError ? "#DE7655" : status.Result is null ? "#438BFA" : "#24A58A"));
+        // An unrelated action such as creating another profile does not change this worker's badge.
+        if (running.HasValue || worker is null)
+            SetIndicator(DesktopIcons.ForStatus(status, running == true, saved is not null));
         if (status.IsError) SummaryText.Text = worker is null ? "Your local files are retained. Update the connection and resume syncing." : "Your local files are retained. GitDrive will retry automatically.";
+        else if (worker is null && saved is not null && status.Result is null)
+            SummaryText.Text = "Resume syncing to exchange changes with the repository.";
         else if (status.Result is { } result)
         {
             SummaryText.Text = $"{result.Files} file(s) synced · {result.Conflicts} conflict(s) preserved";
@@ -663,7 +731,6 @@ public partial class MainWindow : Window
         }
         ActivityList.Items.Insert(0, $"{DateTime.Now:HH:mm:ss}   {status.Message}");
         while (ActivityList.Items.Count > 50) ActivityList.Items.RemoveAt(50);
-        if (tray is not null) tray.Text = status.IsError ? "GitDrive · Sync needs attention" : "GitDrive · " + (status.Message.Length > 48 ? status.Message[..48] : status.Message);
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -732,7 +799,7 @@ public partial class MainWindow : Window
         if (maintenance is not null) await maintenance;
         await StopAsync();
         tray?.Dispose();
-        trayIcon.Dispose();
+        icons.Dispose();
         lifetime.Dispose();
         Close();
     }

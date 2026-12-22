@@ -9,6 +9,12 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.7.1
+
+- scripts/build.ps1 passed with zero warnings and errors. The isolated scripts/test.ps1 run passed 31/31 checks against the unchanged sync layers.
+- The published Windows x64 smoke probe mapped six structured states to distinct tray images, updated the window and sidebar icons, hid and reopened the connection fields and checked that controls and the compact summary stayed visible. Inspected sample renders and the small badges. Live Windows shell grouping, tray hover and display scaling still need manual verification.
+- Source and packaged documentation links passed. The local Edge gallery tests passed at five widths from 320 to 1440 pixels. No hosted account was used.
+
 ## Version 1.7.0
 
 - Windows x64 Release build passed with zero warnings and errors. The first UI probe caught a read-only WPF percentage binding. The corrected build passed the relocated package probe with stripped PATH, bundled Git/GCM/gh/glab, two local clients, scheduled verification, normal and portable UI smoke renders and incomplete-package rejection. Inspected Usage, Duplicates, Integrity and Overview. Rebuilt and rendered again after correcting the singular duplicate caption.

@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.7.1
+
+- Show live sync badges on the tray, window, taskbar and sidebar. The tray tooltip names the state. Pending reviews have a dedicated warning symbol.
+- Make Your connection collapsible. Saved profiles start compact with folder and branch visible. Pause and resume remain accessible.
+- Check all six icon states and both connection layouts in the portable UI probe.
+
 ## 1.7.0
 
 - Added Storage with offline folder sizes, last synced payload, archive savings, Git object usage, staging and backup totals.

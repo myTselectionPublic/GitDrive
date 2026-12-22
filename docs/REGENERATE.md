@@ -38,6 +38,7 @@ Interpret `max` as macOS. Initial architecture and prototype decisions below are
 | R24 | Tag each new application version immediately after committing | Create an annotated local source tag with the exact numeric version from the committed Directory.Build.props. Verify the target commit. Never replace or automatically push tags. |
 | R25 | Optimize the README with screenshots and prepare GitHub Pages | Keep a short illustrated introduction, a full user guide, and a responsive static site sharing sample-only WPF renders. Publish only site/ via manual dispatch from main. Preserve offline screenshots and guide in the Windows ZIP. See docs/PAGES.md. |
 | R26 | Continue the roadmap with portable storage tools in 1.7.0 | Provide offline usage, read-only duplicate groups, Explorer selection and manual or opt-in monthly verification. Check fresh branch bytes independently of staging, preserve edits and last successful results, defer scheduled verification on uninitialized storage and keep protocol v2. See GUIDE and VALIDATION. |
+| R27 | Show sync state on the icon and make Your connection collapsible | Use cached Windows icons with distinct shapes and labels for ready, working, current, paused, review and error. Use worker state and structured results, with review taking precedence over error. Start saved profiles collapsed and new profiles expanded. Keep actions accessible in both layouts. Smoke-test badges and reopening. |
 
 ## Rebuild prompt
 
