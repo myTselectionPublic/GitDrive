@@ -12,7 +12,8 @@ internal sealed class HashCache(string file)
     private HashSet<string> changed = new(StringComparer.OrdinalIgnoreCase);
     private bool invalidateAll;
     private HashSet<string> dirty = [];
-    internal int Hits { get; private set; }
+    private int hits;
+    internal int Hits => hits;
 
     internal void Invalidate(string? relative)
     {
@@ -25,7 +26,7 @@ internal sealed class HashCache(string file)
 
     internal async Task BeginAsync(bool full, CancellationToken token)
     {
-        Hits = 0;
+        hits = 0;
         lock (gate)
         {
             dirty = changed;
@@ -49,7 +50,7 @@ internal sealed class HashCache(string file)
         if (agreed is not null && !dirty.Contains(relative) && entries.TryGetValue(relative, out var saved) &&
             saved?.Hash == agreed && saved.Modified == modified && saved.Created == created && info.Length == agreed.Length)
         {
-            Hits++;
+            Interlocked.Increment(ref hits);
             return saved;
         }
         var actual = await Hashing.FileAsync(path, token);

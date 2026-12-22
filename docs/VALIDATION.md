@@ -9,6 +9,16 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.23.0
+
+- Release build passed with zero warnings. All 60 isolated checks passed using scripts/test.ps1. The first suite ran out of disk while packaging. Repeated the entire suite in isolation, rebuilt the truncated installer and added 7-Zip verification. Checked a 1,000-file scan (3.15 s cold, 0.36 s warm, 900 hits after 100 renames), a 10,000-file scan (32.18 s cold, 4.59 s warm, all files rechecked after 10,000 renames), five concurrent 1,000-file scans and an 81 MB two-part round trip. Timings reflect local load, excluding Git transport. Larger 50k–200k datasets, 1–5 GB archives, ten profiles, battery transitions and physical removable drives remain untested.
+- Verified both the standalone ZIP and extracted PortableApps installer after relocation with restricted PATH, bundled tool versions, local Git synchronization, incomplete tool rejection and desktop smoke rendering.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-1.23.0-win-x64.zip | EBA87FB154DFE6B91659D2BD4F935EE7C4534F06CE8C1CCE1C36E71F277C912F |
+| GitDrivePortable_1.23.0_English.paf.exe | 2A530D800391DD7150166A0454A9B6F9FDC85F289AE5FB54FD4FA6CF224A6ACA |
+
 ## Version 1.22.0
 
 - Release build passed with zero warnings. All 59 isolated checks passed using scripts/test.ps1. Scripted GitLab subgroup creation, identity switching, branch inspection and trusted bare Git sync passed. Repeated the PortableApps test in isolation after a timeout and disk pressure, with longer smoke time limits. Live provider sign-in, self-hosted services, network shares and physical USB migration remain unverified.

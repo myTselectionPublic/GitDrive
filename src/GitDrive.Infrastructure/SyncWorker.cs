@@ -15,7 +15,8 @@ public sealed class SyncWorker : IAsyncDisposable
     private readonly SemaphoreSlim urgent = new(0, 1);
     private volatile bool suspended;
     private volatile bool offline;
-    private int forceFull;
+    private int forceFull = 1;
+    public TimeSpan? VerifyInterval { get; init; }
     private int requested;
     public TransferQueue? Queue { get; init; }
     public Func<string?>? Restriction { get; init; }
@@ -73,7 +74,13 @@ public sealed class SyncWorker : IAsyncDisposable
         watcher.Changed += Changed;
         watcher.Created += Changed;
         watcher.Deleted += Changed;
-        watcher.Renamed += (_, _) => NotifyChange();
+        watcher.Renamed += (_, e) =>
+        {
+            if (e.OldName == null || e.Name == null || !File.Exists(e.FullPath)) { NotifyChange(); return; }
+            engine.Invalidate(prefix + e.OldName);
+            engine.Invalidate(prefix + e.Name);
+            Signal(wake);
+        };
         watcher.Error += (_, _) => NotifyChange();
     }
 
@@ -227,7 +234,7 @@ public sealed class SyncWorker : IAsyncDisposable
                     }
                     var once = approval;
                     approval = null;
-                    var full = !automatic || Interlocked.Exchange(ref forceFull, 0) != 0 || lastFull.Elapsed >= interval || failures != 0;
+                    var full = !automatic || Interlocked.Exchange(ref forceFull, 0) != 0 || lastFull.Elapsed >= (VerifyInterval ?? interval) || failures != 0;
                     var result = await engine.SyncAsync(stop.Token, once, incremental: !full);
                     if (ScheduleFile != null && scheduled)
                         await JsonFiles.WriteAsync(ScheduleFile, new ScheduleState(DateTimeOffset.Now), stop.Token);

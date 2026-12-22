@@ -251,6 +251,33 @@
           </ScrollViewer>
         </DockPanel>
       </TabItem>
+      <TabItem x:Name="PerformanceTab" Header="Performance">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="24,18" MaxWidth="840">
+            <TextBlock Text="Performance" FontSize="{DynamicResource Text21}" FontWeight="SemiBold"/>
+            <Border Background="{DynamicResource Tint}" CornerRadius="8" Padding="16" Margin="0,14,0,16">
+              <StackPanel>
+                <TextBlock Text="Last local scan" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                <TextBlock x:Name="ScanSummary" TextWrapping="Wrap" Text="Scan statistics appear after the first successful sync."/>
+                <TextBlock x:Name="ScanRates" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="Pause this profile to edit. Settings are saved when you connect or resume." TextWrapping="Wrap" Margin="0,0,0,12"/>
+            <StackPanel x:Name="PerformanceForm">
+              <TextBlock Text="Local file hashing" FontWeight="SemiBold" Margin="0,0,0,6"/>
+              <ComboBox x:Name="ScanPreset" AutomationProperties.Name="Local file hashing"/>
+              <TextBlock Text="Automatic chooses Eco on battery or removable storage. Balanced uses up to four workers and Maximum uses up to eight." TextWrapping="Wrap" Margin="0,6,0,16"/>
+              <TextBlock Text="Full verification interval in minutes" FontWeight="SemiBold" Margin="0,0,0,6"/>
+              <TextBox x:Name="ScanPeriod" Text="0" Width="110" HorizontalAlignment="Left" AutomationProperties.Name="Minutes between full scans"/>
+              <TextBlock Text="Use 0 for the normal polling interval or 1–1440 for automatic sync. Sync now always verifies all files." TextWrapping="Wrap" Margin="0,6,0,16"/>
+              <TextBlock Text="New archives over 80 MB" FontWeight="SemiBold" Margin="0,0,0,6"/>
+              <ComboBox x:Name="ArchivePreset" AutomationProperties.Name="Compression"/>
+              <CheckBox x:Name="StoreCompressed" Content="Use uncompressed gzip blocks for common archives and media" IsChecked="True" Margin="0,12,0,0"/>
+              <TextBlock Text="Existing archives keep their original encoding. All new parts stay within the 50 MB limit." TextWrapping="Wrap" Margin="0,8,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem x:Name="Issues" Header="Sync issues">
         <DockPanel Margin="28,24">
           <StackPanel DockPanel.Dock="Top">

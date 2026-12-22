@@ -45,4 +45,7 @@ $process = Start-Process -FilePath $builder -ArgumentList ('"{0}"' -f $package) 
 if (!$process.WaitForExit(1200000)) { throw "Packaging timed out. Check $output and the PortableApps installer log." }
 $artifact = Get-ChildItem -LiteralPath $output -Filter "GitDrivePortable_$version*.paf.exe" -File
 if ($process.ExitCode -or @($artifact).Count -ne 1 -or $artifact.Length -lt 1000000) { throw "PortableApps installer generation failed. Check $output." }
+# A truncated installer can have a normal builder exit code on a full disk.
+& "$installer/App/7zip/7z.exe" t $artifact.FullName | Out-Null
+if ($LASTEXITCODE) { throw 'PortableApps archive verification failed. Check free disk space before publishing.' }
 Write-Output "PortableApps installer: $($artifact.FullName)"

@@ -7,7 +7,7 @@ namespace GitDrive.Infrastructure;
 
 public sealed record BackupFolder(string Alias, string Folder, string? Volume = null);
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null, bool TrustedBare = false)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null, bool TrustedBare = false, PerformanceOptions? Performance = null)
 {
     public IEnumerable<string> Roots() => (Sources ?? []).Select(s => s.Folder).Prepend(Folder);
 
@@ -36,6 +36,7 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
 
     public void Validate(string dataDirectory, bool offline = false)
     {
+        Performance?.Validate();
         CheckSources(dataDirectory, offline);
         if (Policy?.Rules is { } limits && (limits.UploadKiB != 0 || limits.DownloadKiB != 0) &&
             !RemoteUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
@@ -91,6 +92,10 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
 
 public sealed class SyncSession : IDisposable
 {
+    public Func<bool>? ConservePower { set => workspace.ConservePower = value; }
+    public ScanReport? LastScan => workspace.LastScan;
+    public long ReusedParts => StorageContent.Reused;
+    private readonly ObjectStore StorageContent;
     private readonly FileStream lease;
     private readonly LocalWorkspace workspace;
     public ConflictLog Conflicts { get; }
@@ -122,10 +127,10 @@ public sealed class SyncSession : IDisposable
             var monitor = new SyncMonitor();
             Conflicts = new(dataDirectory);
             workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
-                { AllowDeferral = policy.Mode == SyncMode.TwoWay, Sources = profile.Sources ?? [], PreserveExtras = policy.Mode == SyncMode.Download,
+                { Performance = profile.Performance ?? new(), AllowDeferral = policy.Mode == SyncMode.TwoWay, Sources = profile.Sources ?? [], PreserveExtras = policy.Mode == SyncMode.Download,
                   Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
             if (!reviewSpools) SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
-            var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor };
+            var content = StorageContent = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor, Performance = profile.Performance ?? new() };
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease, Limits = policy.Rules };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"), profile.Sources);
             Storage = new(dataDirectory, workspace, repository, content, state, filter) { Profile = profile };

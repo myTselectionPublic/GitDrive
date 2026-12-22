@@ -95,6 +95,7 @@ public partial class MainWindow : Window
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
         WireBrowser();
+        LoadPerformance(null);
         WirePortability();
         InitializeActivity(smokeOutput is null ? dataDirectory : Path.Combine(dataDirectory, "activity-test-" + Guid.NewGuid().ToString("N")));
         options.FolderBox.Text = smokeOutput is null
@@ -112,6 +113,7 @@ public partial class MainWindow : Window
                 options.IntervalBox.Text = template.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 safety = template.Safety ?? new();
                 policy = template.Policy ?? new();
+                LoadPerformance(template.Performance);
                 LoadPolicy();
                 credentialProvider = template.CredentialProvider;
             }
@@ -320,6 +322,7 @@ public partial class MainWindow : Window
                 }
                 safety = saved.Safety ?? new();
                 policy = saved.Policy ?? new();
+                LoadPerformance(saved.Performance);
                 sources = saved.Sources ?? [];
                 LoadPolicy();
                 credentialProvider = saved.CredentialProvider;
@@ -425,6 +428,9 @@ External folders    0";
         popup.Tabs.SelectedItem = popup.Browser;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "browser.png"));
+        popup.Tabs.SelectedItem = popup.PerformanceTab;
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "performance.png"));
         popup.Tabs.SelectedItem = popup.Updates;
         popup.UpdateReport.Text = "Bundled tools available. Profile settings and files stay on the portable drive.";
         popup.UpdateLayout();
@@ -597,7 +603,7 @@ External folders    0";
             if (host is not null && saved is not null && File.Exists(Path.Combine(dataDirectory, "binding.json")) && !Directory.Exists(profile.Folder))
                 throw new DirectoryNotFoundException("Waiting for the missing profile folder before syncing.");
             host?.Store.EnsureAvailable(profile, !File.Exists(Path.Combine(dataDirectory, "binding.json")));
-            session = new SyncSession(profile, dataDirectory);
+            session = new SyncSession(profile, dataDirectory) { ConservePower = () => Conserve(profile, dataDirectory) };
             if (host != null) session.Engine.CheckAvailability = () => host.Store.EnsureAvailable(profile);
             sources = profile.Sources ?? [];
             await SaveConnectionAsync(profile, start: true);
@@ -605,6 +611,7 @@ External folders    0";
             options.FolderBox.Text = profile.Folder;
             worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage, profile.Sources)
             {
+                VerifyInterval = profile.Performance is { VerifyMinutes: > 0 } prefs ? TimeSpan.FromMinutes(prefs.VerifyMinutes) : null,
                 Queue = host?.Queue, AtLaunch = atLaunch, DriveReturned = driveReturned,
                 ScheduleFile = Path.Combine(dataDirectory, "schedule.json"),
                 Restriction = () => RunRestriction(profile.Policy?.Rules)
@@ -618,6 +625,7 @@ External folders    0";
             {
                 if (active != worker) return;
                 Track(status);
+                if (status.Result != null) ShowPerformance(status.Result);
                 var previousReview = review;
                 review = status.Review;
                 if (options.IsVisible && options.Safety.IsSelected && previousReview != review) LoadSafety();
@@ -711,6 +719,7 @@ External folders    0";
             options.SignInButton.Content = codeberg ? "Sign in to Codeberg…" : credentialProvider == "gitlab" ? "Sign in to GitLab…" : "Sign in to GitHub…";
             options.SignInButton.IsEnabled = !changing && !exiting && (codeberg || (credentialProvider is not null || GitHubAuthentication.IsSupportedRemote(options.RemoteBox.Text.Trim())) && !string.IsNullOrWhiteSpace(options.GitUsernameBox.Text));
         }
+        options.PerformanceForm.IsEnabled = !Running && !Busy;
         options.SetAvailable(Connected, Running, switching || Busy && inspection is null);
         UpdateDashboard(Connected, Running);
         if (options.CreateRepositoryButton is not null) options.CreateRepositoryButton.IsEnabled = !changing && !exiting;
@@ -733,7 +742,7 @@ External folders    0";
     {
         if (!int.TryParse(options.IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
         var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources,
-            TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
+            Performance: ReadPerformance(), TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
         if (host != null)
         {
             var raw = options.FolderBox.Text.Trim();

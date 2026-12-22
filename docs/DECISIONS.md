@@ -1,5 +1,11 @@
 # Implementation decisions
 
+## 1.23.0 · Bounded scans and archive policy
+
+Stream directory enumeration into Parallel.ForEachAsync with bounded per-profile concurrency. Keep path validation and before/after checks. Accept a metadata hit only for baseline and remote agreement on a clean path. Force full scans at startup, on manual requests, after errors or overflow and at the configured interval. Invalidate both sides of file renames. Directory renames still trigger full scans.
+
+Freeze each unique payload before modifying the private checkout. Reuse an existing checkout part only after checking its actual length and hash. A same-directory rename can move the owned file before pruning. Keep the final Git tree check. Compression settings affect new captures only. Store already-compressed media as gzip with stored deflate blocks. No new decoder, credentials or runtime dependency is needed.
+
 ## 1.22.0 · Provider and branch review
 
 Provider APIs belong to Infrastructure. Use the existing profile CLI or GCM, restrict returned clone URLs to the selected HTTPS origin, recheck identity and namespace before creation and verify the response. Persist only the latest service name for browser preferences. Credentials remain computer-specific. List heads separately from an isolated shallow inspection. Require explicit trust for bare folders, validate separation and recheck availability before Git transport. No automatic server initialization or change to v2.

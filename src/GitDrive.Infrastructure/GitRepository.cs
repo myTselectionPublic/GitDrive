@@ -230,17 +230,39 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
     {
         manifest.Validate();
         // Freeze all payloads outside the checkout before a layout change, rename or pruning.
+        var frozen = new Dictionary<string, FileEntry>(StringComparer.Ordinal);
         foreach (var entry in manifest.Files.Values)
+        {
+            if (frozen.TryGetValue(entry.Sha256, out var previous))
+            {
+                if (!previous.Parts.SequenceEqual(entry.Parts)) throw new InvalidDataException("Conflicting representations of one payload.");
+                continue;
+            }
             await content.EnsureCachedAsync(entry, cancellationToken);
+            frozen.Add(entry.Sha256, entry);
+        }
         var keep = new HashSet<string>(StringComparer.Ordinal) { RepositoryLayout.ReadableManifest, RepositoryLayout.RecoveryGuide, RepositoryLayout.RecoveryScript };
         foreach (var (path, entry) in manifest.Files)
         {
             if (entry.Encoding == "raw") keep.Add(path);
             else for (var i = 0; i < entry.Parts.Count; i++) keep.Add(RepositoryLayout.PartPath(entry, i));
         }
-        ClearUnwantedFiles(keep);
+        // Move only within the owned checkout. The frozen copy survives path swaps or interruption.
         foreach (var (path, entry) in manifest.Files)
-            await content.CopyToRepositoryAsync(path, entry, cancellationToken);
+        {
+            if (entry.Encoding != "raw" || entry.RepositoryPath is not string old || keep.Contains(old)) continue;
+            var from = PathRules.Resolve(root, old);
+            var to = PathRules.Resolve(root, path);
+            SafeFileSystem.RejectReparsePoints(from);
+            SafeFileSystem.RejectReparsePoints(to);
+            if (File.Exists(from) && !Path.Exists(to) && Directory.Exists(Path.GetDirectoryName(to)))
+                File.Move(from, to);
+        }
+        ClearUnwantedFiles(keep);
+        var archives = new HashSet<string>();
+        foreach (var (path, entry) in manifest.Files)
+            if (entry.Encoding == "raw" || archives.Add(entry.Sha256))
+                await content.CopyToRepositoryAsync(path, entry, cancellationToken, frozen: true);
         await JsonFiles.WriteAsync(Path.Combine(root, RepositoryLayout.ReadableManifest), manifest, cancellationToken);
         await WriteRecoveryResourceAsync("RECOVERY.md", RepositoryLayout.RecoveryGuide, cancellationToken);
         await WriteRecoveryResourceAsync("restore.ps1", RepositoryLayout.RecoveryScript, cancellationToken);

@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Performance presets, parallel scans, invalidation and checkout reuse", TestPerformance),
     ("Repository browser verifies namespaces, accounts and branch layout", TestCatalog),
     ("Private Git caches preserve long Windows paths", TestLongPaths),
     ("Portable update selection, digest guards, rollback and preference restore", TestUpdates),
@@ -67,6 +68,11 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Git accounts are isolated per cache and can change without rebinding", TestGitAccounts),
     ("Private-repository errors explain account access and sign-in", TestGitAccessErrors)
 };
+if (args is ["--benchmark", var count, var profiles, var rename, var megabytes])
+{
+    await BenchmarkAsync(int.Parse(count), int.Parse(profiles), int.Parse(rename), int.Parse(megabytes));
+    return 0;
+}
 if (args.Length == 1)
 {
     tests = tests.Where(test => test.Name.Contains(args[0], StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -81,6 +87,76 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task BenchmarkAsync(int count, int profiles, int rename, int megabytes)
+{
+    if (count is < 1 or > 200000 || profiles is < 1 or > 10 || rename < 0 || rename > count || megabytes is < 0 or > 5000)
+        throw new ArgumentOutOfRangeException(nameof(count));
+    await Task.WhenAll(Enumerable.Range(1, profiles).Select(id => Task.Run(async () =>
+    {
+        using var box = new TestDirectory();
+        var root = box.At("visible");
+        var files = new LocalWorkspace(root, true) { Cache = new HashCache(box.At("cache.json")) };
+        var baseline = new Manifest();
+        for (var i = 0; i < count; i++)
+        {
+            var name = $"file{i}.txt";
+            File.WriteAllText(Path.Combine(root, name), $"test {i}");
+        }
+        foreach (var (path, fp) in await files.ScanForSyncAsync(baseline, baseline, true, default))
+            baseline.Files[path] = new(fp.Sha256, fp.Length, "raw", [new(fp.Length, fp.Sha256)]);
+        Console.WriteLine($"Profile {id} cold {files.LastScan}");
+        await files.ScanForSyncAsync(baseline, baseline, false, default);
+        Check(files.LastScan?.Cached == count);
+        Console.WriteLine($"Profile {id} warm {files.LastScan}");
+        for (var i = 0; i < rename; i++) File.Move(box.At($"visible/file{i}.txt"), box.At($"visible/moved{i}.txt"));
+        await files.ScanForSyncAsync(baseline, baseline, false, default);
+        Check(files.LastScan?.Cached == count - rename);
+        Console.WriteLine($"Profile {id} after {rename} renames {files.LastScan}");
+        if (megabytes == 0) return;
+        var source = box.At("large.bin");
+        using (var stream = File.Create(source))
+        {
+            var random = new Random(123);
+            var buffer = new byte[1000000];
+            for (int n = 0; n < megabytes; n++) { random.NextBytes(buffer); stream.Write(buffer); }
+        }
+        var expected = await Hashing.FileAsync(source, default);
+        var store = new ObjectStore(box.At("repo"), box.At("staging"));
+        var timer = Stopwatch.StartNew();
+        var entry = await store.CaptureAsync(source, expected, default);
+        await store.RestoreAsync(entry, box.At("copy.bin"), default);
+        Check(await Hashing.FileAsync(box.At("copy.bin"), default) == expected);
+        Console.WriteLine($"Profile {id} {megabytes} MB round trip {entry.Parts.Count} parts in {timer.Elapsed}");
+    })));
+}
+
+static async Task TestPerformance()
+{
+    using var box = new TestDirectory();
+    var prefs = new PerformanceOptions(ScanMode.Maximum, ArchiveMode.Maximum);
+    Check(prefs.Workers(false) is >= 1 and <= 8 && new PerformanceOptions().Workers(true) == 1);
+    Check(prefs.Level("IMG.JPG") == System.IO.Compression.CompressionLevel.NoCompression);
+    Check(prefs.Level("doc.txt") == System.IO.Compression.CompressionLevel.SmallestSize);
+    var root = box.At("visible");
+    var files = new LocalWorkspace(root, true) { Cache = new HashCache(box.At("cache.json")), Performance = prefs };
+    var entries = Enumerable.Range(0, 100).Select(i => ($"file{i}", i.ToString())).ToArray();
+    foreach (var (name, value) in entries) File.WriteAllText(Path.Combine(root, name), value);
+    var baseline = ManifestOf(entries);
+    var full = await files.ScanForSyncAsync(baseline, baseline, true, default);
+    files.Invalidate("file42");
+    var partial = await files.ScanForSyncAsync(baseline, baseline, false, default);
+    Check(files.LastScan?.Cached == 99 && full.SequenceEqual(partial));
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var session = new SyncSession(new(remote, "gitdrive", box.At("sync"), TrustedBare: true, Performance: prefs), box.At("data"));
+    File.WriteAllText(box.At("sync/a"), "preserve");
+    for (var i = 0; i < 5; i++) File.WriteAllText(box.At($"sync/keep{i}"), "unchanged");
+    await session.Engine.SyncAsync();
+    File.Move(box.At("sync/a"), box.At("sync/b"));
+    await session.Engine.SyncAsync();
+    Check(session.ReusedParts >= 6 && File.ReadAllText(box.At("data/repository/b")) == "preserve");
+}
 
 static async Task TestCatalog()
 {

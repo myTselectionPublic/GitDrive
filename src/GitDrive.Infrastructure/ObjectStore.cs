@@ -7,6 +7,9 @@ namespace GitDrive.Infrastructure;
 
 public sealed class ObjectStore : IContentStore, IInterruptedArchiveCheck
 {
+    public PerformanceOptions Performance { get; init; } = new();
+    private long reused;
+    internal long Reused => Interlocked.Read(ref reused);
     internal SyncMonitor? Monitor { get; init; }
 
     private async Task EncodeAsync(Stream input, Stream output, CancellationToken token)
@@ -57,7 +60,7 @@ public sealed class ObjectStore : IContentStore, IInterruptedArchiveCheck
             using var parts = new SplittingWriteStream(temporary, compressed ? StorageFormat.PartSize : StorageFormat.CompressionThreshold);
             if (compressed)
             {
-                await using var gzip = new GZipStream(parts, CompressionLevel.Optimal, leaveOpen: true);
+                await using var gzip = new GZipStream(parts, Performance.Level(sourcePath), leaveOpen: true);
                 await EncodeAsync(input, gzip, cancellationToken);
             }
             else await EncodeAsync(input, parts, cancellationToken);
@@ -179,15 +182,24 @@ public sealed class ObjectStore : IContentStore, IInterruptedArchiveCheck
         finally { await CleanupAsync(temporary); SpoolCleanup.Forget(temporary); }
     }
 
-    public async Task CopyToRepositoryAsync(string relative, FileEntry entry, CancellationToken cancellationToken)
+    public Task CopyToRepositoryAsync(string relative, FileEntry entry, CancellationToken cancellationToken) =>
+        CopyToRepositoryAsync(relative, entry, cancellationToken, frozen: false);
+
+    internal async Task CopyToRepositoryAsync(string relative, FileEntry entry, CancellationToken cancellationToken, bool frozen)
     {
-        await EnsureCachedAsync(entry, cancellationToken);
+        if (!frozen) await EnsureCachedAsync(entry, cancellationToken);
         for (var i = 0; i < entry.Parts.Count; i++)
         {
             var target = entry.Encoding == "raw" ? relative : RepositoryLayout.PartPath(entry, i);
             var destination = PathRules.Resolve(root, target);
             SafeFileSystem.RejectReparsePoints(destination);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            if (File.Exists(destination) && new FileInfo(destination).Length == entry.Parts[i].Length &&
+                await Hashing.FileAsync(destination, cancellationToken) == new Fingerprint(entry.Parts[i].Sha256, entry.Parts[i].Length))
+            {
+                Interlocked.Increment(ref reused);
+                continue;
+            }
             if (File.Exists(destination)) File.Delete(destination); // Owned cache only; all sources were cached first.
             await CopyVerifiedAsync(PartPath(ObjectDirectory(entry.Sha256), i), destination, entry.Parts[i], cancellationToken);
         }

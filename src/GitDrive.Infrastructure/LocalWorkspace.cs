@@ -30,6 +30,9 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace, 
         }
     }
 
+    internal PerformanceOptions Performance { get; init; } = new();
+    internal Func<bool>? ConservePower { get; set; }
+    internal ScanReport? LastScan { get; private set; }
     internal bool AllowDeferral { get; init; }
     private readonly List<FileIssueException> deferred = [];
     public IReadOnlyList<FileIssueException> Deferred => deferred;
@@ -43,10 +46,14 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace, 
     {
         deferred.Clear();
         if (Cache is not null) await Cache.BeginAsync(full, token);
-        return await ScanCoreAsync(baseline, remote, token);
+        var start = System.Diagnostics.Stopwatch.StartNew();
+        var workers = Performance.Workers(ConservePower?.Invoke() == true);
+        var scan = await ScanCoreAsync(baseline, remote, token, workers);
+        LastScan = new(scan.Count, scan.Values.Sum(v => v.Length), Cache?.Hits ?? 0, workers, start.Elapsed, full);
+        return scan;
     }
 
-    private async Task<IReadOnlyDictionary<string, Fingerprint>> ScanCoreAsync(Manifest? baseline, Manifest? remote, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<string, Fingerprint>> ScanCoreAsync(Manifest? baseline, Manifest? remote, CancellationToken cancellationToken, int workers = 1)
     {
         var stamps = new Dictionary<string, HashCache.Stamp>(StringComparer.Ordinal);
         if (!Directory.Exists(Root)) throw new DirectoryNotFoundException("The sync folder is unavailable. Restore its location before retrying.");
@@ -60,58 +67,80 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace, 
             SafeFileSystem.RejectReparsePoints(source.Folder);
             directories.Push((source.Folder, source.Alias + "/"));
         }
-        while (directories.TryPop(out var item))
+        IEnumerable<(string Path, string Relative)> Enumerate()
         {
-            foreach (var path in Directory.EnumerateFileSystemEntries(item.Path, "*", options))
+            while (directories.TryPop(out var item))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var attributes = File.GetAttributes(path);
-                if ((attributes & FileAttributes.ReparsePoint) != 0) throw new FileIssueException(item.Prefix + Path.GetFileName(path), "Unsupported link or placeholder", "Use a regular file or folder");
-                if ((attributes & FileAttributes.Directory) == 0 && Path.GetFileName(path).StartsWith(PathRules.TemporaryPrefix, StringComparison.OrdinalIgnoreCase)) continue;
-                var relative = item.Prefix + Path.GetFileName(path);
-                if (item.Prefix.Length == 0 && Sources.Any(s => s.Alias.Equals(relative, StringComparison.OrdinalIgnoreCase)))
-                    throw new IOException($"Backup name conflicts with the primary folder: {relative}");
-                if ((attributes & FileAttributes.Directory) != 0 ? filter?.SkipDirectory(relative) == true : filter?.Excludes(relative) == true) continue;
-                try { PathRules.Validate(relative); }
-                catch (InvalidDataException ex) { throw new FileIssueException(relative, "Unsupported path", "Shorten or rename the file for Windows", ex); }
-                if ((attributes & FileAttributes.Directory) != 0) directories.Push((path, relative + "/"));
-                else try
+                foreach (var path in Directory.EnumerateFileSystemEntries(item.Path, "*", options))
                 {
-                    var before = new FileInfo(path);
-                    var length = before.Length;
-                    var write = before.LastWriteTimeUtc;
-                    if (OperatingSystem.IsWindows())
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var attributes = File.GetAttributes(path);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) throw new FileIssueException(item.Prefix + Path.GetFileName(path), "Unsupported link or placeholder", "Use a regular file or folder");
+                    if ((attributes & FileAttributes.Directory) == 0 && Path.GetFileName(path).StartsWith(PathRules.TemporaryPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    var relative = item.Prefix + Path.GetFileName(path);
+                    if (item.Prefix.Length == 0 && Sources.Any(s => s.Alias.Equals(relative, StringComparison.OrdinalIgnoreCase)))
+                        throw new IOException($"Backup name conflicts with the primary folder: {relative}");
+                    if ((attributes & FileAttributes.Directory) != 0 ? filter?.SkipDirectory(relative) == true : filter?.Excludes(relative) == true) continue;
+                    try { PathRules.Validate(relative); }
+                    catch (InvalidDataException ex) { throw new FileIssueException(relative, "Unsupported path", "Shorten or rename the file for Windows", ex); }
+                    if ((attributes & FileAttributes.Directory) != 0) directories.Push((path, relative + "/"));
+                    else yield return (path, relative);
+                }
+            }
+        }
+        await Parallel.ForEachAsync(Enumerate(), new ParallelOptions
+        {
+            MaxDegreeOfParallelism = workers, CancellationToken = cancellationToken
+        }, async (file, token) =>
+        {
+            var (path, relative) = file;
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                var before = new FileInfo(path);
+                var length = before.Length;
+                var write = before.LastWriteTimeUtc;
+                if (OperatingSystem.IsWindows())
+                {
+                    await SafeFileSystem.RetrySharingViolationAsync(() =>
                     {
-                        await SafeFileSystem.RetrySharingViolationAsync(() =>
-                        {
-                            using var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                            VisibleFile.Check(handle, relative);
-                        }, cancellationToken);
-                    }
-                    if (baseline is not null && Cache is not null)
+                        using var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        VisibleFile.Check(handle, relative);
+                    }, token);
+                }
+                if (baseline is not null && Cache is not null)
+                {
+                    var previous = baseline.Files.GetValueOrDefault(relative)?.Fingerprint;
+                    var agreed = remote!.Files.GetValueOrDefault(relative)?.Fingerprint == previous ? previous : null;
+                    var stamp = await Cache.ReadAsync(path, relative, agreed, token);
+                    lock (result)
                     {
-                        var previous = baseline.Files.GetValueOrDefault(relative)?.Fingerprint;
-                        var agreed = remote!.Files.GetValueOrDefault(relative)?.Fingerprint == previous ? previous : null;
-                        var stamp = await Cache.ReadAsync(path, relative, agreed, cancellationToken);
                         stamps.Add(relative, stamp);
                         result.Add(relative, stamp.Hash);
                     }
-                    else result.Add(relative, await Hashing.FileAsync(path, cancellationToken));
-                    before.Refresh();
-                    if (!before.Exists || before.Length != length || before.LastWriteTimeUtc != write)
-                        throw new FileIssueException(relative, "File still changing", "Wait for the copy to finish");
                 }
-                catch (Exception ex) when (SafeFileSystem.SharingError(ex))
+                else
                 {
-                    var issue = new FileIssueException(relative, "File busy or inaccessible", "Close the editor or check permissions", ex);
-                    if (!AllowDeferral || (ex.HResult & 65535) is not (32 or 33) || baseline == null ||
-                        !baseline.Files.TryGetValue(relative, out var old) || remote!.Files.GetValueOrDefault(relative)?.Fingerprint != old.Fingerprint)
-                        throw issue;
+                    var hash = await Hashing.FileAsync(path, token);
+                    lock (result) result.Add(relative, hash);
+                }
+                before.Refresh();
+                if (!before.Exists || before.Length != length || before.LastWriteTimeUtc != write)
+                    throw new FileIssueException(relative, "File still changing", "Wait for the copy to finish");
+            }
+            catch (Exception ex) when (SafeFileSystem.SharingError(ex))
+            {
+                var issue = new FileIssueException(relative, "File busy or inaccessible", "Close the editor or check permissions", ex);
+                if (!AllowDeferral || (ex.HResult & 65535) is not (32 or 33) || baseline == null ||
+                    !baseline.Files.TryGetValue(relative, out var old) || remote!.Files.GetValueOrDefault(relative)?.Fingerprint != old.Fingerprint)
+                    throw issue;
+                lock (result)
+                {
                     result.Add(relative, old.Fingerprint);
                     deferred.Add(issue);
                 }
             }
-        }
+        });
         if (baseline is not null && Cache is not null) await Cache.SaveAsync(stamps, cancellationToken);
         return result;
     }

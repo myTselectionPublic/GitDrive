@@ -1,5 +1,7 @@
 # GitDrive storage protocol v2
 
+Version 1.23.0 keeps format v2. Writers may choose the gzip compression level, including stored blocks for already compressed media. The original SHA-256 identifies content. Individual part hashes describe the exact encoded representation in that snapshot. Reuse an existing representation for identical payloads within a snapshot. The strict 80,000,000-byte threshold and 50,000,000-byte archive part limit remain unchanged.
+
 This is the normative repository layout for GitDrive 1.3.0, introduced in 1.0.0. Ordinary files keep
 their original paths and bytes in Git; only large files use archive fragments.
 The user explicitly removed the need for backwards compatibility or migration
