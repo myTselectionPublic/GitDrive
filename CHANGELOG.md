@@ -2,6 +2,13 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.7.0
+
+- Added Storage with offline folder sizes, last synced payload, archive savings, Git object usage, staging and backup totals.
+- Added read-only duplicate review with Explorer selection and opt-in monthly or manual verification of Git objects and current archive contents.
+- Deferred scheduled checks until storage initializes. Retry brief Windows cache directory locks during re-initialization and rollback.
+- Updated the portable guide and screenshot gallery. Storage protocol v2 is unchanged.
+
 ## 1.6.2
 
 - Streamline the README, move detailed instructions into the user guide and include four Windows screenshots with synthetic data. Keep screenshots and the guide in the portable ZIP.

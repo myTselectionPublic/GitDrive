@@ -81,24 +81,50 @@ public sealed class ObjectStore : IContentStore
             }
             await using var stored = File.OpenRead(joined);
             await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, FileOptions.Asynchronous);
-            using var originalHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using var decoded = entry.Encoding == "gzip" ? new GZipStream(stored, CompressionMode.Decompress, leaveOpen: true) : (Stream)stored;
-            var buffer = new byte[128 * 1024];
-            long total = 0;
-            int read;
-            while ((read = await decoded.ReadAsync(buffer, cancellationToken)) > 0)
-            {
-                if (read > entry.Length - total) throw new InvalidDataException("Decompressed content exceeds its declared size.");
-                total += read;
-                originalHash.AppendData(buffer.AsSpan(0, read));
-                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-            }
-            if (total != entry.Length || Convert.ToHexStringLower(originalHash.GetHashAndReset()) != entry.Sha256)
-                throw new InvalidDataException("Restored file failed integrity verification.");
+            await DecodeAsync(entry, stored, output, cancellationToken);
             await output.FlushAsync(cancellationToken);
             output.Flush(flushToDisk: true);
         }
         finally { if (File.Exists(joined)) File.Delete(joined); }
+    }
+
+    // Always use the checked-out fragments. A healthy staging cache must never mask damaged repository data.
+    internal async Task VerifyArchiveAsync(FileEntry entry, CancellationToken token)
+    {
+        var path = Path.Combine(staging, "audit-" + Guid.NewGuid().ToString("N"));
+        SafeFileSystem.RejectReparsePoints(path);
+        await using var spool = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+            128 * 1024, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        for (var i = 0; i < entry.Parts.Count; i++)
+        {
+            var source = PathRules.Resolve(root, RepositoryLayout.PartPath(entry, i));
+            SafeFileSystem.RejectReparsePoints(source);
+            await using var part = File.OpenRead(source);
+            if (await Hashing.StreamAsync(part, token) != new Fingerprint(entry.Parts[i].Sha256, entry.Parts[i].Length))
+                throw new InvalidDataException($"Archive part {i + 1} failed verification.");
+            part.Position = 0;
+            await part.CopyToAsync(spool, token);
+        }
+        spool.Position = 0;
+        await DecodeAsync(entry, spool, Stream.Null, token);
+    }
+
+    private static async Task DecodeAsync(FileEntry entry, Stream stored, Stream output, CancellationToken cancellationToken)
+    {
+        using var originalHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await using var decoded = entry.Encoding == "gzip" ? new GZipStream(stored, CompressionMode.Decompress, leaveOpen: true) : (Stream)stored;
+        var buffer = new byte[128 * 1024];
+        long total = 0;
+        int read;
+        while ((read = await decoded.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            if (read > entry.Length - total) throw new InvalidDataException("Decompressed content exceeds its declared size.");
+            total += read;
+            originalHash.AppendData(buffer.AsSpan(0, read));
+            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+        if (total != entry.Length || Convert.ToHexStringLower(originalHash.GetHashAndReset()) != entry.Sha256)
+            throw new InvalidDataException("Restored file failed integrity verification.");
     }
 
     public async Task EnsureCachedAsync(FileEntry entry, CancellationToken cancellationToken)

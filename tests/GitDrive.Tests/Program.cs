@@ -7,6 +7,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Storage measures excluded folders, duplicate content and shared archive savings", TestStorageReport),
+    ("Integrity checks detect damaged remote parts despite a healthy cache and preserve local edits", TestAudit),
     ("Historical versions, archive export, deletion recovery and guarded snapshot rollback", TestRecoveryHistory),
     ("Safety holds risky changes and preserves excluded copies", TestSafety),
     ("App-relative tools take priority and incomplete bundles fail closed", TestBundledToolResolution),
@@ -644,6 +646,68 @@ static async Task Approve(SyncSession device)
 {
     try { await device.Engine.SyncAsync(); throw new Exception("Missing deletion review"); }
     catch (ReviewRequiredException ex) { await device.Engine.SyncAsync(approval: ex.Review.Id); }
+}
+
+static async Task TestStorageReport()
+{
+    using var box = new TestDirectory();
+    var folder = box.At("visible");
+    var profile = new SyncProfile(box.At("unused.git"), "gitdrive", folder, Safety: new(Exclusions: "*.tmp"));
+    using var session = new SyncSession(profile, box.At("state"), true);
+    Directory.CreateDirectory(box.At("visible/docs"));
+    await File.WriteAllTextAsync(box.At("visible/docs/one"), "same");
+    await File.WriteAllTextAsync(box.At("visible/two"), "same");
+    await File.WriteAllTextAsync(box.At("visible/docs/other"), "diff");
+    await File.WriteAllTextAsync(box.At("visible/skip.tmp"), "same");
+    var report = await session.Storage.MeasureAsync(default);
+    Check(report.Files == 3 && report.LocalBytes == 12 && report.Folders[0] == new FolderUsage("docs/", 2, 8));
+    Check(report.ExtraBytes == 4 && report.Duplicates.Single().Paths.SequenceEqual(["docs/one", "two"]));
+    var baseline = new Manifest();
+    var entry = new FileEntry(new string('f', 64), 80_000_001, "gzip", [new(50_000_000, new string('a',64)), new(2, new string('b',64))]);
+    baseline.Files["a"] = baseline.Files["b"] = entry;
+    var metrics = StorageReport.Measure(new Dictionary<string, Fingerprint>(), baseline, 1, 0, 0, 0);
+    Check(metrics.SnapshotBytes == 50_000_002 && metrics.ArchiveSavings == 29_999_999);
+    await Throws<OperationCanceledException>(() => session.Storage.MeasureAsync(new CancellationToken(true)));
+}
+static async Task TestAudit()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var device = Device(box, "a", remote);
+    using (var stream = File.Create(box.At("a-visible/large"))) stream.SetLength(80_000_001);
+    var file = box.At("a-visible/note");
+    await File.WriteAllTextAsync(file, "safe");
+    await device.Engine.SyncAsync();
+    var metrics = await device.Storage.MeasureAsync(default);
+    Check(metrics.GitObjects > 0 && metrics.RepositoryBytes > metrics.GitObjects && metrics.ArchiveSavings > 0);
+    Check(!(await device.Storage.SettingsAsync(default)).Monthly);
+    await device.Storage.SetMonthlyAsync(true, default);
+    Check((await device.Storage.SettingsAsync(default)).Due(DateTimeOffset.UtcNow));
+    var clone = box.At("manual");
+    await Git("clone", "--branch", "gitdrive", remote, clone);
+    async Task Push()
+    {
+        await Git("-C", clone, "add", "--all");
+        await Git("-C", clone, "-c", "user.name=Tests", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false", "commit", "-m", "Manual update");
+        await Git("-C", clone, "push", "origin", "gitdrive");
+    }
+    await File.WriteAllTextAsync(box.At("manual/note"), "branch edit");
+    await Push();
+    await File.WriteAllTextAsync(file, "unpublished");
+    var audit = await device.Storage.VerifyAsync(default);
+    Check(audit.Files == 2 && audit.Archives == 1 && audit.Parts == 1 && audit.LocalChanges == 1 && audit.MetadataChanges == 1);
+    var settings = await device.Storage.SettingsAsync(default);
+    Check(!settings.Due(audit.CheckedAt) && settings.Due(audit.CheckedAt.AddMonths(1)));
+    var part = Directory.GetFiles(box.At("manual/.gitdrive/archives"), "*.000001", SearchOption.AllDirectories).Single();
+    await File.WriteAllTextAsync(part, "damaged");
+    await Push();
+    var head = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    await Throws<InvalidDataException>(() => device.Storage.VerifyAsync(default));
+    Check((await device.Storage.SettingsAsync(default)).LastCheck!.Commit == audit.Commit);
+    Check(await File.ReadAllTextAsync(file) == "unpublished");
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == head);
+    Check(!Directory.EnumerateFiles(box.At("a-state/staging"), "audit-*").Any());
 }
 
 static async Task TestRecoveryHistory()

@@ -49,7 +49,7 @@ public static class ProfileMaintenance
         {
             foreach (var move in moves)
             {
-                if (move.Directory) Directory.Move(move.Source, move.Target);
+                if (move.Directory) await MoveDirectoryAsync(move.Source, move.Target);
                 else File.Move(move.Source, move.Target);
                 completed.Add(move);
             }
@@ -62,7 +62,7 @@ public static class ProfileMaintenance
                 {
                     EnsureContained(dataDirectory, move.Source);
                     EnsureContained(dataDirectory, move.Target);
-                    if (move.Directory) Directory.Move(move.Target, move.Source);
+                    if (move.Directory) await MoveDirectoryAsync(move.Target, move.Source);
                     else File.Move(move.Target, move.Source);
                 }
             }
@@ -70,6 +70,27 @@ public static class ProfileMaintenance
             throw new IOException("Could not rebuild local sync state. The original state was restored.", exception);
         }
         return new(backup, completed.Count);
+    }
+
+    // A Windows process may briefly hold the cache after Git exits. Retry only
+    // uncompleted directory renames, including during rollback.
+    private static async Task MoveDirectoryAsync(string source, string target)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            SafeFileSystem.RejectReparsePoints(source);
+            SafeFileSystem.RejectReparsePoints(target);
+            try
+            {
+                Directory.Move(source, target);
+                return;
+            }
+            catch (IOException error) when (OperatingSystem.IsWindows() && attempt < 5 &&
+                (error.HResult & 0xffff) is 5 or 32 or 33 && Directory.Exists(source) && !Path.Exists(target))
+            {
+                await Task.Delay(50 << attempt);
+            }
+        }
     }
 
     private static void EnsureContained(string root, string path)

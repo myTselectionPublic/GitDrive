@@ -9,6 +9,14 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.7.0
+
+- Windows x64 Release build passed with zero warnings and errors. The first UI probe caught a read-only WPF percentage binding. The corrected build passed the relocated package probe with stripped PATH, bundled Git/GCM/gh/glab, two local clients, scheduled verification, normal and portable UI smoke renders and incomplete-package rejection. Inspected Usage, Duplicates, Integrity and Overview. Rebuilt and rendered again after correcting the singular duplicate caption.
+- Storage fixtures checked filters, equal sizes with different content, shared archive accounting, cancellation, ordinary branch edits and local edits. Changing a remote archive part with healthy staging failed verification, preserved local edits and left the prior successful report intact. A separate disposable bare-repository run enabled monthly checks before first sync, observed deferral, then verified the one-file branch on the next pass.
+- The initial suite passed 30 of 31 checks. Windows denied a private directory rename during re-initialization. After adding bounded directory retries the re-initialization test passed, including rollback on a locked baseline. The full scripts/test.ps1 rerun passed all 31 checks with BaseOutputPath set to bin/storage-final/ for isolation.
+- Local source and packaged documentation link checks passed. Headless Edge exercised five screenshot choices at widths 320, 390, 768, 1024 and 1440, including image decoding, selected links, internal anchors and horizontal overflow.
+- Remaining manual checks include Explorer selection, a real month of background operation, large repositories, provider authentication and clean-machine behavior. No hosted repository was used.
+
 ## Version 1.6.2
 
 - Release build passed with zero warnings and errors. The packaged offline UI and relocated tool tests passed. Inspected overview, repository setup, safety and file-version renders using synthetic data. Only the smoke fixtures and documentation packaging changed in the app. No sync logic changed.

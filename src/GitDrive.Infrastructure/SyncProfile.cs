@@ -41,6 +41,7 @@ public sealed class SyncSession : IDisposable
     private readonly FileStream lease;
     public SyncEngine Engine { get; }
     public Recovery Recovery { get; }
+    public StorageInspector Storage { get; }
 
     public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false)
     {
@@ -60,6 +61,7 @@ public sealed class SyncSession : IDisposable
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider);
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"));
+            Storage = new(dataDirectory, workspace, repository, content, state, filter);
             Recovery = new(repository, content, workspace, state, filter);
             Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory));
         }

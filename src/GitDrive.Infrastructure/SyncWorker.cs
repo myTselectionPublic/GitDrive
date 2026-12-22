@@ -7,6 +7,7 @@ public sealed class SyncWorker : IAsyncDisposable
 {
     private readonly SyncEngine engine;
     private readonly TimeSpan interval;
+    private readonly StorageInspector? storage;
     private readonly FileSystemWatcher watcher;
     private readonly SemaphoreSlim wake = new(0, 1);
     private readonly CancellationTokenSource stop = new();
@@ -15,10 +16,11 @@ public sealed class SyncWorker : IAsyncDisposable
     public void Review(Guid? approval) => Volatile.Read(ref decision)?.TrySetResult(approval);
     public event Action<SyncStatus>? StatusChanged;
 
-    public SyncWorker(SyncEngine engine, string root, TimeSpan interval)
+    public SyncWorker(SyncEngine engine, string root, TimeSpan interval, StorageInspector? storage = null)
     {
         this.engine = engine;
         this.interval = interval;
+        this.storage = storage;
         watcher = new(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
         watcher.Changed += (_, _) => RequestSync();
         watcher.Created += (_, _) => RequestSync();
@@ -50,6 +52,19 @@ public sealed class SyncWorker : IAsyncDisposable
                 StatusChanged?.Invoke(new("Synchronizing…"));
                 try
                 {
+                    if (storage is not null && (await storage.SettingsAsync(stop.Token)).Due(DateTimeOffset.UtcNow))
+                    {
+                        StatusChanged?.Invoke(new("Checking storage integrity…"));
+                        try
+                        {
+                            var report = await storage.VerifyAsync(stop.Token);
+                            StatusChanged?.Invoke(new($"Storage checked · {report.Files} files · {report.LocalChanges} local and {report.MetadataChanges} branch differences"));
+                        }
+                        catch (UninitializedStorageException)
+                        {
+                            StatusChanged?.Invoke(new("Storage check deferred until after initial sync."));
+                        }
+                    }
                     var once = approval;
                     approval = null;
                     var result = await engine.SyncAsync(stop.Token, once);

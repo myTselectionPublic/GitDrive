@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.6.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.7.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
@@ -8,12 +8,14 @@ The v1.6.0 implementation is an evaluable Windows preview. Priorities below pres
 - Test on a clean Windows x64 machine without an installed .NET runtime. Validate the portable bundle, tray behavior, sleep/wake, logout/shutdown, antivirus interactions and accessibility.
 - Add crash/fault injection at every transaction boundary, disk-full handling, interrupted archive capture, cancelled Git processes and file/directory replacement races.
 - Add a durable operation journal if stronger crash/rename guarantees are required. The baseline-last design is retryable, but multi-file application is not transactional.
-- Define provider quota/retention budgets and surface local/remote usage. Explicit reviewed storage-branch history removal is implemented; hosted-provider/protection/retention behavior and multi-device coordination need further manual validation. Never schedule automatic pruning.
+- Define provider quota/retention budgets and measure provider-side usage. Explicit reviewed storage-branch history removal is implemented; hosted-provider/protection/retention behavior and multi-device coordination need further manual validation. Never schedule automatic pruning.
 - Exercise large-deletion review, safety heuristics and the recovery UI on very large histories. Consider incremental history indexing and retention controls for verified local backups.
 - Review namespace compatibility, Unicode equivalence and case-only rename handling on each target filesystem.
 - Perform independent security and data-loss review. Add corruption/fuzz tests for remote manifests and compressed content.
 
 ## Windows product work
+
+Version 1.7.0 adds local storage accounting, duplicate review and manual or monthly integrity checks. The proposed 1.8 milestone covers multiple profiles, conflict review, tray controls and transfer progress. Backup workflows follow in 1.9. Encryption and metadata changes require separate protocol review. Files on demand remain future work.
 
 - Test the optional Startup shortcut across actual Windows sign-outs, removable drive changes and Windows startup policies. Keep any future signed updater compatible with the portable package.
 - The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.

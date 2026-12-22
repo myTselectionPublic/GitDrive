@@ -37,6 +37,7 @@ Interpret `max` as macOS. Initial architecture and prototype decisions below are
 | R23 | Release 1.6.0, portable recovery | Provide per-path versions, recently deleted files (30 days), preview, independent export and date/time or single-file restore. Preserve later commits, excluded files and unrelated pending edits. Protect local contents with verified private backups. |
 | R24 | Tag each new application version immediately after committing | Create an annotated local source tag with the exact numeric version from the committed Directory.Build.props. Verify the target commit. Never replace or automatically push tags. |
 | R25 | Optimize the README with screenshots and prepare GitHub Pages | Keep a short illustrated introduction, a full user guide, and a responsive static site sharing sample-only WPF renders. Publish only site/ via manual dispatch from main. Preserve offline screenshots and guide in the Windows ZIP. See docs/PAGES.md. |
+| R26 | Continue the roadmap with portable storage tools in 1.7.0 | Provide offline usage, read-only duplicate groups, Explorer selection and manual or opt-in monthly verification. Check fresh branch bytes independently of staging, preserve edits and last successful results, defer scheduled verification on uninitialized storage and keep protocol v2. See GUIDE and VALIDATION. |
 
 ## Rebuild prompt
 
@@ -98,6 +99,7 @@ For Codeberg use the Forgejo public GCM client and profile namespace described i
 
 ## Acceptance tests
 
+- Measure folder totals, exclusions and duplicate bytes on an offline fixture. Count shared archives once. Tamper with a committed part after warming staging, require verification to fail, preserve unsynced edits and retain the prior success. Enable monthly checks before the first sync of an empty branch, verify the next pass and test calendar-month boundaries. Render all three Storage tabs.
 - Smoke-test startup shortcut creation, profile arguments, retargeting and removal outside the real Startup folder. Check background loading and duplicate suppression using disposable profiles. Verify portable.txt and explicit profile selection in the relocated package.
 - Exercise the three providers with simulated accounts and creation responses, plus Codeberg HTTP account renewal, failure, redirect and successful creation. Keep live account tests separate.
 

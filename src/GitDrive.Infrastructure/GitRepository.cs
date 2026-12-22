@@ -111,6 +111,13 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         return actual;
     }
 
+    internal async Task VerifyObjectsAsync(CancellationToken token)
+    {
+        if (!refreshed || remoteHead is null) throw new IOException("Sync a storage branch before verification.");
+        var result = await RunAsync(["fsck", "--full", "--no-dangling", remoteHead], token, allowFailure: true);
+        if (result.Code != 0) throw new InvalidDataException("Git object verification failed. Check the private repository before resuming.");
+    }
+
     public Task<bool> PublishAsync(Manifest manifest, CancellationToken cancellationToken) =>
         PublishSnapshotAsync(manifest, $"GitDrive: synchronize {manifest.Files.Count} file(s)", cancellationToken);
 

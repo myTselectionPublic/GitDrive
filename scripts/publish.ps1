@@ -14,7 +14,7 @@ try {
     # Keep the illustrated README and its user guide usable offline. Source-only links point to GitHub.
     $source = 'https://github.com/myTselectionPublic/GitDrive/blob/main/'
     New-Item -ItemType Directory -Force -Path (Join-Path $OutputDirectory 'site/assets'),(Join-Path $OutputDirectory 'docs') | Out-Null
-    foreach ($asset in 'gitdrive.svg','overview.png','setup.png','safety.png','recovery.png') {
+    foreach ($asset in 'gitdrive.svg','overview.png','setup.png','safety.png','recovery.png','storage.png') {
         Copy-Item -LiteralPath "site/assets/$asset" -Destination (Join-Path $OutputDirectory "site/assets/$asset")
     }
     Copy-Item -LiteralPath CHANGELOG.md -Destination (Join-Path $OutputDirectory 'CHANGELOG.md')

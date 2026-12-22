@@ -12,7 +12,7 @@ if ($ArchivePath) {
     Get-ChildItem -LiteralPath $packageRoot -Force | Copy-Item -Destination $probeRoot -Recurse -Force
 }
 $executable = Join-Path $probeRoot 'GitDrive.Desktop.exe'
-foreach ($relative in @('README.md','CHANGELOG.md','docs/GUIDE.md','site/assets/gitdrive.svg','site/assets/overview.png','site/assets/recovery.png','site/assets/setup.png','site/assets/safety.png')) {
+foreach ($relative in @('README.md','CHANGELOG.md','docs/GUIDE.md','site/assets/gitdrive.svg','site/assets/overview.png','site/assets/recovery.png','site/assets/setup.png','site/assets/safety.png','site/assets/storage.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative) -PathType Leaf)) { throw "Missing portable documentation file $relative" }
 }
 $report = Join-Path $probeRoot 'toolchain-report.json'
@@ -43,7 +43,7 @@ Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
 Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
 New-Item -ItemType File -Path (Join-Path $probeRoot 'portable.txt') | Out-Null
 Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 45
-foreach ($relative in @('GitDriveData/shortcut-test','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png')) {
+foreach ($relative in @('GitDriveData/shortcut-test','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','storage.png','duplicates.png','integrity.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'

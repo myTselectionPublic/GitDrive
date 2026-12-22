@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private Task? maintenance;
     private HistoryResetWindow? historyDialog;
     private RecoveryWindow? recoveryDialog;
+    private StorageWindow? storageDialog;
     private RepositorySetupWindow? setupDialog;
     private Task? onboarding;
     private string? credentialProvider;
@@ -68,7 +69,7 @@ public partial class MainWindow : Window
                 RemoteBox.Text = "https://github.com/example/field-notes.git";
                 GitUsernameBox.Text = "example";
                 LockIdentity();
-                RecoveryButton.IsEnabled = SyncButton.IsEnabled = PauseButton.IsEnabled = true;
+                StorageButton.IsEnabled = RecoveryButton.IsEnabled = SyncButton.IsEnabled = PauseButton.IsEnabled = true;
                 StartButton.IsEnabled = IntervalBox.IsEnabled = false;
                 StartButton.Content = "Syncing enabled";
                 ShowStatus(new("Everything is up to date", Result: new(128, 0, DateTimeOffset.Now.Date.AddHours(10))));
@@ -94,6 +95,20 @@ public partial class MainWindow : Window
                 var sampleProfile = new SyncProfile("https://example.invalid/demo.git", "gitdrive", Path.Combine(dataDirectory, "smoke-files"));
                 using (var demo = new SyncSession(sampleProfile, Path.Combine(dataDirectory, "smoke-state")))
                 {
+                    var sampleStorage = new StorageReport(128, 846_000_000,
+                        [new("Photos/", 64, 512_000_000), new("Maps/", 14, 238_000_000), new("Notes/", 50, 96_000_000)],
+                        [new(new(new string('f', 64), 8_000_000), ["Photos/camp.jpg", "Photos/Trip/camp.jpg"])],
+                        782_000_000, 64_000_000, 1_940_000_000, 1_130_000_000, 781_000_000, 12_000_000);
+                    var storage = new StorageWindow(demo.Storage, FolderBox.Text, lifetime.Token, sampleStorage)
+                        { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000 };
+                    storage.Show();
+                    foreach (var tab in new[] { "storage", "duplicates", "integrity" })
+                    {
+                        storage.Tabs.SelectedIndex = tab == "storage" ? 0 : tab == "duplicates" ? 1 : 2;
+                        storage.UpdateLayout();
+                        SaveVisual((FrameworkElement)storage.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, tab + ".png"));
+                    }
+                    storage.Close();
                     var screen = new RecoveryWindow(demo.Recovery, sampleProfile, dataDirectory, lifetime.Token, true)
                         { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000 };
                     screen.Show();
@@ -221,7 +236,7 @@ public partial class MainWindow : Window
             session = new SyncSession(profile, dataDirectory);
             await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile);
             saved = profile;
-            worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval));
+            worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage);
             var active = worker;
             worker.StatusChanged += status => Dispatcher.BeginInvoke(() =>
             {
@@ -297,6 +312,7 @@ public partial class MainWindow : Window
             SignInButton.Content = codeberg ? "Sign in to Codeberg…" : credentialProvider == "gitlab" ? "Sign in to GitLab…" : "Sign in to GitHub…";
             SignInButton.IsEnabled = !changing && !exiting && (codeberg || (credentialProvider is not null || GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text));
         }
+        if (StorageButton is not null) StorageButton.IsEnabled = saved is not null && !changing && !exiting;
         if (RecoveryButton is not null) RecoveryButton.IsEnabled = saved is not null && !changing && !exiting;
         if (CreateRepositoryButton is not null) CreateRepositoryButton.IsEnabled = !changing && !exiting;
         if (ReinitializeButton is not null && RemoveHistoryButton is not null)
@@ -434,6 +450,37 @@ public partial class MainWindow : Window
         catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
         finally { EndMaintenance(); }
         if (success && !exiting) await StartAsync();
+    }
+
+    private async void Storage_Click(object sender, RoutedEventArgs e)
+    {
+        if (changing || saved is null) return;
+        maintenance = InspectStorageAsync(saved);
+        await maintenance;
+        maintenance = null;
+    }
+
+    private async Task InspectStorageAsync(SyncProfile profile)
+    {
+        var resume = worker is not null;
+        BeginMaintenance();
+        try
+        {
+            await StopAsync();
+            if (exiting) return;
+            using var operation = new SyncSession(profile, dataDirectory);
+            storageDialog = new StorageWindow(operation.Storage, profile.Folder, lifetime.Token) { Owner = this };
+            storageDialog.ShowDialog();
+            resume &= storageDialog.Resume;
+            if (!storageDialog.Resume) ShowStatus(new("Verification incomplete. Sync paused. Check storage before resuming.", true));
+        }
+        catch (Exception ex) { resume = false; ShowStatus(new(ex.Message, true)); }
+        finally
+        {
+            storageDialog = null;
+            EndMaintenance();
+            if (resume && !exiting) await StartAsync();
+        }
     }
 
     private async void Recovery_Click(object sender, RoutedEventArgs e)
@@ -675,6 +722,7 @@ public partial class MainWindow : Window
         exiting = true;
         IsEnabled = false;
         await lifetime.CancelAsync();
+        storageDialog?.Close();
         recoveryDialog?.Close();
         historyDialog?.Close();
         setupDialog?.RequestClose();

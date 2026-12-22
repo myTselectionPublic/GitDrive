@@ -66,6 +66,20 @@ public static class NativeToolDiagnostics
         if (await File.ReadAllTextAsync(Path.Combine(root, "b-files", "probe.txt"), cancellationToken) != "remote update" ||
             await File.ReadAllTextAsync(Path.Combine(root, "b-files", "new.txt"), cancellationToken) != "keep")
             throw new IOException("Bundled Git recovery failed.");
+        await b.Storage.SetMonthlyAsync(true, cancellationToken);
+        var verified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (var worker = new SyncWorker(b.Engine, Path.Combine(root, "b-files"), TimeSpan.FromMinutes(10), b.Storage))
+        {
+            worker.StatusChanged += status =>
+            {
+                if (status.IsError) verified.TrySetException(new IOException(status.Message));
+                if (status.Result is not null) verified.TrySetResult();
+            };
+            worker.Start();
+            await verified.Task.WaitAsync(TimeSpan.FromSeconds(90), cancellationToken);
+        }
+        if ((await b.Storage.SettingsAsync(cancellationToken)).LastCheck is not { Files: 2, LocalChanges: 0, MetadataChanges: 0 })
+            throw new IOException("Bundled scheduled storage verification failed.");
         return new(true, true, tools, manager.Trim(), true, true, true);
     }
 

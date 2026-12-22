@@ -72,3 +72,7 @@ Use [Forgejo’s preconfigured GCM integration](https://forgejo.org/docs/v17.0/u
 
 - Browse storage-branch snapshots, file versions by path and deletions within 30 days. Preview UTF-8 text and export verified files, including large archives.
 - Review single-file and point-in-time restores, retain verified local backups, check branch and local changes, and use normal forward commits.
+
+## Storage inspection in 1.7.0
+
+Count logical included bytes separately from local cache and history. Group duplicates by SHA-256 and length without automatic cleanup. Ordinary branch edits are supported, so report metadata drift separately from invalid objects or damaged archives. Check each distinct archive directly from the refreshed checkout even when staging is healthy. Preserve the previous success on failure. Use the existing worker clock to keep scheduling portable. No system task or protocol change is required.
