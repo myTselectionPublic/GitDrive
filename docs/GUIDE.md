@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.7.1-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.7.1/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.7.2-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.7.2/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -89,6 +89,12 @@ By default, settings, the private checkout and the last applied baseline are und
 
 For connections using existing Git credentials, the account username can be changed without creating a new profile. Pause, enter the account with access, sign in, and resume. Account selection is scoped to the private GitDrive checkout through `credential.username`; other repositories' Git settings are not changed. Created repositories use their profile's provider CLI account instead; the sign-in action reauthorizes that provider and updates the verified username. A sign-in started while syncing first pauses the worker and resumes it on successful sign-in; sign-in while paused leaves syncing paused until you resume.
 
+### Private Git index is locked
+
+An interrupted Git operation can leave a file named index.lock inside GitDrive's private repository. Let the current operation finish. GitDrive checks again at the next sync. You can also use **Sync now** after 30 seconds.
+
+On Windows, GitDrive can set aside an abandoned index lock under a unique index.lock.orphan- name in the same private .git directory. It requires the profile lease, matching cache ownership, an old enough lock, no open reader or writer and no Git process that might have written the lock. A long-running Git process in another repository can delay recovery. If the warning persists, finish other Git operations normally and retry. Never remove a lock from a working repository by hand. This error does not require removing history.
+
 ### GitHub says “Repository not found”
 
 GitHub returns this response both for missing repositories and for accounts without access. Seeing the repository in a browser does not prove that native Git is using that browser's account. See [GitHub's troubleshooting guide](https://docs.github.com/en/repositories/creating-and-managing-repositories/troubleshooting-cloning-errors#error-repository-not-found).
@@ -160,9 +166,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.7.1/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.7.1-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.7.2/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.7.2-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.7.1/GitDrive-1.7.1-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.7.1/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.7.2/GitDrive-1.7.2-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.7.2/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

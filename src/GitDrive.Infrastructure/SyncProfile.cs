@@ -59,7 +59,7 @@ public sealed class SyncSession : IDisposable
             var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
                 { BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
-            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider);
+            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { ProfileLease = lease };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"));
             Storage = new(dataDirectory, workspace, repository, content, state, filter);
             Recovery = new(repository, content, workspace, state, filter);

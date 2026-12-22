@@ -208,6 +208,12 @@ SyncFilter matches relative components and prefixes before local hashing. Filter
 
 The desktop stops its worker, takes the profile lease and opens Recovery using IHistoryRepository and IRecoveryWorkspace. Enumerate first-parent commits from the fetched head and accept only listed revision IDs. Compare raw blob IDs and manifest archive hashes, traverse deletions by parent snapshots, and display commit times locally. Validate trees before private checkout. Cache and verify selected objects, then refresh the current branch before preview. Preserve excluded remote files. Single-file recovery updates only its baseline entry and visible path. Full recovery includes all non-excluded paths. Copy and verify local contents before a one-shot review. Reject stale scans or changed branch heads. Push forward normally and use guarded staged materialization before baseline advancement. No automatic history rewriting.
 
+## Private index lifecycle in 1.7.2
+
+SyncSession supplies its exclusive lease to the Git adapter. Before refresh, only a leased Windows cache with the expected owner can move an abandoned .git/index.lock. The adapter opens the lock denying other reads and writes, checks its last write through the handle, waits for a minimum age of 30 seconds and defers if any running git process could predate that write. A same-directory rename preserves the bytes. This policy applies only to the private cache and leaves other Git locks alone.
+
+Clear inherited Git working tree, index and repository overrides from child processes. On cancellation, give local index writers up to five seconds to finish with output still draining. Await process exit before releasing the profile. A cancelled operation does not authorize another push. Protocol v2 is unchanged.
+
 ## Storage inspection in 1.7.0
 
 SyncSession shares the private repository, workspace, baseline and object store with StorageInspector. The Application layer aggregates fingerprints and computes monthly due dates. The desktop stops its worker for interactive inspection. Scheduled checks run serially before reconciliation. Only the private profile holds integrity.json. Verification streams checked parts through a temporary compressed spool into the same bounded decoder as restore, with a discard sink.

@@ -9,6 +9,13 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.7.2
+
+- Observed a zero-byte private index.lock predating the running profile process. Verified ownership, checked for links and held handles and archived that one lock. The already-running app subsequently updated its index and saved successive baselines. No diagnostic Git command targeted the user's remote.
+- The initial lock test exposed interference from unrelated newer Git processes. The full corrected scripts/test.ps1 rerun passed 32/32 checks. The lock test passed with fresh and held locks, mismatched ownership, a repository without a session lease and recovery of both nonempty and empty orphan locks. Archived bytes, working files and branch head were checked.
+- In an extra isolated Windows checkout, a watcher cancelled sync on creation of index.lock while downloading a 32,000,000-byte file. Git released the lock and a retry restored identical bytes. Windows Release build and published UI smoke render passed. Local documentation links passed.
+- A hard power loss, antivirus interference and a Git process that outlives the five-second grace interval remain untested. A long-running Git process predating the lock can defer automatic recovery.
+
 ## Version 1.7.1
 
 - scripts/build.ps1 passed with zero warnings and errors. The isolated scripts/test.ps1 run passed 31/31 checks against the unchanged sync layers.

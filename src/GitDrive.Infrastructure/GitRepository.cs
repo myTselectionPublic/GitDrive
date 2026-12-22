@@ -7,6 +7,8 @@ namespace GitDrive.Infrastructure;
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
 public sealed partial class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null, string? credentialProvider = null) : ISyncRepository, IRepositoryMaintenance, IHistoryRepository
 {
+    internal FileStream? ProfileLease { get; init; }
+    private string OwnerIdentity => $"gitdrive-cache-v1\n{remoteUrl}\n{branch}\n";
     private bool initialized;
     private bool refreshed;
     private string? remoteHead;
@@ -20,7 +22,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         if (string.IsNullOrWhiteSpace(branch) || branch.StartsWith('-')) throw new ArgumentException("Invalid branch.");
         SafeFileSystem.RejectReparsePoints(root);
         var ownerPath = root + ".owner";
-        var identity = $"gitdrive-cache-v1\n{remoteUrl}\n{branch}\n";
+        var identity = OwnerIdentity;
         if (File.Exists(ownerPath))
         {
             SafeFileSystem.RejectReparsePoints(ownerPath);
@@ -37,6 +39,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         Directory.CreateDirectory(root);
         Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(root)!, "disabled-hooks"));
         await RunAsync(["check-ref-format", "--branch", branch], cancellationToken);
+        SafeFileSystem.RejectReparsePoints(Path.Combine(root, ".git"));
         if (!Directory.Exists(Path.Combine(root, ".git")))
             await RunAsync(["init", "--initial-branch", branch], cancellationToken);
         await File.WriteAllTextAsync(Path.Combine(root, ".git", "info", "attributes"), "* -text -filter -ident -eol -working-tree-encoding\n", cancellationToken);
@@ -54,9 +57,60 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         initialized = true;
     }
 
+    private async Task CheckIndexLockAsync(CancellationToken token)
+    {
+        var path = Path.Combine(root, ".git", "index.lock");
+        SafeFileSystem.RejectReparsePoints(path);
+        if (!File.Exists(path)) return;
+        const string busy = "The private Git index is locked. Let other Git operations finish, then retry sync. GitDrive can set aside an abandoned Windows lock after 30 seconds.";
+        // Only a live, exclusively leased Windows profile can quarantine an orphan.
+        // Never infer that a lock is abandoned from its age alone.
+        if (!OperatingSystem.IsWindows() || ProfileLease is not { CanWrite: true } lease ||
+            !Path.GetFullPath(root).Equals(Path.Combine(Path.GetDirectoryName(lease.Name)!, "repository"), StringComparison.OrdinalIgnoreCase))
+            throw new IOException(busy);
+        var owner = root + ".owner";
+        SafeFileSystem.RejectReparsePoints(owner);
+        if (await File.ReadAllTextAsync(owner, token) != OwnerIdentity)
+            throw new IOException("Cannot recover the index lock because the private cache ownership changed.");
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            // Deny readers and writers through the rename. A sharing violation leaves the lock intact.
+            using var guard = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Delete);
+            var written = File.GetLastWriteTimeUtc(guard.SafeFileHandle);
+            if (written > DateTime.UtcNow.AddSeconds(-30))
+                throw new IOException(busy);
+            var git = Process.GetProcessesByName("git");
+            try
+            {
+                // Git can briefly close a lock before committing it. A process started
+                // after the last write cannot be the original writer.
+                foreach (var candidate in git)
+                {
+                    try
+                    {
+                        if (candidate.StartTime.ToUniversalTime() <= written) throw new IOException(busy);
+                    }
+                    catch (InvalidOperationException) when (candidate.HasExited) { }
+                    catch (System.ComponentModel.Win32Exception ex)
+                    {
+                        if (!candidate.HasExited) throw new IOException(busy, ex);
+                    }
+                }
+            }
+            finally { foreach (var process in git) process.Dispose(); }
+            SafeFileSystem.RejectReparsePoints(path);
+            token.ThrowIfCancellationRequested();
+            File.Move(path, path + ".orphan-" + Guid.NewGuid().ToString("N"));
+        }
+        catch (FileNotFoundException) when (!File.Exists(path)) { } // Git already released it.
+        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33) { throw new IOException(busy, ex); }
+    }
+
     public async Task<Manifest> RefreshAsync(CancellationToken cancellationToken)
     {
         await InitializeAsync(cancellationToken);
+        await CheckIndexLockAsync(cancellationToken);
         var exists = await RunAsync(["ls-remote", "--heads", "origin", $"refs/heads/{branch}"], cancellationToken);
         if (string.IsNullOrWhiteSpace(exists.Output))
         {
@@ -215,6 +269,9 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         foreach (var argument in new[] { "-c", $"core.hooksPath={hooks}", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never" }.Concat(arguments))
             start.ArgumentList.Add(argument);
         NativeTools.ConfigureEnvironment(start);
+        foreach (var variable in new[] { "GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR" })
+            start.Environment.Remove(variable);
+        cancellationToken.ThrowIfCancellationRequested();
         if (credentialProvider is not null)
         {
             var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(root))!;
@@ -227,18 +284,34 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         catch (System.ComponentModel.Win32Exception exception) { throw new IOException("Git could not start. Extract the complete GitDrive package, including its tools folder. Source builds require Git for Windows.", exception); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
-        var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
-        var error = process.StandardError.ReadToEndAsync(deadline.Token);
+        var writesIndex = arguments[0] is "reset" or "read-tree" or "add" or "commit" or "write-tree";
+        using var drain = new CancellationTokenSource();
+        var output = process.StandardOutput.ReadToEndAsync(drain.Token);
+        var error = process.StandardError.ReadToEndAsync(drain.Token);
         try
         {
             await process.WaitForExitAsync(deadline.Token);
+            await Task.WhenAll(output, error).WaitAsync(deadline.Token);
             var result = (Code: process.ExitCode, Output: await output, Error: await error);
             if (!allowFailure && result.Code != 0) throw new IOException(GitErrorMessages.Describe(arguments[0], remoteUrl, gitUsername, result.Error));
             return result;
         }
         catch (OperationCanceledException)
         {
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            // Allow local index writers to finish their atomic rename when pausing or quitting.
+            if (writesIndex && !process.HasExited)
+            {
+                using var grace = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await process.WaitForExitAsync(grace.Token); }
+                catch (OperationCanceledException) when (grace.IsCancellationRequested) { }
+            }
+            if (!process.HasExited)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (process.HasExited) { }
+            }
+            await process.WaitForExitAsync(CancellationToken.None);
+            await drain.CancelAsync();
             try { await Task.WhenAll(output, error); } catch (OperationCanceledException) { }
             cancellationToken.ThrowIfCancellationRequested();
             throw new IOException($"Git {arguments[0]} timed out. Check network connectivity and authentication.");

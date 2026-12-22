@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.7.2
+
+- Recover abandoned Windows index locks in ownership-checked private GitDrive caches. Preserve the lock contents and leave fresh, held or uncertain locks in place.
+- Give local Git index writers a short grace period during pause or shutdown and wait for Git to exit. Clear inherited Git directory, worktree and index overrides.
+
 ## 1.7.1
 
 - Show live sync badges on the tray, window, taskbar and sidebar. The tray tooltip names the state. Pending reviews have a dedicated warning symbol.

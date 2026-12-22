@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Private index locks survive active use and are archived only after abandonment", TestIndexLock),
     ("Storage measures excluded folders, duplicate content and shared archive savings", TestStorageReport),
     ("Integrity checks detect damaged remote parts despite a healthy cache and preserve local edits", TestAudit),
     ("Historical versions, archive export, deletion recovery and guarded snapshot rollback", TestRecoveryHistory),
@@ -286,6 +287,45 @@ static async Task TestManagedEmpty()
     await Approve(a);
     Check(!File.Exists(box.At("a-visible/note")), "A valid empty manifest must still represent deletions");
 }
+static async Task TestIndexLock()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var session = Device(box, "a", remote);
+    var visible = box.At("a-visible/keep.txt");
+    await File.WriteAllTextAsync(visible, "original");
+    await session.Engine.SyncAsync();
+    var head = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    var path = box.At("a-state/repository/.git/index.lock");
+    await File.WriteAllTextAsync(path, "preserve");
+    await Throws<IOException>(() => session.Engine.SyncAsync());
+    Check(File.Exists(path), "Fresh lock moved");
+    File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+    using (var held = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        await Throws<IOException>(() => session.Engine.SyncAsync());
+    var owner = box.At("a-state/repository.owner");
+    var identity = await File.ReadAllTextAsync(owner);
+    await File.WriteAllTextAsync(owner, "different");
+    await Throws<IOException>(() => session.Engine.SyncAsync());
+    await File.WriteAllTextAsync(owner, identity);
+    await Throws<IOException>(() => new GitRepository(box.At("a-state/repository"), remote, "gitdrive").RefreshAsync(default));
+    Check(await File.ReadAllTextAsync(path) == "preserve", "Unleased cache modified");
+    if (OperatingSystem.IsWindows())
+    {
+        await session.Engine.SyncAsync();
+        Check(!File.Exists(path));
+        var archived = Directory.GetFiles(Path.GetDirectoryName(path)!, "index.lock.orphan-*").Single();
+        Check(await File.ReadAllTextAsync(archived) == "preserve");
+        await File.WriteAllBytesAsync(path, []);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+        await session.Engine.SyncAsync();
+        Check(!File.Exists(path) && File.Exists(archived));
+    }
+    Check(await File.ReadAllTextAsync(visible) == "original");
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == head);
+}
+
 static async Task TestReinitialize()
 {
     using var box = new TestDirectory();
