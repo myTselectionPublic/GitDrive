@@ -7,6 +7,9 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Scheduled passes wait one interval and JSON saves retry brief locks", TestScheduled),
+    ("Backup roots, selective preview, inbound protection and both mirrors", TestModes),
+    ("Manual mode waits for explicit requests", TestManual),
     ("Persistent cache, invalidation, full scans and locked files", TestIncremental),
     ("Journal restart, disk budgets and owned spool cleanup", TestJournal),
     ("Suspension and network reconnect gate background sync", TestLifecycle),
@@ -407,7 +410,9 @@ static async Task TestProfiles()
         await Throws<IOException>(() => Task.FromResult(store.Add("travel")));
         await Throws<IOException>(() => { store.CheckFolder(id, box.At("external/sub")); return Task.CompletedTask; });
         await Throws<IOException>(() => { store.CheckFolder(id, box.At("app/tools")); return Task.CompletedTask; });
-        var portable = connection with { Folder = store.DefaultFolder(id) };
+        var photos = Directory.CreateDirectory(box.At("app/Files/Photos")).FullName;
+        var portable = connection with { Folder = store.DefaultFolder(id), Sources = [new("Photos", photos)],
+            Policy = new(SyncMode.Backup, SyncTiming.Interval, 37, true) };
         store.Connect(id, portable);
         store.Startup(id, true);
         if (OperatingSystem.IsWindows())
@@ -424,6 +429,7 @@ static async Task TestProfiles()
         Check(File.Exists(Path.Combine(store.State(imported.Id), "baseline.json")) && File.Exists(box.At("legacy/settings.json")));
         var disk = await JsonFiles.ReadAsync<ProfileList>(Path.Combine(root, "profiles.json"));
         Check(!Path.IsPathRooted(disk.Profiles.Single().Connection!.Folder));
+        Check(!Path.IsPathRooted(disk.Profiles.Single().Connection!.Sources!.Single().Folder));
     }
     var relocated = box.At("moved");
     // Windows may briefly retain the just-written profile files after the fixture closes.
@@ -431,6 +437,8 @@ static async Task TestProfiles()
     using var reopened = new PortableProfiles(relocated);
     var entry = reopened.Get(id);
     Check(entry.Name == "Road" && entry.Startup && reopened.List.SeparateIcons);
+    Check(entry.Connection!.Sources!.Single().Folder == box.At("moved/Files/Photos"));
+    Check(entry.Connection.Policy == new SyncPolicy(SyncMode.Backup, SyncTiming.Interval, 37, true));
     using var moved = new SyncSession(entry.Connection!, reopened.State(id));
     Check(await File.ReadAllTextAsync(Path.Combine(entry.Connection!.Folder, "keep")) == "original");
 }
@@ -821,6 +829,121 @@ static async Task TestJournal()
     Check(next.Engine.Journal!.Interrupted);
     await next.Engine.SyncAsync(incremental: true);
     Check(!next.Engine.Journal.Interrupted && await Git("--git-dir", remote, "show", "gitdrive:note") == "after");
+}
+
+static async Task TestScheduled()
+{
+    using var box = new TestDirectory();
+    var path = box.At("settings.json");
+    await JsonFiles.WriteAsync(path, new SyncPolicy());
+    var schedule = new SyncPolicy(Timing: SyncTiming.Interval, IntervalMinutes: 1);
+    Task save;
+    using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        save = JsonFiles.WriteAsync(path, schedule);
+        await Task.Delay(150);
+    }
+    await save;
+    Check(await JsonFiles.ReadAsync<SyncPolicy>(path) == schedule);
+
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var session = new SyncSession(new(remote, "gitdrive", box.At("local"), Policy: schedule), box.At("state"), true);
+    await using var worker = new SyncWorker(session.Engine, box.At("local"), TimeSpan.FromSeconds(1));
+    var synced = new TaskCompletionSource();
+    var timer = Stopwatch.StartNew();
+    worker.StatusChanged += status =>
+    {
+        if (status.Result != null) synced.TrySetResult();
+        if (status.IsError) synced.TrySetException(new Exception(status.Message));
+    };
+    worker.Start();
+    await File.WriteAllTextAsync(box.At("local/example"), "scheduled");
+    await synced.Task.WaitAsync(TimeSpan.FromMinutes(2));
+    Check(timer.Elapsed >= TimeSpan.FromSeconds(59));
+}
+
+static async Task TestManual()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var session = new SyncSession(new(remote, "gitdrive", box.At("local"), Policy: new(Timing: SyncTiming.Manual)), box.At("state"), true);
+    await using var worker = new SyncWorker(session.Engine, box.At("local"), TimeSpan.FromSeconds(1));
+    var ready = new TaskCompletionSource();
+    var synced = new TaskCompletionSource();
+    worker.StatusChanged += status =>
+    {
+        if (status.Message.StartsWith("Manual only", StringComparison.Ordinal)) ready.TrySetResult();
+        if (status.Result != null) synced.TrySetResult();
+    };
+    worker.Start();
+    await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    await File.WriteAllTextAsync(box.At("local/test"), "manual");
+    worker.SetConnectivity(true);
+    await Task.Delay(1500);
+    Check(!File.Exists(box.At("state/baseline.json")));
+    worker.RequestSync();
+    await synced.Task.WaitAsync(TimeSpan.FromSeconds(60));
+}
+
+static async Task TestModes()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    Directory.CreateDirectory(box.At("extra/deep"));
+    await File.WriteAllTextAsync(box.At("extra/deep/example.txt"), "extra");
+    await File.WriteAllTextAsync(box.At("extra/deep/private.bin"), "skip");
+    var profile = new SyncProfile(remote, "gitdrive", box.At("main"));
+    using (var seed = new SyncSession(profile, box.At("state"), true))
+    {
+        await File.WriteAllTextAsync(box.At("main/keep.txt"), "keep");
+        await seed.Engine.SyncAsync();
+    }
+    File.Delete(box.At("main/keep.txt"));
+    var backup = profile with { Policy = new(SyncMode.Backup, Preview: true, Folders: "Docs/deep", Includes: "*.txt"),
+        Sources = [new("Docs", box.At("extra"))] };
+    using (var sender = new SyncSession(backup, box.At("state"), true))
+    {
+        Guid approval;
+        try { await sender.Engine.SyncAsync(); throw new Exception("No preview"); }
+        catch (ReviewRequiredException e) { approval = e.Review.Id; Check(e.Review.Changes.Length == 1); }
+        await File.WriteAllTextAsync(box.At("extra/deep/example.txt"), "changed");
+        await Throws<ReviewRequiredException>(() => sender.Engine.SyncAsync(approval: approval));
+        await Approve(sender);
+        Check(!File.Exists(box.At("main/keep.txt")));
+    }
+    var retired = await new JsonSyncState(box.At("state/baseline.json")).LoadAsync(default);
+    Check(!retired.Files.ContainsKey("Docs/deep/example.txt"));
+    using (var sender = new SyncSession(backup with { Policy = new(SyncMode.Backup, Includes: "*.txt") }, box.At("state"), true))
+    {
+        await File.WriteAllTextAsync(box.At("extra/deep/example.txt"), "new backup");
+        await sender.Engine.SyncAsync();
+        Check(!File.Exists(box.At("main/keep.txt")));
+    }
+    var receiver = profile with { Folder = box.At("dest"), Policy = new(SyncMode.Download) };
+    var head = await Git("-C", remote, "rev-parse", "HEAD");
+    using (var download = new SyncSession(receiver, box.At("other"), true))
+    {
+        await File.WriteAllTextAsync(box.At("dest/extra"), "local");
+        await File.WriteAllTextAsync(box.At("dest/keep.txt"), "original");
+        await Approve(download);
+        Check(File.Exists(box.At("dest/extra")) && await File.ReadAllTextAsync(box.At("dest/keep.txt")) == "keep");
+        Check(await File.ReadAllTextAsync(box.At("dest/Docs/deep/example.txt")) == "new backup");
+        Check(!File.Exists(box.At("dest/Docs/deep/private.bin")));
+        Check(File.ReadAllText(Directory.GetFiles(box.At("other/recovery-backups"), "keep.txt", SearchOption.AllDirectories).Single()) == "original");
+    }
+    using (var mirror = new SyncSession(receiver with { Policy = new(SyncMode.MirrorToLocal) }, box.At("other"), true))
+    {
+        await Approve(mirror);
+        Check(!File.Exists(box.At("dest/extra")));
+        Check(head == await Git("-C", remote, "rev-parse", "HEAD"));
+    }
+    using var send = new SyncSession(profile with { Policy = new(SyncMode.MirrorToRemote) }, box.At("state"), true);
+    await File.WriteAllTextAsync(box.At("main/new"), "mirror");
+    await Approve(send);
+    Check(!(await Git("-C", remote, "ls-tree", "-r", "--name-only", "HEAD")).Contains("keep.txt"));
 }
 
 static async Task TestLifecycle()

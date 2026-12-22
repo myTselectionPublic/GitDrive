@@ -29,20 +29,31 @@ public static class JsonFiles
                 await stream.FlushAsync(cancellationToken);
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temporary, path, overwrite: true);
+            await SafeFileSystem.RetrySharingViolationAsync(() => File.Move(temporary, path, overwrite: true), cancellationToken);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 }
 
-public sealed class JsonSyncState(string path) : ISyncState
+public sealed class JsonSyncState(string path, BackupFolder[]? sources = null) : ISyncState
 {
+    // Private baseline only. A retired virtual prefix must never imply a local deletion.
+    private sealed record Snapshot(string Format, int Version, SortedDictionary<string, FileEntry> Files, string[]? BackupPrefixes);
+    private readonly string[] prefixes = (sources ?? []).Select(s => s.Alias).ToArray();
+
     public async Task<Manifest> LoadAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(path)) return new();
-        var manifest = await JsonFiles.ReadAsync<Manifest>(path, cancellationToken);
+        var snapshot = await JsonFiles.ReadAsync<Snapshot>(path, cancellationToken);
+        var manifest = new Manifest { Format = snapshot.Format, Version = snapshot.Version, Files = snapshot.Files };
         manifest.Validate();
+        var changed = prefixes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        changed.SymmetricExceptWith(snapshot.BackupPrefixes ?? []);
+        if (changed.Count > 0)
+            foreach (var name in manifest.Files.Keys.Where(name => changed.Contains(name.Split('/')[0])).ToArray())
+                manifest.Files.Remove(name);
         return manifest;
     }
-    public Task SaveAsync(Manifest manifest, CancellationToken cancellationToken) => JsonFiles.WriteAsync(path, manifest, cancellationToken);
+    public Task SaveAsync(Manifest manifest, CancellationToken cancellationToken) =>
+        JsonFiles.WriteAsync(path, new Snapshot(manifest.Format, manifest.Version, manifest.Files, prefixes), cancellationToken);
 }

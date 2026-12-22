@@ -5,11 +5,37 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null)
+public sealed record BackupFolder(string Alias, string Folder);
+
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null)
 {
+    internal IEnumerable<string> Roots() => (Sources ?? []).Select(s => s.Folder).Prepend(Folder);
+
+    internal void CheckSources(string dataDirectory)
+    {
+        _ = new SyncFilter(Safety ?? new(), Policy);
+        if (Sources is not { Length: > 0 }) return;
+        if (Policy?.Mode != SyncMode.Backup) throw new ArgumentException("Remove additional folders before leaving Backup only.");
+        var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var roots = new List<string> { Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder)), Path.GetFullPath(dataDirectory) };
+        foreach (var source in Sources)
+        {
+            PathRules.Validate(source.Alias);
+            if (source.Alias.Equals(StorageFormat.MetadataDirectory, StringComparison.OrdinalIgnoreCase) || source.Alias.Contains('/') || !aliases.Add(source.Alias))
+                throw new ArgumentException("Use a unique single folder name for each backup.");
+            var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source.Folder));
+            if (!Path.IsPathFullyQualified(source.Folder) || path.StartsWith(@"\", StringComparison.Ordinal) ||
+                path == Path.GetPathRoot(path) || roots.Any(r => Nested(path, r) || Nested(r, path)))
+                throw new ArgumentException("Choose separate local backup folders outside application data.");
+            SafeFileSystem.RejectReparsePoints(path);
+            if (!Directory.Exists(path)) throw new DirectoryNotFoundException($"Backup folder unavailable: {path}");
+            roots.Add(path);
+        }
+    }
+
     public void Validate(string dataDirectory)
     {
-        Safety?.Patterns();
+        CheckSources(dataDirectory);
         var httpsOrSsh = Uri.TryCreate(RemoteUrl, UriKind.Absolute, out var uri) &&
             uri.Scheme is "https" or "ssh" && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
             (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
@@ -42,6 +68,7 @@ public sealed class SyncSession : IDisposable
     private readonly LocalWorkspace workspace;
     public ConflictLog Conflicts { get; }
     public Task<string?> ResolveAsync(FileConflict conflict, ConflictChoice choice, CancellationToken token = default) =>
+        Engine.Policy.Mode != SyncMode.TwoWay ? throw new InvalidOperationException("Resolving conflicts requires two-way sync.") :
         Conflicts.ResolveAsync(workspace, conflict, choice, token);
     public SyncEngine Engine { get; }
     public Recovery Recovery { get; }
@@ -50,6 +77,7 @@ public sealed class SyncSession : IDisposable
     public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false)
     {
         if (!allowLocalRemoteForTests) profile.Validate(dataDirectory);
+        else profile.CheckSources(dataDirectory);
         dataDirectory = Path.GetFullPath(dataDirectory);
         SafeFileSystem.RejectReparsePoints(dataDirectory);
         Directory.CreateDirectory(dataDirectory);
@@ -59,18 +87,22 @@ public sealed class SyncSession : IDisposable
             ProfileIdentity.Bind(profile, dataDirectory);
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var options = profile.Safety ?? new SafetyOptions();
-            var filter = new SyncFilter(options);
+            var policy = profile.Policy ?? new();
+            var filter = new SyncFilter(options, policy);
             var monitor = new SyncMonitor();
             Conflicts = new(dataDirectory);
             workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
-                { Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
+                { Sources = profile.Sources ?? [], PreserveExtras = policy.Mode == SyncMode.Download,
+                  Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
             SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor };
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease };
-            var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"));
+            var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"), profile.Sources);
             Storage = new(dataDirectory, workspace, repository, content, state, filter);
-            Recovery = new(repository, content, workspace, state, filter);
-            Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory)) { Monitor = monitor, ConflictLog = Conflicts, Journal = new SyncJournal(dataDirectory, profile.Folder) };
+            Recovery = new(repository, content, workspace, state, filter) { AllowRestore = policy.Mode == SyncMode.TwoWay };
+            Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory)
+                { Monitor = monitor, Policy = policy, Resolve = workspace.ResolveSource })
+                { Policy = policy, Monitor = monitor, ConflictLog = Conflicts, Journal = new SyncJournal(dataDirectory, profile.Folder) };
         }
         catch { lease.Dispose(); throw; }
     }

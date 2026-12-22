@@ -19,10 +19,19 @@ public sealed record SafetyOptions(int DeletePercent = 20, int SuspiciousCount =
     }
 }
 
-public sealed class SyncFilter(SafetyOptions options)
+public sealed class SyncFilter(SafetyOptions options, SyncPolicy? policy = null)
 {
     private readonly string[] patterns = options.Patterns();
-    public bool Excludes(string path)
+    private readonly string[] includes = new SafetyOptions(Exclusions: policy?.Includes ?? "").Patterns();
+    private readonly string[] folders = policy?.SelectedFolders() ?? [];
+    private static bool Below(string path, string folder) => path.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
+    public bool SkipDirectory(string path) => Matches(patterns, path) ||
+        folders.Length != 0 && !folders.Any(f => f.Equals(path, StringComparison.OrdinalIgnoreCase) || Below(path, f) || Below(f, path));
+    public bool Excludes(string path) => Matches(patterns, path) ||
+        folders.Length != 0 && !folders.Any(f => Below(path, f)) ||
+        includes.Length != 0 && !Matches(includes, path);
+
+    private static bool Matches(string[] patterns, string path)
     {
         if (patterns.Length == 0) return false;
         var start = 0;

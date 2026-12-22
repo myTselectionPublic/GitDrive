@@ -13,6 +13,7 @@ public partial class MainWindow
 
     private void WireOptions(bool smoke)
     {
+        WirePolicy();
         options.StartButton.Click += Start_Click;
         options.PauseSettings.Click += Pause_Click;
         options.SignInButton.Click += SignIn_Click;

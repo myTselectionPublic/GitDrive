@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 1.11.0 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 1.12.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
@@ -11,11 +11,19 @@ Save a file in Explorer and GitDrive commits and pushes the change. Edit it on a
 
 ## Get started
 
-1. **Get the portable app.** Look for `GitDrive-1.11.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
+1. **Get the portable app.** Look for `GitDrive-1.12.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
 2. **Choose a repository.** Select **Set up connection**. Create a private personal repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one already using [storage format v2](docs/STORAGE_FORMAT.md).
 3. **Choose a local folder.** Start with test files. GitDrive uploads existing contents and downloads remote files. Close the window to keep syncing in the tray.
 
 **Portable by default.** Keep `profiles.json`, `GitDriveData/` and `Files/` beside the executable when upgrading or moving. Credentials stay in Windows. [Startup and profile options](docs/GUIDE.md#windows-startup-and-portable-profiles)
+
+## Choose a sync direction
+
+Open **Options → Sync & backup** for each profile. Two-way sync is the default. **Backup only** uploads from one or more existing folders and keeps files deleted locally on the branch. **Download only** keeps local extras. A **mirror** makes one destination match its source and asks before deleting or replacing files.
+
+Choose automatic, interval or manual runs. Select folders, include patterns and preview changes before approval. [Read the mode guide](docs/GUIDE.md#sync-and-backup)
+
+[![Scheduled backup with a second folder and preview enabled](site/assets/sync-options.png)](site/assets/sync-options.png)
 
 ## Follow a sync
 
@@ -32,7 +40,7 @@ Open **Options → Profiles & connection** and choose a profile to see its repos
 [![Choose a profile and edit its connection in Options](site/assets/profiles.png)](site/assets/profiles.png)
 
 > [!IMPORTANT]
-> Deletions sync across devices. Keep an independent backup. Access depends on your Git host and repository permissions. File contents and names are not end-to-end encrypted.
+> Two-way sync propagates deletions. Keep an independent backup. Access depends on your Git host and repository permissions. File contents and names are not end-to-end encrypted.
 
 ## Inside the app
 
@@ -67,10 +75,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v1.11.0/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v1.12.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v1.11.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v1.12.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

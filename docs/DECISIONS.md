@@ -84,3 +84,7 @@ Use a typed event allowlist for persistent diagnostics instead of logging arbitr
 ## 1.11 portable recovery policy
 
 Use a phase journal and fresh three-way reconciliation on interruption. Replaying a previously prepared file list could destroy edits made after a crash. Keep metadata caching advisory and preserve a separate uncached verification path. The Windows host owns lifecycle event subscriptions. All durable additions reside beside the private baseline and no new service, scheduled task, machine-wide installation or repository format is required.
+
+## 1.12.0 · One-way and mirror semantics
+
+Backup and download retain destination extras. Mirror explicitly prunes within scope and requires approval for replacements and deletions at any threshold. Destination changes outside the shared baseline require review before replacement. Inbound operations retain verified recovery copies. Existing restore and history-reset paths assume two-way reconciliation, so restrict them to that mode. Backup aliases use the source leaf name and refuse collisions. Multiple sources share a single storage branch and portable profile lease. Interval schedules run inside GitDrive and restart with the worker. No scheduler installation, new provider dependency or repository format change is required.

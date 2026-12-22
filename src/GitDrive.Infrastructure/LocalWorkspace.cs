@@ -7,6 +7,16 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
 {
     private readonly SyncFilter? filter;
     internal SyncMonitor? Monitor { get; init; }
+    internal BackupFolder[] Sources { get; init; } = [];
+    internal bool PreserveExtras { get; init; }
+    public string ResolveSource(string relative)
+    {
+        foreach (var source in Sources)
+            if (relative.StartsWith(source.Alias + "/", StringComparison.Ordinal))
+                return PathRules.Resolve(source.Folder, relative[(source.Alias.Length + 1)..]);
+        return PathRules.Resolve(Root, relative);
+    }
+
     public string Root { get; }
     public LocalWorkspace(string root, bool createIfMissing = false, SyncFilter? filter = null)
     {
@@ -39,20 +49,27 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
         SafeFileSystem.RejectReparsePoints(Root);
         var result = new SortedDictionary<string, Fingerprint>(StringComparer.Ordinal);
         var options = new EnumerationOptions { RecurseSubdirectories = false, AttributesToSkip = 0, IgnoreInaccessible = false };
-        var directories = new Stack<string>();
-        directories.Push(Root);
-        while (directories.TryPop(out var directory))
+        var directories = new Stack<(string Path, string Prefix)>();
+        directories.Push((Root, ""));
+        foreach (var source in Sources)
         {
-            foreach (var path in Directory.EnumerateFileSystemEntries(directory, "*", options))
+            SafeFileSystem.RejectReparsePoints(source.Folder);
+            directories.Push((source.Folder, source.Alias + "/"));
+        }
+        while (directories.TryPop(out var item))
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(item.Path, "*", options))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var attributes = File.GetAttributes(path);
                 if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException($"Unsupported link or placeholder: {path}");
                 if ((attributes & FileAttributes.Directory) == 0 && Path.GetFileName(path).StartsWith(PathRules.TemporaryPrefix, StringComparison.OrdinalIgnoreCase)) continue;
-                var relative = Path.GetRelativePath(Root, path).Replace('\\', '/');
-                if (filter?.Excludes(relative) == true) continue;
+                var relative = item.Prefix + Path.GetFileName(path);
+                if (item.Prefix.Length == 0 && Sources.Any(s => s.Alias.Equals(relative, StringComparison.OrdinalIgnoreCase)))
+                    throw new IOException($"Backup name conflicts with the primary folder: {relative}");
+                if ((attributes & FileAttributes.Directory) != 0 ? filter?.SkipDirectory(relative) == true : filter?.Excludes(relative) == true) continue;
                 PathRules.Validate(relative);
-                if ((attributes & FileAttributes.Directory) != 0) directories.Push(path);
+                if ((attributes & FileAttributes.Directory) != 0) directories.Push((path, relative + "/"));
                 else if (baseline is not null && Cache is not null)
                 {
                     var previous = baseline.Files.GetValueOrDefault(relative)?.Fingerprint;
@@ -120,7 +137,7 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
             foreach (var (relative, fingerprint) in expected)
             {
                 if (selected is not null && relative != selected) continue;
-                if (desired.Files.ContainsKey(relative)) continue;
+                if (PreserveExtras || desired.Files.ContainsKey(relative)) continue;
                 await GuardedMutationAsync(relative, fingerprint, null, cancellationToken);
                 RemoveEmptyParents(Path.GetDirectoryName(PathRules.Resolve(Root, relative))!);
             }

@@ -26,6 +26,7 @@ public interface IContentStore
 
 public interface IWorkspace
 {
+    string ResolveSource(string relative) => PathRules.Resolve(Root, relative);
     string Root { get; }
     Task<IReadOnlyDictionary<string, Fingerprint>> ScanAsync(CancellationToken cancellationToken);
     Task ApplyAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore content, CancellationToken cancellationToken);

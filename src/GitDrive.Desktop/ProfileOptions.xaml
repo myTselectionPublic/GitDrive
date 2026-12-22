@@ -19,7 +19,7 @@
           <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="TabItem">
               <Border x:Name="Row" Background="#142B46" Padding="12,3" Width="210">
-                <Border x:Name="Tile" CornerRadius="6" Padding="12,9" Background="Transparent">
+                <Border x:Name="Tile" CornerRadius="6" Padding="12,7" Background="Transparent">
                   <ContentPresenter ContentSource="Header" TextElement.Foreground="White"/>
                 </Border>
               </Border>
@@ -83,6 +83,65 @@
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="SyncOptions" Header="Sync &amp; backup">
+        <DockPanel Margin="28,20">
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="Sync &amp; backup"/>
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" x:Name="SavePolicy" Content="Apply settings" Margin="12,0,0,0"/>
+            <TextBlock x:Name="PolicyHint" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Text="Apply before connecting or to restart an active profile."/>
+          </DockPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,12,12,0">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="5*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                  <TextBlock Text="Direction" FontWeight="SemiBold"/>
+                  <ComboBox x:Name="Direction" Margin="0,5" Padding="8" SelectedIndex="0">
+                    <ComboBoxItem>Two-way sync</ComboBoxItem><ComboBoxItem>Backup only · folder → branch</ComboBoxItem>
+                    <ComboBoxItem>Download only · branch → folder</ComboBoxItem><ComboBoxItem>Mirror · folder → branch</ComboBoxItem>
+                    <ComboBoxItem>Mirror · branch → folder</ComboBoxItem>
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                  <TextBlock Text="Run sync" FontWeight="SemiBold"/>
+                  <ComboBox x:Name="Timing" Margin="0,5" Padding="8" SelectedIndex="0">
+                    <ComboBoxItem>Automatic</ComboBoxItem><ComboBoxItem>Every interval</ComboBoxItem><ComboBoxItem>Manual only</ComboBoxItem>
+                  </ComboBox>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                  <TextBlock Text="Minutes" FontWeight="SemiBold"/>
+                  <TextBox x:Name="Minutes" Text="60" Margin="0,5"/>
+                </StackPanel>
+              </Grid>
+              <Border Background="#E5EFFD" CornerRadius="6" Padding="12" Margin="0,6,0,14">
+                <TextBlock x:Name="DirectionHelp" TextWrapping="Wrap" LineHeight="21"/>
+              </Border>
+              <CheckBox x:Name="PreviewSync" Content="Preview changes and wait for approval before each sync" Margin="0,0,0,16"/>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,8,0">
+                  <TextBlock Text="Selected folders" FontWeight="SemiBold"/>
+                  <TextBox x:Name="SelectedFolders" AcceptsReturn="True" Height="85" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,6"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                  <TextBlock Text="Include patterns" FontWeight="SemiBold"/>
+                  <TextBox x:Name="Includes" AcceptsReturn="True" Height="85" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,6"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" LineHeight="20" Text="One per line. Use relative folders like Photos/Trips and patterns like *.jpg or notes-?.txt. Leave blank for all. Exclusions in Sync safety always win. Other files stay in place."/>
+              <StackPanel x:Name="BackupPanel" Margin="0,12,0,0">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" x:Name="RemoveSource" Content="Remove"/>
+                  <Button DockPanel.Dock="Right" x:Name="AddSource" Content="Add folder…" Margin="8,0"/>
+                  <TextBlock VerticalAlignment="Center" Text="Additional backup folders" FontWeight="SemiBold"/>
+                </DockPanel>
+                <ListBox x:Name="SourceList" Height="70" Margin="0,6" DisplayMemberPath="Folder"/>
+                <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Each folder uses its own name at the branch root. Removing a folder from this list keeps existing backups."/>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
       </TabItem>
       <TabItem x:Name="Activity" Header="Sync activity">
         <DockPanel Margin="28">

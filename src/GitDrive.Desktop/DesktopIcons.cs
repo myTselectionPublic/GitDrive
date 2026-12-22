@@ -20,6 +20,7 @@ internal sealed class DesktopIcons : IDisposable
         status.Review is not null ? SyncIndicator.Review :
         status.IsError ? SyncIndicator.Error :
         !running ? (connected ? SyncIndicator.Paused : SyncIndicator.Ready) :
+        status.Category == "Waiting" ? SyncIndicator.Ready :
         status.Result is null ? SyncIndicator.Syncing : SyncIndicator.Current;
 
     public static (string Text, Color Color) Describe(SyncIndicator state) => state switch

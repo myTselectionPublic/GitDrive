@@ -34,5 +34,6 @@ Inspect the images for personal details before copying them. Keep only the six p
 | recovery.png | recovery.png |
 | storage.png | storage.png |
 | profiles.png | profiles.png |
+| sync-options.png | sync-options.png |
 
 Use the same files in the README and gallery. Update version references in README.md, docs/GUIDE.md and site/index.html when releasing. If the project moves, update the GitHub links and social preview URL.

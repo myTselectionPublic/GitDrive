@@ -9,6 +9,14 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.12.0
+
+- Release build passed with zero warnings and errors. Two intermediate test runs passed 40/42 and 41/42. Both exposed transient Windows access denial at the atomic private JSON replacement during different tests. Reused bounded sharing retries, added a brief lock regression and reran scripts/test.ps1 successfully with 43/43 checks passing.
+- Tested the one-minute schedule, manual-only startup and explicit sync, portable root relocation, alias retirement, include and folder filters, stale preview rejection, backup updates, download retention, verified displaced content, mirror approval in both directions and unchanged Git HEAD during incoming operations. Real large-file boundary and standalone recovery checks passed.
+- Offscreen WPF automation saved an interval and preview on a paused synthetic profile. Inspected the new backup page and dashboard renders. Local README, guide, Pages and packaged links passed. The seven-image gallery passed at 320, 390, 768, 1024 and 1440 pixels.
+- Published a self-contained candidate and passed scripts/test-bundle.ps1 against a relocated copy without system Git or provider tools on PATH. It verified bundled tools, local sync and WPF smoke including the new tab.
+- No live provider, clean-machine, removable-drive disconnect, multi-day scheduling, large backup set or power-loss test was performed. Schedules depend on the running app. External sources retain absolute paths.
+
 ## Version 1.11.0
 
 - Release build passed with zero warnings and errors. The isolated suite initially passed 39/40. Re-initialization now archives a fifth item, the hash cache. Updated the assertion to verify five items, the archived cache and its absence from active state. A complete rerun passed 40/40.

@@ -6,6 +6,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
 {
     private readonly SyncFilter filter = exclusions ?? new(new());
     private readonly SemaphoreSlim gate = new(1, 1);
+    public SyncPolicy Policy { get; init; } = new();
     public SyncMonitor Monitor { get; init; } = new();
     public ISyncJournal? Journal { get; init; }
     public void Invalidate(string? name = null) => (workspace as IIncrementalWorkspace)?.Invalidate(name);
@@ -33,8 +34,11 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 var local = workspace is IIncrementalWorkspace cached
                     ? await cached.ScanForSyncAsync(baseline, remote, recovering || !incremental || attempt != 0 || approval.HasValue, cancellationToken)
                     : await workspace.ScanAsync(cancellationToken);
-                var plan = MergePlanner.Plan(baseline, local, filter.Included(remote));
-                Monitor.Plan(plan, local, filter.Included(remote));
+                if (Policy.ReceiveOnly && remote.IsUninitialized)
+                    throw new IOException("No initialized source branch. Download cancelled.");
+                var included = filter.Included(remote);
+                var plan = Policy.Plan(baseline, local, included);
+                Monitor.Plan(plan, local, included, Policy.Mode);
                 Monitor.Report(new("Checking changes"));
                 if (safety is not null) await safety.CheckAsync(baseline, local, remote, plan, approval, cancellationToken);
                 approval = null;
@@ -54,21 +58,39 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                     {
                         if (!captured.TryGetValue(file.Fingerprint, out var entry))
                         {
-                            entry = await content.CaptureAsync(PathRules.Resolve(workspace.Root, file.SourcePath), file.Fingerprint, cancellationToken);
+                            entry = await content.CaptureAsync(workspace.ResolveSource(file.SourcePath), file.Fingerprint, cancellationToken);
                             captured[file.Fingerprint] = entry;
                         }
                         desired.Files[path] = entry;
                     }
                 }
                 desired.Validate();
-                Monitor.Report(new("Preparing Git snapshot"));
+                if (Policy.Mode == SyncMode.MirrorToRemote && Monitor.Pending.Length > 0)
+                {
+                    var current = await workspace.ScanAsync(cancellationToken);
+                    if (current.Count != local.Count || current.Any(pair => local.GetValueOrDefault(pair.Key) != pair.Value))
+                        throw new IOException("Mirror source changed. Check the folder and retry.");
+                }
+                Monitor.Report(new(Policy.ReceiveOnly ? "Preparing downloads" : "Preparing Git snapshot"));
                 if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Publish, cancellationToken);
-                if (!await repository.PublishAsync(filter.PreserveExcluded(desired, remote), cancellationToken)) continue;
+                if (!Policy.ReceiveOnly && !await repository.PublishAsync(filter.PreserveExcluded(desired, remote), cancellationToken)) continue;
                 // The baseline advances only after publication AND guarded materialization.
                 // If interrupted, the previous baseline makes the next pass reconcile again.
-                Monitor.Report(new("Applying downloads"));
+                Monitor.Report(new(Policy.SendOnly ? "Finishing upload" : "Applying downloads"));
                 if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Apply, cancellationToken);
-                await workspace.ApplyAsync(desired, local, content, cancellationToken);
+                if (!Policy.SendOnly)
+                {
+                    if (Policy.ReceiveOnly)
+                    {
+                        var displaced = local.Keys.Where(path => desired.Files.TryGetValue(path, out var entry)
+                            ? entry.Fingerprint != local[path] : Policy.Mode == SyncMode.MirrorToLocal);
+                        await ((IRecoveryWorkspace)workspace).BackupAsync(displaced, local, cancellationToken);
+                    }
+                    await workspace.ApplyAsync(desired, local, content, cancellationToken);
+                }
+                // Retained branch-only files were never synchronized to this device.
+                if (Policy.Mode == SyncMode.Backup)
+                    foreach (var path in desired.Files.Keys.Where(p => !local.ContainsKey(p)).ToArray()) desired.Files.Remove(path);
                 if (ConflictLog is not null && plan.Reviews.Count > 0) await ConflictLog.RecordAsync(plan.Reviews, cancellationToken);
                 if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Baseline, cancellationToken);
                 await state.SaveAsync(desired, cancellationToken);
@@ -87,6 +109,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
         await gate.WaitAsync(cancellationToken);
         try
         {
+            if (Policy.Mode != SyncMode.TwoWay) throw new InvalidOperationException("History reset requires two-way sync.");
             preparedReset = null;
             var maintenance = repository as IRepositoryMaintenance ?? throw new NotSupportedException("This repository does not support history reset.");
             var remote = await repository.RefreshAsync(cancellationToken);
@@ -105,7 +128,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 {
                     if (!captured.TryGetValue(file.Fingerprint, out var entry))
                     {
-                        entry = await content.CaptureAsync(PathRules.Resolve(workspace.Root, file.SourcePath), file.Fingerprint, cancellationToken);
+                        entry = await content.CaptureAsync(workspace.ResolveSource(file.SourcePath), file.Fingerprint, cancellationToken);
                         captured[file.Fingerprint] = entry;
                     }
                     desired.Files[path] = entry;
@@ -129,6 +152,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
             if (prepared is null || prepared.Preview.Id != previewId) throw new InvalidOperationException("Prepare and review a new history reset first.");
             if (!string.Equals(confirmedBranch, prepared.Preview.Branch, StringComparison.Ordinal))
                 throw new ArgumentException("Type the exact storage branch name to confirm removing its history.");
+            if (Policy.Mode != SyncMode.TwoWay) throw new InvalidOperationException("History reset requires two-way sync.");
             preparedReset = null; // A confirmed attempt is one-shot, including a rejected lease.
             var current = await workspace.ScanAsync(cancellationToken);
             if (current.Count != prepared.Local.Count || current.Any(pair => prepared.Local.GetValueOrDefault(pair.Key) != pair.Value))

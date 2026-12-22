@@ -48,7 +48,15 @@ public sealed class PortableProfiles : IDisposable
                 var path = Path.GetFullPath(c.Folder, Root);
                 if (!Path.IsPathFullyQualified(c.Folder) && !InsideFiles(Root, path))
                     throw new IOException("Relative profile folders must be inside Files beside GitDrive.");
-                return p with { Connection = c with { Folder = path } };
+                string Absolute(string folder)
+                {
+                    var absolute = Path.GetFullPath(folder, Root);
+                    if (!Path.IsPathFullyQualified(folder) && !InsideFiles(Root, absolute))
+                        throw new IOException("Relative backup folder outside Files.");
+                    return absolute;
+                }
+                return p with { Connection = c with { Folder = path,
+                    Sources = c.Sources?.Select(s => s with { Folder = Absolute(s.Folder) }).ToArray() } };
             }).ToArray();
             List = stored with { Profiles = profiles };
             Check(List);
@@ -69,7 +77,7 @@ public sealed class PortableProfiles : IDisposable
         if (Within(Root, path) || (Within(path, Root) && !InsideFiles(Root, path)))
             throw new IOException("Choose a folder inside the portable Files folder or outside the application directory.");
         foreach (var other in List.Profiles)
-            if (other.Id != id && other.Connection is { } c && (Within(c.Folder, path) || Within(path, c.Folder)))
+            if (other.Id != id && other.Connection is { } c && c.Roots().Any(r => Within(r, path) || Within(path, r)))
                 throw new IOException($"Choose a separate folder. This one overlaps {other.Name}.");
     }
 
@@ -82,7 +90,7 @@ public sealed class PortableProfiles : IDisposable
             if (p.Id == Guid.Empty || !ids.Add(p.Id) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 40 ||
                 p.Name.Any(char.IsControl) || !names.Add(p.Name.Trim()))
                 throw new IOException("Use a unique profile name of 1 to 40 characters.");
-            if (p.Connection is { } c) CheckFolder(p.Id, c.Folder);
+            if (p.Connection is { } c) foreach (var root in c.Roots()) CheckFolder(p.Id, root);
         }
     }
 
@@ -90,9 +98,10 @@ public sealed class PortableProfiles : IDisposable
     {
         if (!lease.CanWrite) throw new ObjectDisposedException(nameof(PortableProfiles));
         Check(next);
+        string Portable(string path) => InsideFiles(Root, path) ? Path.GetRelativePath(Root, path) : path;
         var disk = next with { Profiles = next.Profiles.Select(p =>
-            p.Connection is { } c && InsideFiles(Root, c.Folder)
-                ? p with { Connection = c with { Folder = Path.GetRelativePath(Root, c.Folder) } } : p).ToArray() };
+            p.Connection is { } c
+                ? p with { Connection = c with { Folder = Portable(c.Folder), Sources = c.Sources?.Select(s => s with { Folder = Portable(s.Folder) }).ToArray() } } : p).ToArray() };
         SafeFileSystem.RejectReparsePoints(file);
         var temp = file + ".tmp-" + Guid.NewGuid().ToString("N");
         try
@@ -129,7 +138,7 @@ public sealed class PortableProfiles : IDisposable
     public DriveProfile Add(string name, SyncProfile? template = null)
     {
         template?.Validate(Data);
-        var p = new DriveProfile(Guid.NewGuid(), name.Trim(), Draft: template is null ? null : template with { Folder = "" });
+        var p = new DriveProfile(Guid.NewGuid(), name.Trim(), Draft: template is null ? null : template with { Folder = "", Sources = null });
         Save(List with { Profiles = [.. List.Profiles, p] });
         return p;
     }

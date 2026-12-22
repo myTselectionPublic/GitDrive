@@ -26,17 +26,18 @@ public sealed class SyncMonitor
     public void Report(Transfer value) => transfer = value;
     public void Reset() { transfer = new(""); changes = []; }
 
-    public void Plan(MergePlan plan, IReadOnlyDictionary<string, Fingerprint> local, Manifest remote)
+    public void Plan(MergePlan plan, IReadOnlyDictionary<string, Fingerprint> local, Manifest remote, SyncMode mode = SyncMode.TwoWay)
     {
         var list = new List<PendingChange>();
         foreach (var (path, file) in plan.Files)
         {
             if (file.Fingerprint != remote.Files.GetValueOrDefault(path)?.Fingerprint)
                 list.Add(new("Upload", path, file.Fingerprint.Length));
-            if (file.Fingerprint != local.GetValueOrDefault(path))
+            if (mode is not (SyncMode.Backup or SyncMode.MirrorToRemote) && file.Fingerprint != local.GetValueOrDefault(path))
                 list.Add(new("Download", path, file.Fingerprint.Length));
         }
-        foreach (var path in local.Keys.Except(plan.Files.Keys)) list.Add(new("Remove locally", path, 0));
+        if (mode != SyncMode.Download)
+            foreach (var path in local.Keys.Except(plan.Files.Keys)) list.Add(new("Remove locally", path, 0));
         foreach (var path in remote.Files.Keys.Except(plan.Files.Keys)) list.Add(new("Delete on branch", path, 0));
         changes = list.ToArray();
     }

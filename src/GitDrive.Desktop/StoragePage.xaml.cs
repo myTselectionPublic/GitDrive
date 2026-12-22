@@ -15,14 +15,12 @@ namespace GitDrive.Desktop;
 public partial class StoragePage : InspectionPage
 {
     private readonly StorageInspector inspector;
-    private readonly string root;
     private DuplicateGroup[] groups = [];
     public bool Resume { get; private set; } = true;
 
     public StoragePage(StorageInspector inspector, string root, CancellationToken lifetime, StorageReport? sample = null)
     {
         this.inspector = inspector;
-        this.root = root;
         LinkLifetime(lifetime);
         InitializeComponent();
         Folder.Text = $"{root}   ·   Sync paused while viewing storage";
@@ -135,7 +133,7 @@ public partial class StoragePage : InspectionPage
         if (Paths.SelectedItem is not string path) return;
         try
         {
-            var file = PathRules.Resolve(root, path);
+            var file = inspector.ResolveSource(path);
             SafeFileSystem.RejectReparsePoints(file);
             if (!File.Exists(file)) throw new IOException("The file moved. Rescan the folder.");
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"))

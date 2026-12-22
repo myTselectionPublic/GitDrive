@@ -2,6 +2,13 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.12.0
+
+- Add per-profile backup and download without pruning, plus both mirror directions with mandatory destructive-change review and verified local recovery copies.
+- Add multiple existing backup folders, selected folders, include patterns, scheduled and manual runs and optional preview with single-use approval.
+- Keep portable settings, watchers and baseline tracking isolated by profile. Retry brief Windows sharing failures when saving private JSON.
+- Verify using isolated Git repositories, WPF Options automation and the portable bundle checks described in docs/VALIDATION.md.
+
 ## 1.11.0
 
 - Added per-profile hash caching with periodic full scans, file event invalidation and fresh checks before mutations.

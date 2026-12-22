@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.11.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.12.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
@@ -15,7 +15,7 @@ The v1.11.0 implementation is an evaluable Windows preview. Priorities below pre
 
 ## Windows product work
 
-Windows 1.10 adds transfer visibility and conflict review. Windows 1.11 adds incremental hashing, interrupted-pass recovery, disk estimates, spool cleanup and Windows lifecycle handling. Backup workflows remain planned. Encryption and metadata changes require separate protocol review. Files on demand remain future work.
+Windows 1.10 adds transfer visibility and conflict review. Windows 1.11 adds incremental hashing, interrupted-pass recovery, disk estimates, spool cleanup and Windows lifecycle handling. Windows 1.12 adds backup, download, reviewed mirrors, scheduling, preview and selective sync. Encryption and metadata changes require separate protocol review. Files on demand remain future work.
 
 - Test the optional Startup shortcut across actual Windows sign-outs, removable drive changes and Windows startup policies. Keep any future signed updater compatible with the portable package.
 - The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.
@@ -46,7 +46,7 @@ Do not assume native Git executable availability or unrestricted continuous back
 
 ## Later storage evolution
 
-- Explore selective sync and history indexing before redesigning the backend.
+- Measure large selective sync workloads and evaluate history indexing before redesigning the backend.
 - Consider content-defined chunking or compression variants only with a versioned protocol and documented breaking changes; backwards compatibility/migration tooling is only added if requested.
 - A separate encrypted format could use an established audited construction/library, but encryption is not part of v2 and must not be added through custom primitives.
 - Large logical uploads may need a staging protocol across multiple commits to respect host push limits. Define reader visibility and cleanup before implementing it.

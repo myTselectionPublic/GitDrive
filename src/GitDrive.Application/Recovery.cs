@@ -25,6 +25,7 @@ public interface IRecoveryWorkspace : IWorkspace
 // One maintenance session owns the private checkout. The normal worker is stopped for its lifetime.
 public sealed class Recovery(IHistoryRepository repository, IContentStore store, IRecoveryWorkspace workspace, ISyncState state, SyncFilter filter)
 {
+    public bool AllowRestore { get; init; } = true;
     private IReadOnlyList<Revision> revisions = [];
     private Prepared? pending;
     private sealed record Prepared(RestorePreview Preview, Manifest Desired, Manifest Baseline, IReadOnlyDictionary<string, Fingerprint> Local);
@@ -103,6 +104,7 @@ public sealed class Recovery(IHistoryRepository repository, IContentStore store,
 
     public async Task<RestorePreview> PrepareAsync(Revision source, string? path, CancellationToken token)
     {
+        if (!AllowRestore) throw new InvalidOperationException("Use Save copy or switch to two-way sync to restore in place.");
         pending = null;
         Check(source);
         var snapshot = filter.Included(await repository.LoadRevisionAsync(source.Id, path, token));

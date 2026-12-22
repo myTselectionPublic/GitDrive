@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.11.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.11.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.12.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.12.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -17,6 +17,28 @@ The running window, taskbar and notification area use the GitDrive cloud with a 
 The dashboard shows sync status, recent activity and the current branch. Select the local folder to open Explorer or the repository to open its web page. GitDrive strips the clone suffix and translates common SSH addresses to HTTPS. Hosts with a separate web address may require manual navigation.
 
 Select **Set up connection** on a new profile or open **Options → Profiles & connection**. Use **Pause** before changing the polling interval. The dashboard keeps **Pause**, **Resume**, **Sync now** and **Review changes** available when applicable. Opening Options alone leaves sync running. The storage, recovery and maintenance tabs require a saved connection.
+
+### Sync and backup
+
+Select a profile, open **Options → Sync & backup**, choose a direction and click **Apply settings**. Apply before connecting to avoid an initial two-way pass. A new profile saves these choices when you connect. Applying to an active profile waits for its current pass to finish and restarts it. Paused profiles stay paused.
+
+| Direction | Source and destination | Deletions |
+| --- | --- | --- |
+| Two-way sync | Reconcile both sides against their last shared snapshot | Deletions propagate, with safety checks and conflict copies for simultaneous edits |
+| Backup only | Local folders to the storage branch | Keep branch-only files even after a local deletion |
+| Download only | Storage branch to the local folder | Keep files found only on disk |
+| Mirror · folder → branch | Replace the selected branch contents with the local selection | Review every replacement and deletion on the branch |
+| Mirror · branch → folder | Replace the local selection with the selected branch contents | Review every local replacement and deletion |
+
+For one-way sync, changes at the source take priority. GitDrive asks before overwriting an unexpected destination edit. Inbound passes save verified copies of displaced files under the profile’s recovery-backups directory. Allow space for these copies. Outbound passes preserve previous commits. An uninitialized source branch cannot drive an incoming pass. Switching back to two-way can bring retained files back to the other side. Enable preview before switching. In-place history restore, conflict resolution and history removal require two-way mode. You can still browse history and save copies.
+
+**Multiple folders.** In Backup only choose **Add folder** to select existing folders. The main folder maps directly to the repository root. Additional folders use their own names, so a file under Photos appears as Photos/trip.jpg. Names must be unique and separate from the primary folder’s entries. Sources cannot overlap. Missing additional folders stop the pass. Remove them from the list before changing modes. Removing a source leaves its data on the branch. Paths under Files beside the app move with it. External paths remain absolute, so check them after moving machines.
+
+**Timing.** Automatic uses watchers and regular scans. Every interval runs a full scan after 1 to 10,080 minutes and repeats while the profile runs. Restarting a profile restarts its timer. Manual only waits for **Sync now**, including after reconnecting or restarting. **Sync now** also bypasses the interval. Keep GitDrive running in the tray for scheduled passes. No Windows task or service is installed.
+
+**Scope.** Enter one relative folder per line, such as Photos/Trips. Include patterns narrow that selection further. For example, *.jpg selects JPEG files within the chosen folders. Leave either box blank for no restriction. Patterns follow the same matching rules as [Sync safety](#sync-safety). Exclusions take precedence. Unselected files stay in place on both sides, including during mirrors. The private Git cache can still contain the entire branch.
+
+**Preview.** Enable **Preview changes** and apply. On a changed pass, open **Review changes** to see upload, download, replacement and deletion paths. Stay paused, scan again or approve that precise set once. Changes to the scanned contents invalidate the approval. For an on-demand preview, combine this setting with Manual only and click **Sync now**.
 
 ### Sync activity and conflicts
 
@@ -205,9 +227,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.11.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.11.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.12.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.12.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.11.0/GitDrive-1.11.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.11.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.12.0/GitDrive-1.12.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.12.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

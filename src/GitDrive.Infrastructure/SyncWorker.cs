@@ -8,7 +8,7 @@ public sealed class SyncWorker : IAsyncDisposable
     private readonly SyncEngine engine;
     private readonly TimeSpan interval;
     private readonly StorageInspector? storage;
-    private readonly FileSystemWatcher watcher;
+    private readonly List<FileSystemWatcher> watchers = [];
     private readonly SemaphoreSlim wake = new(0, 1);
     private readonly CancellationTokenSource stop = new();
     private readonly CancellationTokenSource idle = new();
@@ -16,36 +16,44 @@ public sealed class SyncWorker : IAsyncDisposable
     private volatile bool suspended;
     private volatile bool offline;
     private int forceFull;
+    private int requested;
     private Task? loop;
     private TaskCompletionSource<Guid?>? decision;
     public void Review(Guid? approval) => Volatile.Read(ref decision)?.TrySetResult(approval);
     public SyncMonitor Monitor => engine.Monitor;
     public event Action<SyncStatus>? StatusChanged;
 
-    public SyncWorker(SyncEngine engine, string root, TimeSpan interval, StorageInspector? storage = null)
+    public SyncWorker(SyncEngine engine, string root, TimeSpan interval, StorageInspector? storage = null, BackupFolder[]? sources = null)
     {
         this.engine = engine;
         this.interval = interval;
         this.storage = storage;
-        watcher = new(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
+        if (engine.Policy.Timing != SyncTiming.Automatic) return;
+        Watch(root, "");
+        foreach (var source in sources ?? []) Watch(source.Folder, source.Alias + "/");
+    }
+
+    private void Watch(string root, string prefix)
+    {
+        var watcher = new FileSystemWatcher(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
+        watchers.Add(watcher);
+        void Changed(object sender, FileSystemEventArgs e)
+        {
+            engine.Invalidate(e.Name is null ? null : prefix + e.Name);
+            Signal(wake);
+        }
         watcher.Changed += Changed;
         watcher.Created += Changed;
         watcher.Deleted += Changed;
-        watcher.Renamed += (_, _) => RequestSync();
-        watcher.Error += (_, _) => RequestSync();
+        watcher.Renamed += (_, _) => NotifyChange();
+        watcher.Error += (_, _) => NotifyChange();
     }
 
     public void Start()
     {
         if (loop is not null) throw new InvalidOperationException("Worker already started.");
-        watcher.EnableRaisingEvents = true;
+        foreach (var watcher in watchers) watcher.EnableRaisingEvents = true;
         loop = Task.Run(RunAsync);
-    }
-
-    private void Changed(object sender, FileSystemEventArgs e)
-    {
-        engine.Invalidate(e.Name);
-        Signal(wake);
     }
 
     private static void Signal(SemaphoreSlim semaphore)
@@ -57,6 +65,12 @@ public sealed class SyncWorker : IAsyncDisposable
 
     public void RequestSync()
     {
+        Interlocked.Exchange(ref requested, 1);
+        NotifyChange();
+    }
+
+    private void NotifyChange()
+    {
         Interlocked.Exchange(ref forceFull, 1);
         engine.Invalidate();
         Signal(wake);
@@ -66,17 +80,21 @@ public sealed class SyncWorker : IAsyncDisposable
     public void SetConnectivity(bool available)
     {
         offline = !available;
-        RequestSync();
+        NotifyChange();
     }
 
     public void SetSuspended(bool value)
     {
         suspended = value;
-        RequestSync();
+        NotifyChange();
     }
 
     private async Task RunAsync()
     {
+        var timing = engine.Policy.Timing;
+        var automatic = timing == SyncTiming.Automatic;
+        var period = TimeSpan.FromMinutes(engine.Policy.IntervalMinutes);
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         var failures = 0;
         Guid? approval = null;
         var lastFull = System.Diagnostics.Stopwatch.StartNew();
@@ -94,6 +112,18 @@ public sealed class SyncWorker : IAsyncDisposable
                     await urgent.WaitAsync(idle.Token);
                     continue;
                 }
+                if (!automatic && Interlocked.Exchange(ref requested, 0) == 0)
+                {
+                    var remaining = timing == SyncTiming.Manual ? Timeout.InfiniteTimeSpan : period - elapsed.Elapsed;
+                    if (timing == SyncTiming.Manual || remaining > TimeSpan.Zero)
+                    {
+                        if (failures == 0) StatusChanged?.Invoke(new(timing == SyncTiming.Manual ? "Manual only · use Sync now" :
+                            $"Scheduled · next sync at {DateTime.Now + remaining:g}", Category: "Waiting"));
+                        await urgent.WaitAsync(remaining, idle.Token);
+                        continue;
+                    }
+                }
+                elapsed.Restart();
                 if (recovering)
                 {
                     StatusChanged?.Invoke(new("Recovering interrupted sync with a fresh scan", Category: "Recovery"));
@@ -117,7 +147,7 @@ public sealed class SyncWorker : IAsyncDisposable
                     }
                     var once = approval;
                     approval = null;
-                    var full = Interlocked.Exchange(ref forceFull, 0) != 0 || lastFull.Elapsed >= interval || failures != 0;
+                    var full = !automatic || Interlocked.Exchange(ref forceFull, 0) != 0 || lastFull.Elapsed >= interval || failures != 0;
                     var result = await engine.SyncAsync(stop.Token, once, incremental: !full);
                     if (full) lastFull.Restart();
                     failures = 0;
@@ -131,6 +161,7 @@ public sealed class SyncWorker : IAsyncDisposable
                     StatusChanged?.Invoke(new(exception.Message, true, Review: exception.Review));
                     approval = await wait.Task.WaitAsync(idle.Token);
                     Volatile.Write(ref decision, null);
+                    Interlocked.Exchange(ref requested, 1);
                     continue;
                 }
                 catch (Exception exception)
@@ -143,11 +174,12 @@ public sealed class SyncWorker : IAsyncDisposable
                     Monitor.Report(new(""));
                     var locked = SafeFileSystem.SharingError(exception);
                     var reason = locked ? "File busy or inaccessible. Close other editors or check permissions. " : "";
-                    StatusChanged?.Invoke(new(reason + exception.Message, IsError: true, RetryAt: DateTimeOffset.UtcNow + retry,
+                    StatusChanged?.Invoke(new(reason + exception.Message, IsError: true, RetryAt: automatic ? DateTimeOffset.UtcNow + retry : null,
                         Offline: disconnected, Category: exception is SpaceException ? "LowSpace" : locked ? "Locked" : null));
-                    await urgent.WaitAsync(retry, idle.Token);
+                    if (automatic) await urgent.WaitAsync(retry, idle.Token);
                     continue;
                 }
+                if (!automatic) continue;
                 // Bound automatic push frequency and back off errors even during event storms.
                 await Task.Delay(TimeSpan.FromSeconds(10), idle.Token);
                 await wake.WaitAsync(interval, idle.Token);
@@ -169,8 +201,7 @@ public sealed class SyncWorker : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        watcher.EnableRaisingEvents = false;
-        watcher.Dispose();
+        foreach (var watcher in watchers) watcher.Dispose();
         await idle.CancelAsync();
         await stop.CancelAsync();
         if (loop is not null) await loop;

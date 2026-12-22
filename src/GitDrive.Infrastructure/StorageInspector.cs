@@ -25,6 +25,8 @@ public sealed class StorageInspector
         this.filter = filter;
     }
 
+    public string ResolveSource(string relative) => workspace.ResolveSource(relative);
+
     public async Task<StorageReport> MeasureAsync(CancellationToken token)
     {
         var local = await workspace.ScanAsync(token);

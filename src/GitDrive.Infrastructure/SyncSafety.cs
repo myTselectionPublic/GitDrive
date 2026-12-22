@@ -5,6 +5,9 @@ namespace GitDrive.Infrastructure;
 
 public sealed class SyncSafety(SafetyOptions options, string folder, string dataDirectory) : ISyncSafety
 {
+    internal SyncPolicy Policy { get; init; } = new();
+    internal SyncMonitor? Monitor { get; init; }
+    internal Func<string, string>? Resolve { get; init; }
     private sealed record Journal(bool Held, Dictionary<string, DateTimeOffset> Suspicious);
     private readonly string path = Path.Combine(dataDirectory, "safety-state.json");
     private Journal journal = new(false, new());
@@ -42,7 +45,7 @@ public sealed class SyncSafety(SafetyOptions options, string folder, string data
             }
             if (local.TryGetValue(name, out var current) && current != old.Fingerprint &&
                 current.Length >= 1024 && !Compressed.Contains(Path.GetExtension(name)) &&
-                await RandomLookingAsync(PathRules.Resolve(folder, name), token))
+                await RandomLookingAsync(Resolve?.Invoke(name) ?? PathRules.Resolve(folder, name), token))
                 recent[name] = now;
         }
         foreach (var name in added)
@@ -58,6 +61,24 @@ public sealed class SyncSafety(SafetyOptions options, string folder, string data
             reasons.Add($"{recent.Count} files look unusually random within {options.WindowMinutes} minutes.");
         if (baseline.Files.Count > 0 && bytes >= options.VolumeMB * 1_000_000L)
             reasons.Add($"Changed data exceeds the {options.VolumeMB} MB review threshold.");
+        if (Monitor is not null)
+        {
+            changes.Clear();
+            var destructive = false;
+            foreach (var change in Monitor.Pending)
+            {
+                var old = change.Action == "Upload" ? remote.Files.GetValueOrDefault(change.Path)?.Fingerprint
+                    : local.GetValueOrDefault(change.Path);
+                var replacing = old is not null && change.Action is "Upload" or "Download";
+                changes.Add($"{change.Action}{(replacing ? " (replace)" : "")}   {change.Path}");
+                if (Policy.Mode != SyncMode.TwoWay && (change.Action is "Remove locally" or "Delete on branch" ||
+                    replacing && (Policy.Mode is SyncMode.MirrorToLocal or SyncMode.MirrorToRemote ||
+                        old != baseline.Files.GetValueOrDefault(change.Path)?.Fingerprint))) destructive = true;
+            }
+            if (destructive) reasons.Add("Review destination deletions or replacements before continuing.");
+            if (Policy.Preview && changes.Count > 0) reasons.Add("Preview requested for this sync.");
+            if (Policy.Mode != SyncMode.TwoWay && changes.Count == 0) reasons.Clear();
+        }
         if (journal.Held && changes.Count != 0 && reasons.Count == 0) reasons.Add("A previous safety pause still needs review.");
         if (reasons.Count == 0)
         {

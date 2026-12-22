@@ -103,6 +103,8 @@ public partial class MainWindow : Window
                 options.GitUsernameBox.Text = template.GitUsername;
                 options.IntervalBox.Text = template.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 safety = template.Safety ?? new();
+                policy = template.Policy ?? new();
+                LoadPolicy();
                 credentialProvider = template.CredentialProvider;
             }
             try { options.StartupBox.IsChecked = host.StartupEnabled(id); }
@@ -185,6 +187,12 @@ public partial class MainWindow : Window
                     new("Download", "Notes/field-guide.md", 4872),
                     new("Remove locally", "Notes/draft.txt", 0) };
                 Capture(options.Activity, "activity");
+                options.Direction.SelectedIndex = (int)SyncMode.Backup;
+                options.Timing.SelectedIndex = (int)SyncTiming.Interval;
+                options.PreviewSync.IsChecked = true;
+                options.SourceList.Items.Add(new BackupFolder("Photos", @"C:\Projects\Photos"));
+                Capture(options.SyncOptions, "sync-options");
+                LoadPolicy();
                 if (options.Queue.Items.Count != 3 || options.Events.Items.Count < 2)
                     throw new InvalidOperationException("Missing sync activity.");
                 options.Search.Text = "Completed";
@@ -293,6 +301,9 @@ public partial class MainWindow : Window
                     return;
                 }
                 safety = saved.Safety ?? new();
+                policy = saved.Policy ?? new();
+                sources = saved.Sources ?? [];
+                LoadPolicy();
                 credentialProvider = saved.CredentialProvider;
                 options.RemoteBox.Text = saved.RemoteUrl;
                 options.BranchBox.Text = saved.Branch;
@@ -342,6 +353,16 @@ public partial class MainWindow : Window
         sampleHost.Options.Left = sampleHost.Options.Top = -20000;
         sampleHost.Options.ShowActivated = false;
         sample.ShowOptions(popup.Connection);
+        popup.Tabs.SelectedItem = popup.SyncOptions;
+        popup.Timing.SelectedIndex = (int)SyncTiming.Interval;
+        popup.Minutes.Text = "43";
+        popup.Direction.SelectedIndex = (int)SyncMode.Backup;
+        popup.Includes.Text = "*.txt";
+        popup.PreviewSync.IsChecked = true;
+        Click(popup.SavePolicy);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (sample.Running || store.Get(sample.ProfileId).Connection?.Policy != new SyncPolicy(SyncMode.Backup, SyncTiming.Interval, 43, true, "*.txt"))
+            throw new IOException("Sync options did not persist for the paused profile. " + popup.PolicyHint.Text);
         popup.Tabs.SelectedItem = popup.Storage;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (sample.inspection is not StoragePage || !sample.Busy)
@@ -475,7 +496,7 @@ public partial class MainWindow : Window
             await SaveConnectionAsync(profile, start: true);
             saved = profile;
             options.FolderBox.Text = profile.Folder;
-            worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage);
+            worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage, profile.Sources);
             var active = worker;
             worker.StatusChanged += status => Dispatcher.BeginInvoke(() =>
             {
@@ -588,9 +609,9 @@ public partial class MainWindow : Window
     private SyncProfile ReadProfile()
     {
         if (!int.TryParse(options.IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-        var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety);
+        var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources);
         profile.Validate(dataDirectory);
-        host?.Store.CheckFolder(ProfileId, profile.Folder);
+        CheckRoots(profile);
         return profile;
     }
 
@@ -623,9 +644,11 @@ public partial class MainWindow : Window
             void ValidateFolder(string candidate)
             {
                 candidate = ResolveFolder(candidate);
-                host?.Store.CheckFolder(ProfileId, candidate);
-                new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate).Validate(profileDirectory);
-                new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate).Validate(dataDirectory);
+                var pending = new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate,
+                    Policy: separate ? null : policy, Sources: separate ? null : sources);
+                CheckRoots(pending);
+                pending.Validate(profileDirectory);
+                pending.Validate(dataDirectory);
                 if (separate && saved is not null)
                 {
                     var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
@@ -637,7 +660,7 @@ public partial class MainWindow : Window
             setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(profileDirectory)), folder, separate, ValidateFolder, lifetime.Token) { Owner = DialogOwner };
             if (setupDialog.ShowDialog() != true || setupDialog.Created is null) return;
             created = setupDialog.Created;
-            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety);
+            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety, Policy: separate ? null : policy, Sources: separate ? null : sources);
             profile.Validate(profileDirectory);
             // Persist a confirmed creation even if Quit was requested after the provider accepted it.
             if (host is not null) await SaveConnectionAsync(profile);
@@ -969,14 +992,16 @@ public partial class MainWindow : Window
         // An unrelated action such as creating another profile does not change this worker's badge.
         if (running.HasValue || worker is null)
             SetIndicator(DesktopIcons.ForStatus(status, running == true, saved is not null));
-        if (status.Offline && !status.RetryAt.HasValue) SummaryText.Text = "Sync will resume when the network returns.";
-        else if (status.IsError) SummaryText.Text = worker is null ? "Your local files are retained. Update the connection and resume syncing." : "Your local files are retained. GitDrive will retry automatically.";
+        if (status.Category == "Waiting")
+            SummaryText.Text = $"{DirectionLabel}. Use Sync now to run immediately.";
+        else if (status.Offline && !status.RetryAt.HasValue) SummaryText.Text = "Sync will resume when the network returns.";
+        else if (status.IsError) SummaryText.Text = worker is null ? "Your local files are retained. Update the connection and resume syncing." : policy.Timing == SyncTiming.Manual ? "Use Sync now to try again." : "Your local files are retained. GitDrive will retry automatically.";
         else if (worker is null && saved is not null && status.Result is null)
-            SummaryText.Text = "Resume syncing to exchange changes with the repository.";
+            SummaryText.Text = $"{DirectionLabel}. Resume to enable this profile.";
         else if (status.Result is { } result)
         {
             SummaryText.Text = $"{result.Files} file(s) synced · {result.Conflicts} conflict(s) preserved";
-            LastSyncText.Text = $"Last synchronized {result.CompletedAt:HH:mm:ss} · All files available offline";
+            LastSyncText.Text = $"Last synchronized {result.CompletedAt:HH:mm:ss} · {DirectionLabel}";
         }
         options.Feedback.Text = status.Message;
         ActivityList.Items.Insert(0, $"{DateTime.Now:HH:mm:ss}   {status.Message}");
