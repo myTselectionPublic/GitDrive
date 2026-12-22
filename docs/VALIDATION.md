@@ -9,6 +9,11 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.6.1
+
+- Verified the annotated 1.6.0 source tag resolves to release commit 4971371. Tested the post-commit hook in an isolated Git repository with an initial version, an unchanged version, a patch increment and a collision. Exactly two tags remained at their original release commits. The Release build passed with zero warnings and errors.
+- The hook is local to the checkout. Other clones require installation or manual invocation. No remote tag publication was requested.
+
 ## Version 1.6.0
 
 - Release build passed without warnings or errors. All 29 tests passed using scripts/test.ps1 with a separate build output path. Recovery tests used disposable local bare repositories. Checked file version enumeration, recently deleted lookup and disappearance after restoration, export of an 80,000,001-byte archived file, refusal to replace an export, preservation of an unrelated unsynced edit, stale local review rejection, verified backup contents, one-shot consent, forward commit ancestry and idle sync after restore.

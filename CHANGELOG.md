@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.6.1
+
+- Automate local annotated release tags from the committed application version. Skip unchanged versions and preserve existing tags. Document installation and verification for new clones.
+- Tag the previous 1.6.0 release at 4971371. Storage and synchronization behavior are unchanged.
+
 ## 1.6.0
 
 - Browse storage-branch snapshots, file versions by path and deletions within 30 days. Preview UTF-8 text and export verified files, including large archives.
