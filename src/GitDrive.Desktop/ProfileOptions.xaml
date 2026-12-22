@@ -19,7 +19,7 @@
           <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="TabItem">
               <Border x:Name="Row" Background="#142B46" Padding="12,3" Width="210">
-                <Border x:Name="Tile" CornerRadius="6" Padding="12,7" Background="Transparent">
+                <Border x:Name="Tile" CornerRadius="6" Padding="12,5" Background="Transparent">
                   <ContentPresenter ContentSource="Header" TextElement.Foreground="White"/>
                 </Border>
               </Border>
@@ -136,6 +136,10 @@
                   <Button DockPanel.Dock="Right" x:Name="AddSource" Content="Add folder…" Margin="8,0"/>
                   <TextBlock VerticalAlignment="Center" Text="Additional backup folders" FontWeight="SemiBold"/>
                 </DockPanel>
+                <DockPanel Margin="0,6,0,0">
+                  <Button x:Name="AddPath" Content="Add path" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                  <TextBox x:Name="SourcePath" ToolTip="Enter an existing folder, e.g. Files/Photos or %DRIVE%/Photos"/>
+                </DockPanel>
                 <ListBox x:Name="SourceList" Height="70" Margin="0,6" DisplayMemberPath="Folder"/>
                 <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Each folder uses its own name at the branch root. Removing a folder from this list keeps existing backups."/>
               </StackPanel>
@@ -182,6 +186,39 @@
       <TabItem x:Name="Storage" Header="Storage" IsEnabled="False"/>
       <TabItem x:Name="History" Header="History &amp; recovery" IsEnabled="False"/>
       <TabItem x:Name="Safety" Header="Sync safety"/>
+      <TabItem x:Name="Portability" Header="Portability">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="28,22">
+            <TextBlock Text="Portability" Style="{StaticResource Heading}"/>
+            <Border Padding="18" CornerRadius="8" Background="White" Margin="0,14">
+              <TextBlock x:Name="LocationSummary" TextWrapping="Wrap" LineHeight="24"/>
+            </Border>
+            <WrapPanel>
+              <Button x:Name="CheckPaths" Content="Check portability"/>
+              <Button x:Name="OpenData" Content="Open data folder" Margin="8,0"/>
+            </WrapPanel>
+            <TextBlock Text="Profile appearance and availability" FontSize="17" FontWeight="SemiBold" Margin="0,20,0,10"/>
+            <WrapPanel>
+              <CheckBox x:Name="EnabledProfile" Content="Enabled" VerticalAlignment="Center"/>
+              <TextBlock Text="Icon" VerticalAlignment="Center" Margin="20,0,6,0"/>
+              <ComboBox x:Name="ProfileSymbol" Width="90" FontSize="17" Padding="6"/>
+              <TextBlock Text="Color" VerticalAlignment="Center" Margin="20,0,6,0"/>
+              <ComboBox x:Name="ProfileColor" Width="120" Padding="6"/>
+              <Button x:Name="SaveAppearance" Content="Apply" Margin="12,0"/>
+            </WrapPanel>
+            <TextBlock Text="Transfer and restore settings" FontSize="17" FontWeight="SemiBold" Margin="0,20,0,8"/>
+            <TextBlock Text="Exports include profile names, paths and connection settings. Files, caches and credentials stay behind. Imported profiles wait for review." TextWrapping="Wrap" Margin="0,0,0,12"/>
+            <WrapPanel>
+              <Button x:Name="ExportOne" Content="Export profile"/>
+              <Button x:Name="ExportAll" Content="Export all" Margin="8,0"/>
+              <Button x:Name="ImportFile" Content="Import profiles"/>
+              <Button x:Name="BackupSettings" Content="Back up settings" Margin="8,0"/>
+              <Button x:Name="RestoreSettings" Content="Restore settings"/>
+            </WrapPanel>
+            <TextBlock x:Name="PortableStatus" TextWrapping="Wrap" Margin="0,12" Foreground="#195ACA"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem x:Name="Startup" Header="Windows startup">
         <StackPanel Margin="28" MaxWidth="620" HorizontalAlignment="Left">
           <TextBlock Text="Windows startup" Style="{StaticResource Heading}"/>

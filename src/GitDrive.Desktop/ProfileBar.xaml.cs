@@ -26,7 +26,7 @@ public partial class ProfileBar : System.Windows.Controls.UserControl
         Visibility = Visibility.Visible;
     }
 
-    private sealed record Choice(Guid Id, string Name, string Detail, string Folder);
+    private sealed record Choice(Guid Id, string Name, string Detail, string Folder, string Color);
 
     private void Picker_Opened(object? sender, EventArgs e) => RefreshChoices();
 
@@ -37,9 +37,9 @@ public partial class ProfileBar : System.Windows.Controls.UserControl
         {
             Picker.ItemsSource = host.Store.List.Profiles.Select(p =>
             {
-                var state = p.Connection is null ? "Not connected" : DesktopIcons.Describe(host.Window(p.Id).Indicator).Text;
-                return new Choice(p.Id, p.Name, state + (p.Startup ? "  |  Starts at sign-in" : "  |  Manual startup"),
-                    p.Connection?.Folder ?? "Choose a folder to connect");
+                var state = p.Disabled ? "Disabled" : p.Connection is null ? "Not connected" : DesktopIcons.Describe(host.Window(p.Id).Indicator).Text;
+                return new Choice(p.Id, (p.Symbol + " " + p.Name).Trim(), state + (p.Startup ? "  |  Starts at sign-in" : "  |  Manual startup"),
+                    p.Connection?.Folder ?? "Choose a folder to connect", p.Color);
             }).ToArray();
             Picker.SelectedValue = owner.ProfileId;
         }

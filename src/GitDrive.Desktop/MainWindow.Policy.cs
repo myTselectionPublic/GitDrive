@@ -39,6 +39,18 @@ public partial class MainWindow
                     options.SourceList.Items.Add(new BackupFolder(new DirectoryInfo(folder).Name, folder));
             DescribePolicy();
         };
+        options.AddPath.Click += (_, _) =>
+        {
+            try
+            {
+                var folder = ResolveFolder(options.SourcePath.Text.Trim());
+                if (!Directory.Exists(folder)) throw new IOException("Select an existing folder.");
+                options.SourceList.Items.Add(new BackupFolder(new DirectoryInfo(folder).Name, folder));
+                options.SourcePath.Clear();
+                options.PolicyHint.Text = "Apply to save the folder.";
+            }
+            catch (Exception ex) { options.PolicyHint.Text = ex.Message; }
+        };
         options.RemoveSource.Click += (_, _) =>
         {
             if (options.SourceList.SelectedIndex >= 0) options.SourceList.Items.RemoveAt(options.SourceList.SelectedIndex);
@@ -66,7 +78,7 @@ public partial class MainWindow
         var mode = (SyncMode)options.Direction.SelectedIndex;
         options.Minutes.IsEnabled = options.Timing.SelectedIndex == (int)SyncTiming.Interval;
         options.BackupPanel.Visibility = mode == SyncMode.Backup || options.SourceList.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        options.AddSource.IsEnabled = mode == SyncMode.Backup;
+        options.AddPath.IsEnabled = options.AddSource.IsEnabled = mode == SyncMode.Backup;
         options.DirectionHelp.Text = (mode switch
         {
             SyncMode.Backup => "Upload local files. Keep branch-only files and leave local files unchanged.",

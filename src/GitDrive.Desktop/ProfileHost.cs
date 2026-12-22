@@ -26,7 +26,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
         var first = true;
         foreach (var p in Store.List.Profiles.OrderByDescending(p => p.Connection is not null))
         {
-            Open(p, noStart || p.AwaitingReview || (background && !p.Startup), !background && first);
+            Open(p, noStart || p.Disabled || p.AwaitingReview || (background && !p.Startup), !background && first);
             first = false;
         }
         RefreshIcons();
@@ -56,6 +56,21 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
         window.Show();
         RefreshIcons();
         return window;
+    }
+
+    internal async Task LoadTransferAsync(string path, bool restore)
+    {
+        if (windows.Values.Any(w => w.Busy || (restore && w.Running)))
+            throw new IOException("Finish open operations and pause all profiles before restoring settings.");
+        var imported = Store.ImportSettings(path, restore);
+        if (restore)
+        {
+            await StopForShutdownAsync();
+            System.Windows.Application.Current.Shutdown();
+            return;
+        }
+        foreach (var item in imported) Open(item, true, false);
+        RefreshIcons();
     }
 
     internal MainWindow Window(Guid id) => windows[id];
@@ -148,7 +163,9 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
         foreach (var pair in windows.Where(p => id == Guid.Empty || p.Key == id))
         {
             var w = pair.Value;
-            var item = new Forms.ToolStripMenuItem(Store.Get(pair.Key).Name.Replace("&", "&&") + " - " + DesktopIcons.Describe(w.Indicator).Text);
+            var profile = Store.Get(pair.Key);
+            var item = new Forms.ToolStripMenuItem((profile.Symbol + " " + profile.Name).Trim().Replace("&", "&&") + " - " + DesktopIcons.Describe(w.Indicator).Text);
+            item.ForeColor = System.Drawing.ColorTranslator.FromHtml(profile.Color);
             item.DropDownItems.Add("Show GitDrive", null, (_, _) => w.ShowWindow());
             item.DropDownItems.Add("Open folder", null, (_, _) => w.OpenFolder());
             item.DropDownItems.Add("Sync now", null, (_, _) => w.RequestSync()).Enabled = w.Running && !w.Busy;
@@ -222,6 +239,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
     {
         if (exiting) return;
         if (Options.Working) { Options.Activate(); return; }
+        if (windows.Values.Any(w => w.Transferring) && !MainWindow.ConfirmQuit()) return;
         await StopForShutdownAsync();
         System.Windows.Application.Current.Shutdown();
     }

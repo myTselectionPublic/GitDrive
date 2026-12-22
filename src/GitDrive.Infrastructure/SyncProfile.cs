@@ -5,13 +5,13 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed record BackupFolder(string Alias, string Folder);
+public sealed record BackupFolder(string Alias, string Folder, string? Volume = null);
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null)
 {
-    internal IEnumerable<string> Roots() => (Sources ?? []).Select(s => s.Folder).Prepend(Folder);
+    public IEnumerable<string> Roots() => (Sources ?? []).Select(s => s.Folder).Prepend(Folder);
 
-    internal void CheckSources(string dataDirectory)
+    internal void CheckSources(string dataDirectory, bool offline = false)
     {
         _ = new SyncFilter(Safety ?? new(), Policy);
         if (Sources is not { Length: > 0 }) return;
@@ -27,15 +27,16 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
             if (!Path.IsPathFullyQualified(source.Folder) || path.StartsWith(@"\", StringComparison.Ordinal) ||
                 path == Path.GetPathRoot(path) || roots.Any(r => Nested(path, r) || Nested(r, path)))
                 throw new ArgumentException("Choose separate local backup folders outside application data.");
+            roots.Add(path);
+            if (offline) continue;
             SafeFileSystem.RejectReparsePoints(path);
             if (!Directory.Exists(path)) throw new DirectoryNotFoundException($"Backup folder unavailable: {path}");
-            roots.Add(path);
         }
     }
 
-    public void Validate(string dataDirectory)
+    public void Validate(string dataDirectory, bool offline = false)
     {
-        CheckSources(dataDirectory);
+        CheckSources(dataDirectory, offline);
         var httpsOrSsh = Uri.TryCreate(RemoteUrl, UriKind.Absolute, out var uri) &&
             uri.Scheme is "https" or "ssh" && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
             (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
@@ -55,7 +56,7 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
         if (folder.StartsWith("\\\\", StringComparison.Ordinal) || Path.GetPathRoot(folder) == folder)
             throw new ArgumentException("Choose a folder on a local disk, rather than a drive root or network share.");
         if (Nested(folder, data) || Nested(data, folder)) throw new ArgumentException("The sync folder and application data folder must be separate, without either containing the other.");
-        SafeFileSystem.RejectReparsePoints(folder);
+        if (!offline) SafeFileSystem.RejectReparsePoints(folder);
         SafeFileSystem.RejectReparsePoints(data);
     }
 
@@ -121,6 +122,11 @@ internal static class ProfileIdentity
         {
             SafeFileSystem.RejectReparsePoints(path);
             var existing = JsonSerializer.Deserialize<Binding>(File.ReadAllText(path), JsonFiles.Options);
+            if (profile.Volume != null && existing != binding && existing == Expected(profile with { Volume = null }, dataDirectory))
+            {
+                JsonFiles.WriteAsync(path, binding).GetAwaiter().GetResult();
+                return;
+            }
             if (existing != binding) throw new IOException("This profile is bound to another folder or repository. Start with a new --data-dir.");
         }
         else File.WriteAllText(path, JsonSerializer.Serialize(binding, JsonFiles.Options));
@@ -133,6 +139,8 @@ internal static class ProfileIdentity
             state.Parent.Parent?.Name == "GitDriveData" && state.Parent.Parent.Parent is { } root &&
             PortableProfiles.InsideFiles(root.FullName, folder))
             folder = Path.GetRelativePath(root.FullName, folder);
+        if (Path.IsPathFullyQualified(folder) && profile.Volume != null)
+            folder = profile.Volume + "/" + Path.GetRelativePath(Path.GetPathRoot(folder)!, folder);
         return new(profile.RemoteUrl, profile.Branch, folder);
     }
 

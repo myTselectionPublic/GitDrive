@@ -9,6 +9,10 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.14.0
+
+Build and synthetic Portability tab smoke including manual backup passed. The isolated suite passed 45/45 and exercised imports, restore, invalid input, path variables and wrong volumes. Physical USB swaps and host sign-in remain untested.
+
 ## Version 1.13.1
 
 - Windows build passed with zero warnings and errors. The isolated desktop and packaged smoke renders passed. Compared all seven public images against the packaged render. Only the versioned overview changed.

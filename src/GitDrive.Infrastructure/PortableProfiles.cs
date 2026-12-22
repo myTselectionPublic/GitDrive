@@ -4,11 +4,12 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed record DriveProfile(Guid Id, string Name, SyncProfile? Connection = null, bool Startup = false, bool AwaitingReview = false, SyncProfile? Draft = null);
+public sealed record DriveProfile(Guid Id, string Name, SyncProfile? Connection = null, bool Startup = false, bool AwaitingReview = false, SyncProfile? Draft = null,
+    bool Disabled = false, string Symbol = "", string Color = "#195ACA");
 public sealed record ProfileList(DriveProfile[] Profiles, bool SeparateIcons = false, int Version = 1);
 
 // The desktop dispatcher owns mutations. Each worker receives an immutable connection snapshot.
-public sealed class PortableProfiles : IDisposable
+public sealed partial class PortableProfiles : IDisposable
 {
     private readonly FileStream lease;
     private readonly string file;
@@ -32,9 +33,10 @@ public sealed class PortableProfiles : IDisposable
     }
 
     private readonly string packageRoot;
-    public PortableProfiles(string root, string? packageDirectory = null)
+    public PortableProfiles(string root, string? packageDirectory = null, Func<string, string?>? volumeId = null)
     {
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        volume = volumeId;
         packageRoot = packageDirectory ?? Root;
         file = Path.Combine(Root, "profiles.json");
         var gate = Path.Combine(Data, "profiles.lock");
@@ -56,24 +58,11 @@ public sealed class PortableProfiles : IDisposable
             if (new FileInfo(file).Length > 8_000_000) throw new InvalidDataException("Profile list too large.");
             var stored = JsonSerializer.Deserialize<ProfileList>(File.ReadAllBytes(file), JsonFiles.Options);
             if (stored is not { Version: 1, Profiles: not null }) throw new InvalidDataException("Unknown profile list format.");
-            var profiles = stored.Profiles.Select(p =>
-            {
-                if (p.Connection is not { } c) return p;
-                var path = Path.GetFullPath(c.Folder, Root);
-                if (!Path.IsPathFullyQualified(c.Folder) && !InsideFiles(Root, path))
-                    throw new IOException("Relative profile folders must be inside Files beside GitDrive.");
-                string Absolute(string folder)
-                {
-                    var absolute = Path.GetFullPath(folder, Root);
-                    if (!Path.IsPathFullyQualified(folder) && !InsideFiles(Root, absolute))
-                        throw new IOException("Relative backup folder outside Files.");
-                    return absolute;
-                }
-                return p with { Connection = c with { Folder = path,
-                    Sources = c.Sources?.Select(s => s with { Folder = Absolute(s.Folder) }).ToArray() } };
-            }).ToArray();
-            List = stored with { Profiles = profiles };
+            List = Expand(stored);
             Check(List);
+            var build = typeof(PortableProfiles).Assembly.GetName().Version!.ToString(3);
+            var backup = Path.Combine(Data, "settings-backups", "before-" + build + ".json");
+            if (!File.Exists(backup)) Backup(backup);
         }
         catch { lease.Dispose(); throw; }
     }
@@ -82,15 +71,15 @@ public sealed class PortableProfiles : IDisposable
         Path.TrimEndingDirectorySeparator(path).Equals(Path.TrimEndingDirectorySeparator(parent), StringComparison.OrdinalIgnoreCase) ||
         path.StartsWith(Path.TrimEndingDirectorySeparator(parent) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    internal static bool InsideFiles(string root, string path) => Within(path, Path.Combine(root, "Files"));
+    public static bool InsideFiles(string root, string path) => Within(path, Path.Combine(root, "Files"));
 
-    public void CheckFolder(Guid id, string folder)
+    public void CheckFolder(Guid id, string folder, ProfileList? catalog = null)
     {
         if (!Path.IsPathFullyQualified(folder)) throw new IOException("Choose a full folder path.");
         var path = Path.GetFullPath(folder);
         if (Within(packageRoot, path) || (Within(path, packageRoot) && !InsideFiles(Root, path)))
             throw new IOException("Choose a folder inside the portable Files folder or outside the application directory.");
-        foreach (var other in List.Profiles)
+        foreach (var other in (catalog ?? List).Profiles)
             if (other.Id != id && other.Connection is { } c && c.Roots().Any(r => Within(r, path) || Within(path, r)))
                 throw new IOException($"Choose a separate folder. This one overlaps {other.Name}.");
     }
@@ -104,7 +93,10 @@ public sealed class PortableProfiles : IDisposable
             if (p.Id == Guid.Empty || !ids.Add(p.Id) || string.IsNullOrWhiteSpace(p.Name) || p.Name.Length > 40 ||
                 p.Name.Any(char.IsControl) || !names.Add(p.Name.Trim()))
                 throw new IOException("Use a unique profile name of 1 to 40 characters.");
-            if (p.Connection is { } c) foreach (var root in c.Roots()) CheckFolder(p.Id, root);
+            if (p.Symbol.Length > 4 || p.Symbol.Any(char.IsControl) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(p.Color, @"\A#[a-fA-F0-9]{6}\z"))
+                throw new IOException("Invalid profile icon or color.");
+            if (p.Connection is { } c) foreach (var root in c.Roots()) CheckFolder(p.Id, root, catalog);
         }
     }
 
@@ -112,10 +104,7 @@ public sealed class PortableProfiles : IDisposable
     {
         if (!lease.CanWrite) throw new ObjectDisposedException(nameof(PortableProfiles));
         Check(next);
-        string Portable(string path) => InsideFiles(Root, path) ? Path.GetRelativePath(Root, path) : path;
-        var disk = next with { Profiles = next.Profiles.Select(p =>
-            p.Connection is { } c
-                ? p with { Connection = c with { Folder = Portable(c.Folder), Sources = c.Sources?.Select(s => s with { Folder = Portable(s.Folder) }).ToArray() } } : p).ToArray() };
+        var disk = Pack(next);
         SafeFileSystem.RejectReparsePoints(file);
         var temp = file + ".tmp-" + Guid.NewGuid().ToString("N");
         try
@@ -168,6 +157,7 @@ public sealed class PortableProfiles : IDisposable
     public void Connect(Guid id, SyncProfile connection, bool start = false)
     {
         var p = Get(id);
+        connection = Identify(connection);
         connection.Validate(Data);
         if (p.Connection is { } old && (old.RemoteUrl != connection.RemoteUrl || old.Branch != connection.Branch ||
             !string.Equals(old.Folder, connection.Folder, StringComparison.OrdinalIgnoreCase)))

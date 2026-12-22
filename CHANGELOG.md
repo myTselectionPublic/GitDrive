@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.14.0
+
+- Portable profiles and removable drives. Add catalog-only exports, paused imports and restore, first-open settings backups, appearance and enable controls. Resolve portable paths, identify external Windows volumes and check availability before scanning, publishing and applying. Keep host credentials separate.
+- Build and synthetic Portability tab smoke including manual backup passed. The isolated suite exercised imports, restore, invalid input, path variables and wrong volumes. Physical USB swaps and host sign-in remain untested.
+
 ## 1.13.1
 
 - Add direct downloads for the standalone Windows x64 ZIP and PortableApps installer to the website and README.

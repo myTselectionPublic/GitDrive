@@ -21,7 +21,7 @@
           <ComboBox.ItemTemplate>
             <DataTemplate>
               <StackPanel MaxWidth="395">
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Foreground="{Binding Color}" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 <StackPanel Margin="0,3,0,4">
                   <StackPanel.Style>
                     <Style TargetType="StackPanel">

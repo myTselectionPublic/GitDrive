@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,7 +31,8 @@ public partial class MainWindow : Window
         Title = "GitDrive - " + name;
         options.Tabs.Tag = name;
         if (options.IsVisible) popupWindow.Title = Title + " | Options";
-        ProfileCaption.Text = name;
+        var symbol = host?.Store.Get(ProfileId).Symbol ?? "";
+        ProfileCaption.Text = (symbol + " " + name).Trim();
         ProfileCaption.ToolTip = name;
     }
     internal void EditConnection()
@@ -88,6 +90,7 @@ public partial class MainWindow : Window
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
+        WirePortability();
         InitializeActivity(smokeOutput is null ? dataDirectory : Path.Combine(dataDirectory, "activity-test-" + Guid.NewGuid().ToString("N")));
         options.FolderBox.Text = smokeOutput is null
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive")
@@ -95,7 +98,7 @@ public partial class MainWindow : Window
         if (host is not null)
         {
             options.FolderBox.Text = host.Store.DefaultFolder(id);
-            options.FolderBox.ToolTip = "Choose a full folder path or enter a relative path under Files beside GitDrive.";
+            options.FolderBox.ToolTip = "Use Files/Name, %APPDIR%/Files/Name, %DRIVE%/Name, %USERPROFILE%/Name or an absolute path.";
             if (template is not null)
             {
                 options.RemoteBox.Text = template.RemoteUrl;
@@ -119,7 +122,7 @@ public partial class MainWindow : Window
             menu.Items.Add("Show GitDrive", null, (_, _) => Dispatcher.Invoke(ShowWindow));
             menu.Items.Add("Open folder", null, (_, _) => Dispatcher.Invoke(OpenFolder));
             menu.Items.Add("Sync now", null, (_, _) => worker?.RequestSync());
-            menu.Items.Add("Quit", null, async (_, _) => await ExitAsync());
+            menu.Items.Add("Quit", null, async (_, _) => { if (!Transferring || ConfirmQuit()) await ExitAsync(); });
             tray = new Forms.NotifyIcon { ContextMenuStrip = menu };
             SetIndicator(SyncIndicator.Ready);
             tray.Visible = true;
@@ -353,6 +356,13 @@ public partial class MainWindow : Window
         sampleHost.Options.Left = sampleHost.Options.Top = -20000;
         sampleHost.Options.ShowActivated = false;
         sample.ShowOptions(popup.Connection);
+        popup.Tabs.SelectedItem = popup.Portability;
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (!popup.LocationSummary.Text.Contains(store.Data) || !popup.EnabledProfile.IsChecked.GetValueOrDefault())
+            throw new IOException("Portability page did not inspect the current profile.");
+        Click(popup.BackupSettings);
+        if (!Directory.EnumerateFiles(store.BackupDirectory, "profiles-*.json").Any())
+            throw new IOException("Manual settings backup failed.");
         popup.Tabs.SelectedItem = popup.SyncOptions;
         popup.Timing.SelectedIndex = (int)SyncTiming.Interval;
         popup.Minutes.Text = "43";
@@ -489,10 +499,15 @@ public partial class MainWindow : Window
         {
             UpdateControls();
             var profile = ReadProfile();
+            if (host?.Store.Get(ProfileId).Disabled == true)
+                throw new IOException("Enable this profile in Options → Portability before resuming.");
             var interval = profile.PollSeconds;
             if (host is not null && saved is not null && File.Exists(Path.Combine(dataDirectory, "binding.json")) && !Directory.Exists(profile.Folder))
                 throw new IOException("Restore the missing profile folder before syncing.");
+            host?.Store.EnsureAvailable(profile, !File.Exists(Path.Combine(dataDirectory, "binding.json")));
             session = new SyncSession(profile, dataDirectory);
+            if (host != null) session.Engine.CheckAvailability = () => host.Store.EnsureAvailable(profile);
+            sources = profile.Sources ?? [];
             await SaveConnectionAsync(profile, start: true);
             saved = profile;
             options.FolderBox.Text = profile.Folder;
@@ -599,6 +614,7 @@ public partial class MainWindow : Window
     private string ResolveFolder(string value)
     {
         if (host is null || Path.IsPathFullyQualified(value)) return value;
+        if (value.StartsWith('%')) return host.Store.ResolvePath(value);
         var path = Path.GetFullPath(value, host.Store.Root);
         var relative = Path.GetRelativePath(host.Store.Root, path);
         if (Path.IsPathRooted(value) || !relative.StartsWith("Files" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
@@ -610,6 +626,15 @@ public partial class MainWindow : Window
     {
         if (!int.TryParse(options.IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
         var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources);
+        if (host != null)
+        {
+            var raw = options.FolderBox.Text.Trim();
+            profile = host.Store.Identify(host.Store.Locate(profile with
+            {
+                Location = raw.StartsWith('%') ? raw : saved?.Location,
+                Volume = saved?.Volume
+            }));
+        }
         profile.Validate(dataDirectory);
         CheckRoots(profile);
         return profile;

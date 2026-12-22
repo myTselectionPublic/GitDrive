@@ -92,3 +92,7 @@ Backup and download retain destination extras. Mirror explicitly prunes within s
 ## PortableApps edition
 
 Build the PortableApps edition separately from a clean self-contained publish. Use the official installer compiler and a small NSIS launcher that waits for the desktop process and forwards its exit code. This keeps menu detection active while GitDrive runs in the tray. Reuse the catalog and relative path format under Data without changing storage protocol v2.
+
+## 1.14.0 · Portable profiles and removable drives
+
+Keep a separate configuration backup before replacing an application folder. On first opening an existing catalog with a new version, GitDrive saves its settings before making changes under GitDriveData/settings-backups. The automatic copy cannot protect files already removed during an upgrade.

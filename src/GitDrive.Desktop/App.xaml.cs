@@ -59,7 +59,7 @@ public partial class App : System.Windows.Application
                 var package = Path.TrimEndingDirectorySeparator(root).Equals(
                     Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase)
                     ? null : Path.GetDirectoryName(root);
-                host = new ProfileHost(new PortableProfiles(root, package),
+                host = new ProfileHost(new PortableProfiles(root, package, WindowsVolume.Identify),
                     launcher: package is null ? null : Path.Combine(package, "GitDrivePortable.exe"));
                 host.Launch(e.Args.Contains("--background"), e.Args.Contains("--no-start"));
                 return;

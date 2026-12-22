@@ -6,6 +6,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
 {
     private readonly SyncFilter filter = exclusions ?? new(new());
     private readonly SemaphoreSlim gate = new(1, 1);
+    public Action? CheckAvailability { get; set; }
     public SyncPolicy Policy { get; init; } = new();
     public SyncMonitor Monitor { get; init; } = new();
     public ISyncJournal? Journal { get; init; }
@@ -22,6 +23,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
             if (Journal is not null) await Journal.BeginAsync(cancellationToken);
             for (var attempt = 0; attempt < 3; attempt++)
             {
+                CheckAvailability?.Invoke();
                 Monitor.Reset();
                 Monitor.Incremental = incremental && !recovering && attempt == 0 && !approval.HasValue;
                 Monitor.Report(new("Checking repository"));
@@ -73,6 +75,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 }
                 Monitor.Report(new(Policy.ReceiveOnly ? "Preparing downloads" : "Preparing Git snapshot"));
                 if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Publish, cancellationToken);
+                CheckAvailability?.Invoke();
                 if (!Policy.ReceiveOnly && !await repository.PublishAsync(filter.PreserveExcluded(desired, remote), cancellationToken)) continue;
                 // The baseline advances only after publication AND guarded materialization.
                 // If interrupted, the previous baseline makes the next pass reconcile again.
@@ -86,6 +89,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                             ? entry.Fingerprint != local[path] : Policy.Mode == SyncMode.MirrorToLocal);
                         await ((IRecoveryWorkspace)workspace).BackupAsync(displaced, local, cancellationToken);
                     }
+                    CheckAvailability?.Invoke();
                     await workspace.ApplyAsync(desired, local, content, cancellationToken);
                 }
                 // Retained branch-only files were never synchronized to this device.

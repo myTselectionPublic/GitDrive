@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Portable profile export, restore, failed imports, variables and volume checks", TestTransferSettings),
     ("PortableApps keeps profile data outside replacement folders", TestPortableApps),
     ("Scheduled passes wait one interval and JSON saves retry brief locks", TestScheduled),
     ("Backup roots, selective preview, inbound protection and both mirrors", TestModes),
@@ -372,6 +373,40 @@ static async Task TestStagingLocks()
     }, cancelled.Token));
     await Throws<UnauthorizedAccessException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new UnauthorizedAccessException(), default));
     await Throws<InvalidDataException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new InvalidDataException(), default));
+}
+
+static async Task TestTransferSettings()
+{
+    using var box = new TestDirectory();
+    var volume = "ABC";
+    using var a = new PortableProfiles(box.At("source"), volumeId: _ => volume);
+    var first = a.Add("Home");
+    var other = a.Add("Away");
+    var folder = a.ResolvePath("%APPDIR%/Files/Home");
+    Check(folder == box.At("source/Files/Home"));
+    Check(a.ResolvePath("%DRIVE%/Work") == Path.Combine(Path.GetPathRoot(folder)!, "Work"));
+    await Throws<IOException>(() => Task.FromResult(a.ResolvePath("%APPDIR%/../bad")));
+    var external = Directory.CreateDirectory(box.At("photos")).FullName;
+    a.Connect(first.Id, new("https://example.invalid/home", "gitdrive", folder, Policy: new(SyncMode.Backup),
+        Sources: [new("Photos", external)]));
+    a.Personalize(other.Id, true, "X", "#112233");
+    var single = box.At("single.json");
+    a.Backup(single, first.Id);
+    var all = a.BackupNow();
+    Check(!File.ReadAllText(single).Contains("Away"));
+    using var b = new PortableProfiles(box.At("dest/Data"), box.At("dest"), _ => volume);
+    var item = b.ImportSettings(single, false).Single();
+    Check(item.Id != first.Id && item.AwaitingReview && item.Connection!.Folder == box.At("dest/Data/Files/Home"));
+    await Throws<IOException>(() => Task.FromResult(b.ImportSettings(single, false)));
+    Check(b.List.Profiles.Length == 1);
+    var restored = b.ImportSettings(all, true);
+    Check(restored.Length == 2 && b.Get(other.Id).Disabled && b.Get(other.Id).Symbol == "X");
+    volume = "WRONG";
+    await Throws<DirectoryNotFoundException>(() => { b.EnsureAvailable(restored[0].Connection!, true); return Task.CompletedTask; });
+    var invalid = box.At("invalid.json");
+    await File.WriteAllTextAsync(invalid, File.ReadAllText(single).Replace("https://", "https://user:pass@"));
+    await Throws<ArgumentException>(() => Task.FromResult(b.ImportSettings(invalid, true)));
+    Check(b.List.Profiles.Length == 2);
 }
 
 static async Task TestPortableApps()

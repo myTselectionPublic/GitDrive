@@ -256,3 +256,7 @@ Infrastructure maps source prefixes to existing folders, watches each automatic 
 ## PortableApps edition
 
 The desktop shell resolves the profile root before creating the instance mutex. The ZIP uses its application directory. In the marked App/GitDrive layout, require the launcher and AppInfo and use the sibling Data directory. Startup uses the root launcher. The catalog protects the entire package except Data/Files. Native tool discovery remains relative to the application binary.
+
+## 1.14.0 · Portable profiles and removable drives
+
+Add catalog-only exports, paused imports and restore, first-open settings backups, appearance and enable controls. Resolve portable paths, identify external Windows volumes and check availability before scanning, publishing and applying. Keep host credentials separate.
