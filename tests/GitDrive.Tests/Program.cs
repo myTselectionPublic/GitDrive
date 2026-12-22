@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Conflict choices, stale edits, progress planning and private diagnostics", TestVisibility),
     ("History drains the active sync, skips queued passes and releases review waits", TestHistoryHandoff),
     ("Staging retries temporary locks and preserves cancellation and permanent errors", TestStagingLocks),
     ("Portable profiles isolate state, relocate folders and safely import a baseline", TestProfiles),
@@ -744,6 +745,41 @@ static async Task Throws<T>(Func<Task> run) where T : Exception
     try { await run(); } catch (T) { return; }
     throw new Exception($"Expected {typeof(T).Name}");
 }
+static async Task TestVisibility()
+{
+    using var box = new TestDirectory();
+    var local = new Dictionary<string, Fingerprint> { ["doc"] = Finger("mine") };
+    var remote = ManifestOf(("doc", "theirs"));
+    var plan = MergePlanner.Plan(new(), local, remote);
+    var monitor = new SyncMonitor();
+    monitor.Plan(plan, local, remote);
+    Check(monitor.Pending.Any(c => c.Action == "Upload") && monitor.Pending.Any(c => c.Action == "Download"));
+    var item = plan.Reviews.Single();
+    foreach (var choice in Enum.GetValues<ConflictChoice>())
+    {
+        var name = choice.ToString();
+        using var session = Device(box, name, box.At("offline"));
+        await session.Conflicts.RecordAsync(plan.Reviews, default);
+        var root = box.At(name + "-visible");
+        var original = Path.Combine(root, item.Path);
+        var copy = Path.Combine(root, item.Copy!);
+        File.WriteAllText(original, "theirs");
+        File.WriteAllText(copy, "new edit");
+        await Throws<IOException>(() => session.ResolveAsync(item, ConflictChoice.Remote));
+        Check(File.ReadAllText(copy) == "new edit");
+        File.WriteAllText(copy, "mine");
+        var backup = await session.ResolveAsync(item, choice);
+        Check(File.ReadAllText(original) == (choice == ConflictChoice.Local ? "mine" : "theirs"));
+        Check(File.Exists(copy) == (choice == ConflictChoice.Both));
+        if (choice != ConflictChoice.Both) Check(File.ReadAllText(Path.Combine(backup!, "doc")) == "theirs");
+        Check((await session.Conflicts.ReadAsync()).Count == 0);
+    }
+    var history = new ActivityHistory(box.At("log"));
+    history.Append(SyncEventKind.Conflict, new(5, 1, DateTimeOffset.Now));
+    history.Load();
+    Check(history.Search("CONFLICT").Length == 1 && history.Search("doc").Length == 0);
+}
+
 static Task TestMerge()
 {
     var empty = new Dictionary<string, Fingerprint>();

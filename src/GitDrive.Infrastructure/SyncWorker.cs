@@ -15,6 +15,7 @@ public sealed class SyncWorker : IAsyncDisposable
     private Task? loop;
     private TaskCompletionSource<Guid?>? decision;
     public void Review(Guid? approval) => Volatile.Read(ref decision)?.TrySetResult(approval);
+    public SyncMonitor Monitor => engine.Monitor;
     public event Action<SyncStatus>? StatusChanged;
 
     public SyncWorker(SyncEngine engine, string root, TimeSpan interval, StorageInspector? storage = null)
@@ -50,6 +51,7 @@ public sealed class SyncWorker : IAsyncDisposable
         {
             while (!idle.IsCancellationRequested)
             {
+                Monitor.Reset();
                 StatusChanged?.Invoke(new("Synchronizing…"));
                 try
                 {
@@ -85,10 +87,17 @@ public sealed class SyncWorker : IAsyncDisposable
                 catch (Exception exception)
                 {
                     failures = Math.Min(failures + 1, 6);
-                    StatusChanged?.Invoke(new(exception.Message, IsError: true));
+                    var retry = TimeSpan.FromSeconds(Math.Min(300, 5 * Math.Pow(2, failures)));
+                    var offline = !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable() ||
+                        new[] { "could not resolve", "network is unreachable", "failed to connect", "could not connect" }
+                            .Any(part => exception.Message.Contains(part, StringComparison.OrdinalIgnoreCase));
+                    Monitor.Report(new(""));
+                    StatusChanged?.Invoke(new(exception.Message, IsError: true, RetryAt: DateTimeOffset.UtcNow + retry, Offline: offline));
+                    await Task.Delay(retry, idle.Token);
+                    continue;
                 }
                 // Bound automatic push frequency and back off errors even during event storms.
-                await Task.Delay(TimeSpan.FromSeconds(failures == 0 ? 10 : Math.Min(300, 5 * Math.Pow(2, failures))), idle.Token);
+                await Task.Delay(TimeSpan.FromSeconds(10), idle.Token);
                 await wake.WaitAsync(interval, idle.Token);
                 await Task.Delay(TimeSpan.FromSeconds(2), idle.Token);
             }

@@ -19,7 +19,7 @@
           <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="TabItem">
               <Border x:Name="Row" Background="#142B46" Padding="12,3" Width="210">
-                <Border x:Name="Tile" CornerRadius="6" Padding="12,12" Background="Transparent">
+                <Border x:Name="Tile" CornerRadius="6" Padding="12,9" Background="Transparent">
                   <ContentPresenter ContentSource="Header" TextElement.Foreground="White"/>
                 </Border>
               </Border>
@@ -83,6 +83,42 @@
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="Activity" Header="Sync activity">
+        <DockPanel Margin="28">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Sync activity" Style="{StaticResource Heading}"/>
+            <TextBlock x:Name="CurrentTransfer" Text="Waiting for the next scan" TextTrimming="CharacterEllipsis" Margin="0,10,0,16" Foreground="#2059AD"/>
+            <TextBlock x:Name="QueueTitle" Text="No pending changes" FontSize="16" FontWeight="SemiBold"/>
+            <ListBox x:Name="Queue" Height="132" Padding="8" Margin="0,8,0,18" BorderBrush="#DBE5F2"/>
+            <TextBlock Text="Activity history" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="Last 1,000 sync events in local time. Export includes matching events only, with no paths, account names or raw errors." Style="{StaticResource Description}" Margin="0,6,0,12"/>
+            <DockPanel Margin="0,0,0,10">
+              <Button DockPanel.Dock="Right" x:Name="Export" Content="Export diagnostics..." Margin="8,0,0,0"/>
+              <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <TextBox x:Name="Search" AutomationProperties.Name="Search sync events"/>
+            </DockPanel>
+          </StackPanel>
+          <ListBox x:Name="Events" Padding="8" BorderBrush="#DBE5F2"/>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="Conflicts" Header="Conflicts">
+        <DockPanel Margin="28">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Conflicts" Style="{StaticResource Heading}"/>
+            <TextBlock Text="GitDrive preserves simultaneous edits. The remote version keeps its name and your local edit is saved beside it. When one side deleted a file, the surviving edit is kept." Style="{StaticResource Description}"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="ConflictInfo" TextWrapping="Wrap" Margin="0,16"/>
+            <TextBlock Text="Keep both leaves the files as they are. Choosing a side backs up the current files before applying the selection. Normal sync publishes the result." Style="{StaticResource Description}"/>
+            <StackPanel x:Name="Choices" IsEnabled="False" Orientation="Horizontal">
+              <Button x:Name="Both" Content="Keep both" Background="#286FE3" Foreground="White"/>
+              <Button x:Name="Local" Content="Keep local" Margin="10,0"/>
+              <Button x:Name="Remote" Content="Keep remote"/>
+            </StackPanel>
+          </StackPanel>
+          <ListBox x:Name="Reviews" DisplayMemberPath="Path" Padding="10" BorderBrush="#DBE5F2"/>
+        </DockPanel>
       </TabItem>
       <TabItem x:Name="Storage" Header="Storage" IsEnabled="False"/>
       <TabItem x:Name="History" Header="History &amp; recovery" IsEnabled="False"/>

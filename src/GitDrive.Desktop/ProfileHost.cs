@@ -121,6 +121,12 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
         owner.EditConnection();
     }
 
+    internal void NotifySync(MainWindow window, string title, string message)
+    {
+        if (!preview && trays.TryGetValue(Store.List.SeparateIcons ? window.ProfileId : Guid.Empty, out var tray))
+            tray.ShowBalloonTip(5000, title, message, Forms.ToolTipIcon.Warning);
+    }
+
     internal void NotifyReview(MainWindow window)
     {
         if (trays.TryGetValue(Store.List.SeparateIcons ? window.ProfileId : Guid.Empty, out var tray))

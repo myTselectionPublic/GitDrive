@@ -7,6 +7,29 @@ namespace GitDrive.Infrastructure;
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
 public sealed partial class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null, string? credentialProvider = null) : ISyncRepository, IRepositoryMaintenance, IHistoryRepository
 {
+    internal SyncMonitor? Monitor { get; init; }
+
+    private async Task<string> ReadProgressAsync(StreamReader reader, CancellationToken token)
+    {
+        var errors = new System.Text.StringBuilder();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (await reader.ReadLineAsync(token) is string line)
+        {
+            var progress = System.Text.RegularExpressions.Regex.Match(line,
+                @"^(Receiving|Writing) objects:\s*(\d+)% \((\d+)/(\d+)\)(?:, [^|]+\| ([\d.]+ [KMGT]?i?B/s))?");
+            if (!progress.Success)
+            {
+                if (errors.Length < 32000) errors.AppendLine(line);
+                continue;
+            }
+            if (!long.TryParse(progress.Groups[3].Value, out var done) || !long.TryParse(progress.Groups[4].Value, out var total)) continue;
+            Monitor?.Report(new(progress.Groups[1].Value == "Receiving" ? "Downloading Git objects" : "Uploading Git objects",
+                Done: done, Total: total, NetworkRate: progress.Groups[5].Value,
+                SecondsLeft: done > 0 ? watch.Elapsed.TotalSeconds * (total - done) / done : null));
+        }
+        return errors.ToString();
+    }
+
     internal FileStream? ProfileLease { get; init; }
     private string OwnerIdentity => $"gitdrive-cache-v1\n{remoteUrl}\n{branch}\n";
     private bool initialized;
@@ -123,7 +146,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
             refreshed = true;
             return new() { IsUninitialized = true };
         }
-        await RunAsync(["fetch", "--no-tags", "--no-recurse-submodules", "origin", $"refs/heads/{branch}"], cancellationToken);
+        await RunAsync(["fetch", "--progress", "--no-tags", "--no-recurse-submodules", "origin", $"refs/heads/{branch}"], cancellationToken);
         var tree = await RunAsync(["ls-tree", "-r", "-z", "FETCH_HEAD"], cancellationToken);
         remoteHead = (await RunAsync(["rev-parse", "FETCH_HEAD"], cancellationToken)).Output.Trim();
         refreshed = true;
@@ -182,7 +205,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         if (difference.Code == 0) return true;
         if (difference.Code != 1) throw new IOException("Could not inspect staged Git changes.");
         await RunAsync(["commit", "-m", message], cancellationToken);
-        var pushed = await RunAsync(["push", "--porcelain", "origin", $"HEAD:refs/heads/{branch}"], cancellationToken, allowFailure: true);
+        var pushed = await RunAsync(["push", "--progress", "--porcelain", "origin", $"HEAD:refs/heads/{branch}"], cancellationToken, allowFailure: true);
         if (pushed.Code == 0) return true;
         var detail = pushed.Output + pushed.Error;
         if (detail.Contains("[rejected]", StringComparison.OrdinalIgnoreCase) &&
@@ -230,7 +253,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         if (commit.RemoteUrl != remoteUrl || commit.Branch != branch || commit.RootCommit.Length is not (40 or 64) || !commit.RootCommit.All(Uri.IsHexDigit))
             throw new ArgumentException("The reviewed snapshot belongs to a different repository or branch.");
         var lease = $"--force-with-lease=refs/heads/{branch}:{commit.ExpectedHead ?? ""}";
-        var result = await RunAsync(["push", "--porcelain", lease, "origin", $"{commit.RootCommit}:refs/heads/{branch}"], cancellationToken, allowFailure: true);
+        var result = await RunAsync(["push", "--progress", "--porcelain", lease, "origin", $"{commit.RootCommit}:refs/heads/{branch}"], cancellationToken, allowFailure: true);
         if (result.Code != 0)
         {
             var actual = await RunAsync(["ls-remote", "--heads", "origin", $"refs/heads/{branch}"], cancellationToken, allowFailure: true);
@@ -277,6 +300,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
             var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(root))!;
             ProviderCli.ConfigureGitCredentials(start, dataDirectory, credentialProvider, remoteUrl);
         }
+        start.Environment["LC_ALL"] = "C";
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         start.Environment["GCM_INTERACTIVE"] = "never";
         using var process = new Process { StartInfo = start };
@@ -287,7 +311,8 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         var writesIndex = arguments[0] is "reset" or "read-tree" or "add" or "commit" or "write-tree";
         using var drain = new CancellationTokenSource();
         var output = process.StandardOutput.ReadToEndAsync(drain.Token);
-        var error = process.StandardError.ReadToEndAsync(drain.Token);
+        var error = arguments[0] is "fetch" or "push"
+            ? ReadProgressAsync(process.StandardError, drain.Token) : process.StandardError.ReadToEndAsync(drain.Token);
         try
         {
             await process.WaitForExitAsync(deadline.Token);

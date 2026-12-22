@@ -38,4 +38,4 @@ public interface ISyncState
 }
 
 public sealed record SyncResult(int Files, int Conflicts, DateTimeOffset CompletedAt);
-public sealed record SyncStatus(string Message, bool IsError = false, SyncResult? Result = null, SafetyReview? Review = null);
+public sealed record SyncStatus(string Message, bool IsError = false, SyncResult? Result = null, SafetyReview? Review = null, DateTimeOffset? RetryAt = null, bool Offline = false);

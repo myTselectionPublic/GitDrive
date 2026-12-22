@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.9.1 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.10.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
@@ -15,13 +15,13 @@ The v1.9.1 implementation is an evaluable Windows preview. Priorities below pres
 
 ## Windows product work
 
-Version 1.8.0 delivers concurrent profile windows, shared or separate tray controls and portable profile management. Conflict review and more detailed transfer progress remain open. Backup workflows follow in 1.9. Encryption and metadata changes require separate protocol review. Files on demand remain future work.
+Windows 1.10 adds transfer progress, conflict review and searchable activity to the shared portable Options window. Backup workflows remain planned. Encryption and metadata changes require separate protocol review. Files on demand remain future work.
 
 - Test the optional Startup shortcut across actual Windows sign-outs, removable drive changes and Windows startup policies. Keep any future signed updater compatible with the portable package.
 - The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.
 - Manually validate the implemented gh/glab and Codeberg GCM browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Extend onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
-- Persist bounded diagnostic logs with redaction, actionable remediation and export controls. Current activity is an in-memory list.
-- Improve file progress/cancellation, conflict review, profile export and cross-device migration.
+- Extend structured diagnostic events with more actionable remediation and validate notifications on clean Windows installations.
+- Improve transfer cancellation, profile export and cross-device migration.
 - Add a file journal/hash cache to avoid hashing the complete collection on each event while retaining periodic integrity scans.
 - Implement staged storage/disk budgets and safe cleanup of abandoned app-owned spools. Avoid deleting reserved temporary files that may contain recoverable data without inspection.
 - Extend tests for native locked-file conditions, long paths, ACLs, hard links and network transitions.

@@ -25,6 +25,10 @@
             <TextBlock x:Name="LastSyncText" Text="All files stay available offline." Foreground="{StaticResource Muted}" FontSize="12" Margin="20,4,0,0"/>
           </StackPanel>
         </DockPanel>
+        <StackPanel x:Name="TransferPanel" Visibility="Collapsed" Margin="0,14,0,0">
+          <TextBlock x:Name="TransferText" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="#2059AD" FontSize="13"/>
+          <ProgressBar x:Name="TransferBar" Margin="0,7,0,0" Height="5" Maximum="1" Foreground="#286FE3" BorderThickness="0"/>
+        </StackPanel>
         <Grid x:Name="Links" Visibility="Collapsed" Margin="0,20,0,0">
           <Grid.Resources>
             <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">

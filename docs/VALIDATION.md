@@ -9,6 +9,12 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.10.0
+
+- Release build passed with no warnings or errors. All 37 local regression checks passed. Added checks for each conflict choice, stale-copy rejection, backup contents, both plan directions and searchable typed diagnostic records. Existing two-device sync and safety tests passed with Git progress enabled.
+- Offscreen desktop smoke passed with new Activity and Conflicts renders. Inspected the Activity screenshot and checked guide, site and README links.
+- No live provider transfer rate, notification delivery, hardware disconnect or interactive file picker was tested. Estimates depend on available Git progress samples.
+
 ## Version 1.9.1
 
 - All 36 isolated regression checks passed, including concurrent profile workers, account isolation and portable import.

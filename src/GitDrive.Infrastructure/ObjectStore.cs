@@ -7,6 +7,23 @@ namespace GitDrive.Infrastructure;
 
 public sealed class ObjectStore : IContentStore
 {
+    internal SyncMonitor? Monitor { get; init; }
+
+    private async Task EncodeAsync(Stream input, Stream output, CancellationToken token)
+    {
+        if (Monitor is null) { await input.CopyToAsync(output, token); return; }
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var name = Path.GetFileName(((FileStream)input).Name);
+        var buffer = new byte[128 * 1024];
+        int read;
+        while ((read = await input.ReadAsync(buffer, token)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, read), token);
+            Monitor.Report(new("Preparing upload", name, input.Position, input.Length,
+                input.Position / Math.Max(.001, started.Elapsed.TotalSeconds)));
+        }
+    }
+
     private readonly string root;
     private readonly string staging;
 
@@ -41,9 +58,9 @@ public sealed class ObjectStore : IContentStore
             if (compressed)
             {
                 await using var gzip = new GZipStream(parts, CompressionLevel.Optimal, leaveOpen: true);
-                await input.CopyToAsync(gzip, cancellationToken);
+                await EncodeAsync(input, gzip, cancellationToken);
             }
-            else await input.CopyToAsync(parts, cancellationToken);
+            else await EncodeAsync(input, parts, cancellationToken);
             parts.Finish();
             input.Position = 0;
             if (await Hashing.StreamAsync(input, cancellationToken) != expected)
@@ -109,17 +126,21 @@ public sealed class ObjectStore : IContentStore
         await DecodeAsync(entry, spool, Stream.Null, token);
     }
 
-    private static async Task DecodeAsync(FileEntry entry, Stream stored, Stream output, CancellationToken cancellationToken)
+    private async Task DecodeAsync(FileEntry entry, Stream stored, Stream output, CancellationToken cancellationToken)
     {
         using var originalHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         await using var decoded = entry.Encoding == "gzip" ? new GZipStream(stored, CompressionMode.Decompress, leaveOpen: true) : (Stream)stored;
         var buffer = new byte[128 * 1024];
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var name = Monitor?.Current.File;
         long total = 0;
         int read;
         while ((read = await decoded.ReadAsync(buffer, cancellationToken)) > 0)
         {
             if (read > entry.Length - total) throw new InvalidDataException("Decompressed content exceeds its declared size.");
             total += read;
+            if (name is not null) Monitor?.Report(new("Restoring download", name, total, entry.Length,
+                total / Math.Max(.001, started.Elapsed.TotalSeconds)));
             originalHash.AppendData(buffer.AsSpan(0, read));
             await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
         }

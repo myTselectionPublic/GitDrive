@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.10.0
+
+- Added dashboard transfer progress, rate and time estimates, a pending plan, offline retry countdown and Windows tray warnings.
+- Added searchable, bounded activity history with a privacy-filtered export and an explicit conflict review tab with guarded choices and verified backups.
+- Verified the Release build, 37 local regression checks, offscreen Windows UI and documentation links. Portable storage remains protocol v2.
+
 ## 1.9.1
 
 - Combined the profile picker and connection form under **Options → Profiles & connection**. The tray opens the same window. The selected profile name remains visible across settings tabs.

@@ -76,3 +76,7 @@ Use [Forgejo’s preconfigured GCM integration](https://forgejo.org/docs/v17.0/u
 ## Storage inspection in 1.7.0
 
 Count logical included bytes separately from local cache and history. Group duplicates by SHA-256 and length without automatic cleanup. Ordinary branch edits are supported, so report metadata drift separately from invalid objects or damaged archives. Check each distinct archive directly from the refreshed checkout even when staging is healthy. Preserve the previous success on failure. Use the existing worker clock to keep scheduling portable. No system task or protocol change is required.
+
+## 1.10 portable diagnostics and review
+
+Use a typed event allowlist for persistent diagnostics instead of logging arbitrary process output. Keep auto-preservation independent of interactive review so unattended clients can finish. Resolution is a local edit with backups, subject to normal publication and safety checks. No change to protocol v2.

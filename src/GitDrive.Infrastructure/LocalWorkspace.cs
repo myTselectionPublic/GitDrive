@@ -6,6 +6,7 @@ namespace GitDrive.Infrastructure;
 public sealed class LocalWorkspace : IRecoveryWorkspace
 {
     private readonly SyncFilter? filter;
+    internal SyncMonitor? Monitor { get; init; }
     public string Root { get; }
     public LocalWorkspace(string root, bool createIfMissing = false, SyncFilter? filter = null)
     {
@@ -85,6 +86,7 @@ public sealed class LocalWorkspace : IRecoveryWorkspace
                 if (expected.GetValueOrDefault(relative) == entry.Fingerprint) continue;
                 var temporary = Path.Combine(Root, PathRules.TemporaryPrefix + Guid.NewGuid().ToString("N"));
                 staged.Add(relative, temporary);
+                Monitor?.Report(new("Restoring download", relative, 0, entry.Length));
                 await content.RestoreAsync(entry, temporary, cancellationToken);
             }
             var current = await ScanAsync(cancellationToken);
@@ -108,7 +110,7 @@ public sealed class LocalWorkspace : IRecoveryWorkspace
         }
     }
 
-    private async Task GuardedMutationAsync(string relative, Fingerprint? expected, string? replacement, CancellationToken cancellationToken)
+    internal async Task GuardedMutationAsync(string relative, Fingerprint? expected, string? replacement, CancellationToken cancellationToken)
     {
         var destination = PathRules.Resolve(Root, relative);
         SafeFileSystem.RejectReparsePoints(destination);

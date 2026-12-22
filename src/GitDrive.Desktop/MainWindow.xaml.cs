@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
+        InitializeActivity();
         options.FolderBox.Text = smokeOutput is null
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive")
             : @"C:\GitDrive\Field notes";
@@ -169,6 +170,9 @@ public partial class MainWindow : Window
                     SaveVisual((FrameworkElement)popupWindow.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, name + ".png"));
                 }
                 Capture(options.Connection, "connection");
+                Record(SyncEventKind.Completed, new(128, 0, DateTimeOffset.UtcNow));
+                Capture(options.Activity, "activity");
+                Capture(options.Conflicts, "conflicts");
                 Capture(options.Startup, "startup");
 
                 Capture(options.Repair, "repair");
@@ -451,6 +455,7 @@ public partial class MainWindow : Window
             worker.StatusChanged += status => Dispatcher.BeginInvoke(() =>
             {
                 if (active != worker) return;
+                Track(status);
                 var previousReview = review;
                 review = status.Review;
                 if (options.IsVisible && options.Safety.IsSelected && previousReview != review) LoadSafety();
@@ -513,6 +518,7 @@ public partial class MainWindow : Window
         try
         {
             await StopAsync();
+            Record(SyncEventKind.Paused);
             ShowStatus(new("Synchronization paused"));
             options.StartButton.Content = "Resume syncing";
             options.StartButton.IsEnabled = true;
@@ -871,6 +877,8 @@ public partial class MainWindow : Window
             await worker.DisposeAsync();
             worker = null;
         }
+        retryAt = null;
+        UpdateTransfer();
         review = null;
         options.Safety.Header = "Sync safety";
         SyncButton.Content = "Sync now";
@@ -931,7 +939,7 @@ public partial class MainWindow : Window
 
     private void ShowStatus(SyncStatus status, bool? running = null)
     {
-        StatusText.Text = status.IsError ? "Sync needs attention" : status.Message;
+        StatusText.Text = status.Offline ? "Offline" : status.IsError ? "Sync needs attention" : status.Message;
         // An unrelated action such as creating another profile does not change this worker's badge.
         if (running.HasValue || worker is null)
             SetIndicator(DesktopIcons.ForStatus(status, running == true, saved is not null));
@@ -1003,6 +1011,7 @@ public partial class MainWindow : Window
     {
         if (exiting) return;
         exiting = true;
+        progressTimer.Stop();
         IsEnabled = false;
         await lifetime.CancelAsync();
         options.Hide();

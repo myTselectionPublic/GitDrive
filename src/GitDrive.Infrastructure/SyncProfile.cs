@@ -39,6 +39,10 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
 public sealed class SyncSession : IDisposable
 {
     private readonly FileStream lease;
+    private readonly LocalWorkspace workspace;
+    public ConflictLog Conflicts { get; }
+    public Task<string?> ResolveAsync(FileConflict conflict, ConflictChoice choice, CancellationToken token = default) =>
+        Conflicts.ResolveAsync(workspace, conflict, choice, token);
     public SyncEngine Engine { get; }
     public Recovery Recovery { get; }
     public StorageInspector Storage { get; }
@@ -56,14 +60,16 @@ public sealed class SyncSession : IDisposable
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var options = profile.Safety ?? new SafetyOptions();
             var filter = new SyncFilter(options);
-            var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
-                { BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
-            var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
-            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { ProfileLease = lease };
+            var monitor = new SyncMonitor();
+            Conflicts = new(dataDirectory);
+            workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
+                { Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
+            var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor };
+            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"));
             Storage = new(dataDirectory, workspace, repository, content, state, filter);
             Recovery = new(repository, content, workspace, state, filter);
-            Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory));
+            Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory)) { Monitor = monitor, ConflictLog = Conflicts };
         }
         catch { lease.Dispose(); throw; }
     }
