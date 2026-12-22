@@ -9,6 +9,10 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.23.2
+
+Reviewed the 1.23.1 profile buttons, import handlers, storage adapter and startup paths. The app selects its portable root automatically. Both import options and explicit `--data-dir` remain implemented. The publisher guards against overwriting previous installations. Reviewed prior isolated import test results. No runtime changes or live profile imports.
+
 ## Version 1.23.1
 
 Verified the README link against the macOS project's GitHub page and checked the Windows threshold and split gzip description against protocol v2. Cross-app synchronization remains untested.

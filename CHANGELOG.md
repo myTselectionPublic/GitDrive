@@ -2,6 +2,10 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.23.2
+
+- Remove obsolete portable marker instructions from setup and regeneration guidance. Confirmed both profile import options and explicit standalone launch remain available in 1.23.1.
+
 ## 1.23.1
 
 - Publish both Windows downloads and refresh the 19-image gallery with Repository browser and Performance. Verified both packages after relocation, public links and SHA-256 digests.
