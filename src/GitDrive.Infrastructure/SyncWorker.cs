@@ -203,6 +203,7 @@ public sealed class SyncWorker : IAsyncDisposable
                 StatusChanged?.Invoke(new("Synchronizing…"));
                 try
                 {
+                    storage?.CheckReserve();
                     if (storage is not null && (await storage.SettingsAsync(stop.Token)).Due(DateTimeOffset.UtcNow))
                     {
                         StatusChanged?.Invoke(new("Checking storage integrity…"));
@@ -222,6 +223,8 @@ public sealed class SyncWorker : IAsyncDisposable
                     var result = await engine.SyncAsync(stop.Token, once, incremental: !full);
                     if (ScheduleFile != null && scheduled)
                         await JsonFiles.WriteAsync(ScheduleFile, new ScheduleState(DateTimeOffset.Now), stop.Token);
+                    if (storage != null && await storage.BudgetNoticeAsync(stop.Token) is string warning)
+                        StatusChanged?.Invoke(new(warning, Category: "Budget"));
                     if (full) lastFull.Restart();
                     failures = 0;
                     StatusChanged?.Invoke(new(result.Conflicts > 0 ? $"Synced · {result.Conflicts} conflict(s) preserved" : "Everything is up to date", Result: result));

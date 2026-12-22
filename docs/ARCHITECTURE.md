@@ -1,5 +1,9 @@
 # Architecture
 
+## 1.18.0 · Storage capacity and repository health
+
+Account for the history cache and profile footprint, sample growth, estimate outbound changes and compare hosted usage. Reserve volume space across active sync plans. Support optional history caching, reviewed cleanup, Git verification, local repacking and analysis of file versions. Preserve portable layouts and protocol v2.
+
 ## 1.17.0 · History search, comparison and recovery backups
 
 This supersedes earlier exclusive browsing instructions. Keep history/repository, history/staging, history/index and history/sync.lock beneath the private profile. Use the profile credential adapter and a dedicated local browse ref. Fetch without touching the worker checkout. Read immutable trees by commit ID and join log batches only at a matching first parent. Treat metadata as display hints. To restore, drain the worker, reopen live history under the normal lease and verify the selected commit and branch head. Scope local mutation and baseline edits to the exact selected paths. Leave other edits alone. Keep verified backup inventories outside backup folders. Validate the preview again and check bytes before deleting only reviewed files under the profile lease.

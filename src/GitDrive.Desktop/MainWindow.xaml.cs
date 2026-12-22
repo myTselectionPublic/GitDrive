@@ -239,6 +239,8 @@ public partial class MainWindow : Window
                         storage.Tabs.SelectedIndex = tab == "storage" ? 0 : tab == "duplicates" ? 1 : 2;
                         Capture(options.Storage, tab);
                     }
+                    storage.Tabs.SelectedIndex = 3;
+                    Capture(options.Storage, "capacity");
                     storage.Finish();
                     var screen = new RecoveryPage(demo.Recovery, sampleProfile, dataDirectory, lifetime.Token, true);
                     options.History.Content = screen;
@@ -834,8 +836,9 @@ External folders    0";
             if (worker is not null) await worker.FinishCurrentPassAsync(lifetime.Token);
             await StopAsync();
             if (exiting) return;
-            using var operation = new SyncSession(profile, dataDirectory);
-            var storageDialog = new StoragePage(operation.Storage, profile.Folder, lifetime.Token);
+            using var operation = new SyncSession(profile, dataDirectory, reviewSpools: true);
+            var storageDialog = new StoragePage(operation.Storage, profile.Folder, lifetime.Token)
+                { Catalog = host?.Store };
             await InspectPageAsync(options.Storage, storageDialog);
             resume &= storageDialog.Resume;
             if (!storageDialog.Resume) ShowStatus(new("Verification incomplete. Sync paused. Check storage before resuming.", true));

@@ -26,7 +26,14 @@ internal static class SpoolCleanup
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    internal static void Sweep(string staging)
+    internal static string[] Review(string staging)
+    {
+        var entries = new List<string>();
+        Sweep(staging, entries);
+        return entries.ToArray();
+    }
+
+    internal static void Sweep(string staging, List<string>? preview = null)
     {
         SafeFileSystem.RejectReparsePoints(staging);
         if (!Directory.Exists(staging)) return;
@@ -45,17 +52,22 @@ internal static class SpoolCleanup
                 if (new FileInfo(marker).Length != Owner.Length || File.ReadAllText(marker) != Owner) continue;
                 if (kind is "restore" or "audit")
                 {
-                    if (File.Exists(path)) File.Delete(path);
+                    if (File.Exists(path))
+                    {
+                        if (preview != null) { preview.Add(path); preview.Add(marker); continue; }
+                        File.Delete(path);
+                    }
                 }
                 else if (Directory.Exists(path))
                 {
                     var items = Directory.GetFileSystemEntries(path);
                     if (items.Any(item => (File.GetAttributes(item) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 ||
                         !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(item), @"\A(entry\.json|part-[0-9]{6}\.bin)\z"))) continue;
+                    if (preview != null) { preview.Add(path); preview.Add(marker); continue; }
                     foreach (var item in items) File.Delete(item);
                     Directory.Delete(path);
                 }
-                Forget(path);
+                if (preview == null) Forget(path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }

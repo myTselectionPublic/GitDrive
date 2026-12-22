@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 1.17.0 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 1.18.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
@@ -41,6 +41,12 @@ Open **Options → Sync & backup** for each profile. Two-way sync is the default
 Choose automatic, interval or manual runs. Select folders, include patterns and preview changes before approval. [Read the mode guide](docs/GUIDE.md#sync-and-backup)
 
 [![Scheduled backup with a second folder and preview enabled](site/assets/sync-options.png)](site/assets/sync-options.png)
+
+## Storage and repository health
+
+Compare local usage across profiles, inspect growth and review caches under **Options → Storage**. Set a free-space reserve and check repository health before optimizing the private Git cache. [Storage guide](docs/GUIDE.md#storage-capacity-and-repository-health)
+
+[![Breakdown of local storage and offline history](site/assets/capacity.png)](site/assets/capacity.png)
 
 ## Safe removal and troubleshooting
 
@@ -100,10 +106,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v1.17.0/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v1.18.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v1.17.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v1.18.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

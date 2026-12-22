@@ -2,6 +2,10 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.18.0
+
+- Account for the history cache and profile footprint, sample growth, estimate outbound changes and compare hosted usage. Reserve volume space across active sync plans. Support optional history caching, reviewed cleanup, Git verification, local repacking and analysis of file versions. Preserve portable layouts and protocol v2.
+
 ## 1.17.0
 
 - Browse through an independently leased private Git cache, index first-parent logs incrementally and warm per-commit file indexes in the background. Support offline reading, search, comparisons, snapshot export and guarded multi-file or folder recovery. Keep backup retention local, protected and explicitly reviewed. Preserve protocol v2 and both portable layouts.

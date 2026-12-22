@@ -97,6 +97,10 @@ Build the PortableApps edition separately from a clean self-contained publish. U
 
 Keep a separate configuration backup before replacing an application folder. On first opening an existing catalog with a new version, GitDrive saves its settings before making changes under GitDriveData/settings-backups. The automatic copy cannot protect files already removed during an upgrade.
 
+## 1.18.0 · Storage estimates
+
+Base warnings on the stored baseline and report provider measurements separately. Keep volume reservations in process and release them in finally even after cancellation. Revalidate each cleanup inventory under the lease. Permit only known profile targets and marked spools. Optimize without rewriting refs or pruning unreachable objects. Retain the single private directory layout for standalone and PortableApps editions.
+
 ## 1.16.0 · Shutdown and interruptions
 
 Preparing a drive stops admission across this instance. Finish or cancel active transfers and dispose watchers and leases before prompting for Windows Eject. The executable itself can hold the volume until the process exits. Only running profiles receive a final pass. Preserve pause, review, network, power and queue policy. A failed manual publication may have reached the server, so require review and a fresh reconciliation. A local re-initialization can safely reverse known private moves where exactly one of each pair exists. Export only fixed diagnostic messages because Git errors can include private details.

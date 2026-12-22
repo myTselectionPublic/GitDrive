@@ -6,6 +6,9 @@ public static class GitErrorMessages
     {
         var detail = error.Trim();
         if (detail.Length > 1500) detail = detail[..1500];
+        if (operation == "push" && new[] { "quota", "pack exceeds", "file size limit", "repository size limit", "insufficient storage", "GH001" }
+            .Any(s => error.Contains(s, StringComparison.OrdinalIgnoreCase)))
+            return "Push rejected by a storage or transfer limit. Check provider usage and the largest files in Options → Storage. Local files are retained.";
         var inaccessible = new[] { "repository not found", "authentication failed", "could not read username", "terminal prompts disabled", "authentication has been canceled", "authentication has been cancelled", "returned error: 401", "returned error: 403" }
             .Any(message => error.Contains(message, StringComparison.OrdinalIgnoreCase));
         if (!inaccessible) return $"Git {operation} failed. {detail}";

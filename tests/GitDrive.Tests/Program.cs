@@ -7,6 +7,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Space reservations, provider sizes and quota thresholds", TestCapacity),
+    ("History footprint, stale cleanup, disabling and private optimization", TestCacheReview),
     ("Concurrent history, offline reuse, comparison, selective restore and export", TestBrowser),
     ("Recovery backup protection, stale review and verified cleanup", TestBackupRetention),
     ("Final pass, profile diagnostics, interrupted maintenance and drive loss", TestSafeRemoval),
@@ -68,6 +70,68 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestCapacity()
+{
+    using var box = new TestDirectory();
+    var data = box.At("data");
+    var policy = new StorageLimits(20, 100);
+    await policy.SaveAsync(data, default);
+    Check(policy.Threshold(74_999_999) == 0 && policy.Threshold(75_000_000) == 75 &&
+        policy.Threshold(90_000_000) == 90 && policy.Threshold(100_000_000) == 95);
+    Check(StorageInspector.ParseUsage("github", """{"size":12}""") == 12288);
+    Check(StorageInspector.ParseUsage("gitlab", """{"statistics":{"repository_size":42}}""") == 42);
+    Check(StorageInspector.ParseUsage("codeberg", """{"size":4}""") == 4096);
+    var one = new SyncJournal(data, data) { Available = _ => 25_000_000 };
+    var two = new SyncJournal(data, data) { Available = _ => 25_000_000 };
+    PendingChange[] plan = [new("Upload", "x", 1_000_000)];
+    try
+    {
+        one.ReserveSpace(plan);
+        one.ReserveSpace(plan);
+        await Throws<SpaceException>(() => Task.Run(() => two.ReserveSpace(plan)));
+        one.ReleaseSpace();
+        two.ReserveSpace(plan);
+    }
+    finally { one.ReleaseSpace(); two.ReleaseSpace(); }
+}
+
+static async Task TestCacheReview()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    var data = box.At("state");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    var profile = new SyncProfile(remote, "gitdrive", box.At("files"));
+    using var s = new SyncSession(profile, data, true);
+    File.WriteAllText(box.At("files/a"), "original");
+    await s.Engine.SyncAsync();
+    using (var history = new HistoryBrowser(profile, data, true))
+    {
+        var list = await history.Reader.OpenAsync(default);
+        await history.Reader.FilesAsync(list.Single(), default);
+        await Throws<IOException>(() => Task.Run(() => s.Storage.Review(default)));
+    }
+    var stats = await s.Storage.CapacityAsync(default);
+    Check(stats.Categories.Single(c => c.Label == "Offline history").Bytes > 0 && stats.Total == stats.Categories.Sum(c => c.Bytes));
+    var spool = SpoolCleanup.Create(box.At("state/staging"), "restore-");
+    File.WriteAllText(spool, "temporary");
+    var cleanup = s.Storage.Review(default).Single(c => c.Key == "spools");
+    Check(File.Exists(spool));
+    s.Storage.Clean(cleanup, default);
+    Check(!File.Exists(spool));
+    var preview = s.Storage.Review(default).Single(c => c.Key == "index");
+    File.WriteAllText(box.At("state/history/index/log.json"), "changed");
+    await Throws<IOException>(() => Task.Run(() => s.Storage.Clean(preview, default)));
+    s.Storage.Clean(s.Storage.Review(default).Single(c => c.Key == "history"), default);
+    Check(!Directory.Exists(box.At("state/history/repository")));
+    await s.Storage.ConfigureAsync(new(HistoryEnabled: false), default);
+    await Throws<IOException>(() => Task.Run(() => { using var denied = new HistoryBrowser(profile, data, true); }));
+    var head = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    Check((await s.Storage.AnalyzeAsync(default)).Commits == 1);
+    await s.Storage.OptimizeAsync(default);
+    Check(File.ReadAllText(box.At("files/a")) == "original" && head == await Git("--git-dir", remote, "rev-parse", "gitdrive"));
+}
 
 static async Task TestBrowser()
 {
@@ -1033,7 +1097,8 @@ static async Task TestGitAccessErrors()
         Check(message.Contains("selected-account") && message.Contains("lacks access") && message.Contains("Sign in to GitHub"));
     }
     Check(GitErrorMessages.Describe("fetch", remote, null, "Repository not found").Contains("default saved account"));
-    Check(GitErrorMessages.Describe("push", remote, null, "quota exceeded").Contains("quota exceeded"), "Unrelated errors must retain their details");
+    Check(GitErrorMessages.Describe("push", remote, null, "quota exceeded").Contains("Options → Storage"), "Quota rejections should direct users to storage tools");
+    Check(GitErrorMessages.Describe("push", remote, null, "connection reset").Contains("connection reset"), "Unrelated errors must retain their details");
     Check(!GitErrorMessages.Describe("fetch", "https://gitlab.example/repo.git", null, "Authentication failed").Contains("Sign in to GitHub"));
     GitHubAuthentication.ValidateUsername("valid-account");
     foreach (var invalid in new[] { "-option", "user@example.com", "name:password", "name\nvalue", "ghp_not_a_username", new string('a', 40) })

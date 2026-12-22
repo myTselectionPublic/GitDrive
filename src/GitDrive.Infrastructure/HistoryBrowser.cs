@@ -15,6 +15,8 @@ public sealed class HistoryBrowser : IDisposable
     {
         if (!localTest) profile.Validate(data, offline: true);
         ProfileIdentity.Verify(profile, data);
+        if (!StorageLimits.Read(data).HistoryEnabled)
+            throw new IOException("Offline history is disabled. Enable it under Storage → Cache to browse snapshots.");
         var folder = Path.Combine(data, "history");
         var root = Path.Combine(folder, "repository");
         var file = Path.Combine(folder, "sync.lock");
@@ -45,6 +47,7 @@ public sealed partial class GitRepository
     {
         const string reference = "refs/gitdrive/browse";
         CachedOnly = false;
+        VolumeBudget.History(BrowserData!);
         try
         {
             var remote = await RunAsync(["ls-remote", "--heads", "origin", $"refs/heads/{branch}"], token);
@@ -54,9 +57,10 @@ public sealed partial class GitRepository
                 remoteHead = null;
                 return new();
             }
+            VolumeBudget.History(BrowserData!);
             await RunAsync(["fetch", "--no-tags", "--no-recurse-submodules", "origin", $"+refs/heads/{branch}:" + reference], token);
         }
-        catch (IOException) when (!token.IsCancellationRequested)
+        catch (IOException ex) when (ex is not SpaceException && !token.IsCancellationRequested)
         {
             CachedOnly = true;
         }

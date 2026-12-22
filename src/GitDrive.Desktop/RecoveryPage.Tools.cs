@@ -53,7 +53,11 @@ public partial class RecoveryPage
                 foreach (var revision in revisions)
                 {
                     stop.ThrowIfCancellationRequested();
-                    await service.FilesAsync(revision, stop);
+                    while (true)
+                    {
+                        try { await service.FilesAsync(revision, stop); break; }
+                        catch (SpaceException) { await Task.Delay(TimeSpan.FromSeconds(15), stop); }
+                    }
                 }
             }
             catch (Exception) { /* Optional warm-up. Foreground queries surface verification and disk failures. */ }

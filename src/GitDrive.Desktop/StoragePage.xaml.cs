@@ -26,7 +26,12 @@ public partial class StoragePage : InspectionPage
         Folder.Text = $"{root}   ·   Sync paused while viewing storage";
 
         if (sample is null) Loaded += async (_, _) => await ScanAsync();
-        else Display(sample);
+        else
+        {
+            Display(sample);
+            ShowCapacity(new CapacityReport([new("Source files",846000000), new("Private Git",1940000000),
+                new("Offline history",870000000), new("Recovery copies",12000000)], [], [],3668000000,42000000000,12000000,52000000,782000000,75));
+        }
     }
 
     private static string Size(long bytes) => bytes switch
@@ -95,7 +100,14 @@ public partial class StoragePage : InspectionPage
     private Task ScanAsync() => RunAsync("Measuring files and checking for duplicate content…", async token =>
     {
         DisplayCheck(await inspector.SettingsAsync(token));
+        var settings = inspector.Limits;
+        Reserve.Text = settings.ReserveMB.ToString();
+        Budget.Text = settings.BudgetMB.ToString();
+        HistoryEnabled.IsChecked = settings.HistoryEnabled;
+        Health.Text = inspector.PendingOperations.Length == 0 ? "No interrupted operations detected." :
+            "Inspect pending operations in Diagnostics · " + inspector.PendingOperations;
         Display(await Task.Run(() => inspector.MeasureAsync(token), token));
+        ShowCapacity(await Task.Run(() => inspector.CapacityAsync(token), token));
     });
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await ScanAsync();
     private async void Verify_Click(object sender, RoutedEventArgs e)

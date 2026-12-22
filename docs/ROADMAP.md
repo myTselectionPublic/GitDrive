@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.17.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.18.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## 1.16.0 · Safe removal and diagnostics
 
@@ -9,6 +9,10 @@ Drain or cancel workers before exit. Offer a guarded final pass for active profi
 ## 1.17.0 · History search, comparison and recovery backups
 
 Browse through an independently leased private Git cache, index first-parent logs incrementally and warm per-commit file indexes in the background. Support offline reading, search, comparisons, snapshot export and guarded multi-file or folder recovery. Keep backup retention local, protected and explicitly reviewed. Preserve protocol v2 and both portable layouts.
+
+## 1.18.0 · Storage capacity and repository health
+
+Account for the history cache and profile footprint, sample growth, estimate outbound changes and compare hosted usage. Reserve volume space across active sync plans. Support optional history caching, reviewed cleanup, Git verification, local repacking and analysis of file versions. Preserve portable layouts and protocol v2.
 
 ## Before using important data
 

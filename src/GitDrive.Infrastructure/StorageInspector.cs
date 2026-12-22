@@ -4,7 +4,7 @@ using GitDrive.Core;
 namespace GitDrive.Infrastructure;
 
 /// <summary>Runs under the profile lease with the worker stopped or between passes on its own loop.</summary>
-public sealed class StorageInspector
+public sealed partial class StorageInspector
 {
     private readonly string directory;
     private readonly LocalWorkspace workspace;
@@ -25,6 +25,7 @@ public sealed class StorageInspector
         this.filter = filter;
     }
 
+    internal void CheckReserve() => VolumeBudget.History(directory);
     public string ResolveSource(string relative) => workspace.ResolveSource(relative);
 
     public async Task<StorageReport> MeasureAsync(CancellationToken token)
@@ -83,6 +84,7 @@ public sealed class StorageInspector
 
     public async Task<IntegrityReport> VerifyAsync(CancellationToken token, IProgress<string>? progress = null)
     {
+        VolumeBudget.History(directory);
         var settings = await SettingsAsync(token);
         progress?.Report("Fetching the storage branch and checking Git objects…");
         var current = await repository.RefreshAsync(token);

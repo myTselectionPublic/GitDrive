@@ -47,7 +47,9 @@ public sealed partial class GitRepository
             foreach (var name in known.Keys) PathRules.Validate(name);
             return known;
         }
+        VolumeBudget.History(BrowserData);
         var result = await ReadTreeIndexAsync(revision, token);
+        VolumeBudget.History(BrowserData);
         await JsonFiles.WriteAsync(path, result, token);
         return result;
     }

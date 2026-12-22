@@ -11,6 +11,8 @@ public interface ISyncJournal
     Task CheckpointAsync(SyncPhase phase, CancellationToken token);
     void CheckSpace(IReadOnlyList<PendingChange> plan);
     void Complete();
+    void ReleaseSpace() { }
+    void ReserveSpace(IReadOnlyList<PendingChange> plan) => CheckSpace(plan);
 }
 
 public interface IIncrementalWorkspace

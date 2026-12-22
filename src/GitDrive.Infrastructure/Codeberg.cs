@@ -79,15 +79,18 @@ public static class Codeberg
     internal static Task<ProviderCommandResult> RequestAsync(string directory, string? body, bool interactive, CancellationToken token) =>
         SendAsync(Client, erase => CredentialAsync(directory, interactive && !erase, erase, token), body, interactive, token);
 
+    internal static Task<ProviderCommandResult> UsageAsync(string directory, string slug, CancellationToken token) =>
+        SendAsync(Client, erase => CredentialAsync(directory, false, erase, token), null, false, token, "/api/v1/repos/" + slug);
+
     internal static async Task<ProviderCommandResult> SendAsync(HttpClient client, Func<bool, Task<string>> credential,
-        string? body, bool interactive, CancellationToken token)
+        string? body, bool interactive, CancellationToken token, string? readPath = null)
     {
         // Only the account read may be repeated after an expired credential. Never replay a creation.
         for (var attempt = 0; ; attempt++)
         {
             var access = await credential(false);
             using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post,
-                Origin + (body is null ? "/api/v1/user" : "/api/v1/user/repos"));
+                Origin + (readPath ?? (body is null ? "/api/v1/user" : "/api/v1/user/repos")));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
             request.Headers.UserAgent.ParseAdd("GitDrive/1");
             if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");

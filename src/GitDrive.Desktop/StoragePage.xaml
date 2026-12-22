@@ -73,6 +73,54 @@
       <ListBox x:Name="Differences" BorderThickness="0" FontWeight="Normal"/>
      </DockPanel>
     </TabItem>
+    <TabItem Header="Capacity">
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Top" x:Name="Totals" FontSize="16" TextWrapping="Wrap" Margin="0,0,0,8"/>
+      <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+       <Button Content="This profile" Click="Capacity_Click"/>
+       <Button Content="All profiles" Click="Profiles_Click" Margin="6,0"/>
+       <Button Content="Largest files" Click="Largest_Click"/>
+       <Button Content="Growth" Click="Growth_Click" Margin="6,0"/>
+       <Button Content="Provider usage" Click="Provider_Click"/>
+      </WrapPanel>
+      <TextBlock x:Name="Estimate" DockPanel.Dock="Bottom" Margin="0,8,0,0" TextWrapping="Wrap" FontWeight="Normal"/>
+      <ListBox x:Name="Breakdown" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+       <ListBox.ItemTemplate><DataTemplate>
+        <StackPanel><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Value}"/><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}"/></DockPanel>
+        <ProgressBar Height="4" Value="{Binding Ratio, Mode=OneWay}" Foreground="#286FE3" Background="#E5EFFF" BorderThickness="0" Margin="0,4,0,0"/></StackPanel>
+       </DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+     </DockPanel>
+    </TabItem>
+    <TabItem Header="Cache">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <WrapPanel>
+        <TextBlock Text="Reserve MB" VerticalAlignment="Center"/><TextBox Width="82" x:Name="Reserve" Margin="6,0,12,0"/>
+        <TextBlock Text="Budget MB" VerticalAlignment="Center"/><TextBox Width="92" x:Name="Budget" Margin="6,0,12,0"/>
+        <CheckBox x:Name="HistoryEnabled" Content="Offline history" VerticalAlignment="Center"/>
+        <Button Content="Save limits" Click="SaveLimits_Click" Margin="10,0"/>
+       </WrapPanel>
+       <TextBlock Text="Reserve at least 16 MB per volume. Set a baseline budget for 75%, 90% and 95% warnings, or zero to disable. Disabling history preserves its files. Select one item for reviewed removal." TextWrapping="Wrap" FontWeight="Normal" Margin="0,9"/>
+      </StackPanel>
+      <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+       <Button Content="Review cleanup" Click="Review_Click"/>
+       <Button Content="Clear selected…" Click="Clear_Click" Margin="6,0"/>
+       <Button Content="Optimize private Git…" Click="Optimize_Click"/>
+      </WrapPanel>
+      <ListBox x:Name="Cleanups" FontWeight="Normal"/>
+     </DockPanel>
+    </TabItem>
+    <TabItem Header="Health">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top">
+       <WrapPanel><Button Content="Analyze branch" Click="Analyze_Click"/><Button Content="Verify integrity" Click="Verify_Click" Margin="6,0"/></WrapPanel>
+       <TextBlock Text="Analysis fetches the branch and reads every first-parent snapshot. Totals count distinct logical versions per file before compression. For a damaged cache, review Re-initialize in Options." TextWrapping="Wrap" FontWeight="Normal" Margin="0,8"/>
+       <TextBlock x:Name="Health" TextWrapping="Wrap" Margin="0,0,0,8"/>
+      </StackPanel>
+      <ListBox x:Name="Versions" FontWeight="Normal"/>
+     </DockPanel>
+    </TabItem>
    </TabControl>
   </DockPanel>
  </Grid>

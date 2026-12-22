@@ -9,6 +9,17 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.18.0
+
+- Release build passed with zero warnings. All 53 isolated checks passed using scripts/test.ps1. Covered provider size parsing, budget thresholds, competing reservations, cache footprint, stale cleanup previews, disabled history and local repacking. Updated an obsolete quota assertion after the first run and verified that unrelated errors retain their details. Inspected the synthetic Capacity screen.
+- Remaining gaps include live provider usage and quota behavior, very large histories, sudden power or drive loss, clean Windows hosts and interactive PortableApps upgrades.
+- Verified both the standalone ZIP and extracted PortableApps installer after relocation with restricted PATH, bundled tool versions, local Git synchronization, incomplete tool rejection and desktop smoke rendering.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-1.18.0-win-x64.zip | AF31152AFCF5D3D53A1CFB0AB9D649A4FC7F622E08F87E1F37C551D4C09DF519 |
+| GitDrivePortable_1.18.0_English.paf.exe | 7F6850156E8451F3623C1B38A85CD476F117F0AA04890AB536E1E63D3DFC0BF8 |
+
 ## Version 1.17.0
 
 Publication check using the packaged ZIP and a synthetic profile refreshed the dashboard and matched the other ten public renders byte for byte. All eleven gallery selections, zoom links and page-width checks passed in headless Edge at 320, 390, 768, 1024 and 1440 pixels.

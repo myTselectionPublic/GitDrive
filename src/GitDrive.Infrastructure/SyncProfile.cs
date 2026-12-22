@@ -78,7 +78,7 @@ public sealed class SyncSession : IDisposable
     public Recovery Recovery { get; }
     public StorageInspector Storage { get; }
 
-    public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false)
+    public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false, bool reviewSpools = false)
     {
         if (!allowLocalRemoteForTests) profile.Validate(dataDirectory);
         else profile.CheckSources(dataDirectory);
@@ -101,11 +101,11 @@ public sealed class SyncSession : IDisposable
             workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
                 { Sources = profile.Sources ?? [], PreserveExtras = policy.Mode == SyncMode.Download,
                   Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
-            SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
+            if (!reviewSpools) SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor };
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease, Limits = policy.Rules };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"), profile.Sources);
-            Storage = new(dataDirectory, workspace, repository, content, state, filter);
+            Storage = new(dataDirectory, workspace, repository, content, state, filter) { Profile = profile };
             Recovery = new(repository, content, workspace, state, filter) { Journal = new SyncJournal(dataDirectory, profile.Folder, "restore.json"), AllowRestore = policy.Mode == SyncMode.TwoWay };
             Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory)
                 { Monitor = monitor, Policy = policy, Resolve = workspace.ResolveSource })

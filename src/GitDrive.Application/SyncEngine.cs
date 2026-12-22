@@ -47,7 +47,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 approval = null;
                 if (Journal is not null)
                 {
-                    Journal.CheckSpace(Monitor.Pending);
+                    Journal.ReserveSpace(Monitor.Pending);
                     await Journal.CheckpointAsync(SyncPhase.Capture, cancellationToken);
                 }
                 var desired = new Manifest { Version = remote.Version };
@@ -107,7 +107,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
             }
             throw new IOException("The remote changed repeatedly. Your files are safe; synchronization will retry.");
         }
-        finally { Monitor.Incremental = false; gate.Release(); }
+        finally { Journal?.ReleaseSpace(); Monitor.Incremental = false; gate.Release(); }
     }
 
     public async Task<HistoryResetPreview> PrepareHistoryResetAsync(CancellationToken cancellationToken = default)
