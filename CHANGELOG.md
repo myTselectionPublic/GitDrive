@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.15.0
+
+- Scheduling and transfer controls. Store per-profile calendar and event rules, optional catch-up, quiet hours, power and cost gates, pause deadlines, retry delays and priority. Share a bounded priority queue in the desktop host. Pace direct Git HTTPS through an endpoint-restricted loopback relay only when explicitly enabled. Keep scheduling in process and the repository format unchanged.
+- The Windows build, calendar UI persistence, isolated trigger tests, priority queue, timed pause, relay endpoint checks, pacing and nine-image gallery passed. Physical drive swaps, actual metered-network and battery transitions, hosted transfer speeds and multi-day runs remain unverified.
+
 ## 1.14.0
 
 - Portable profiles and removable drives. Add catalog-only exports, paused imports and restore, first-open settings backups, appearance and enable controls. Resolve portable paths, identify external Windows volumes and check availability before scanning, publishing and applying. Keep host credentials separate.

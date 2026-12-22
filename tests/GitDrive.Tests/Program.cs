@@ -7,6 +7,9 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Event-only scheduling, missed interval and power gate", TestTriggers),
+    ("Direct HTTPS limiter restricts the endpoint and relays both directions", TestRelay),
+    ("Calendar slots, quiet hours, launch triggers, queue priority and throttling", TestRunRules),
     ("Portable profile export, restore, failed imports, variables and volume checks", TestTransferSettings),
     ("PortableApps keeps profile data outside replacement folders", TestPortableApps),
     ("Scheduled passes wait one interval and JSON saves retry brief locks", TestScheduled),
@@ -373,6 +376,132 @@ static async Task TestStagingLocks()
     }, cancelled.Token));
     await Throws<UnauthorizedAccessException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new UnauthorizedAccessException(), default));
     await Throws<InvalidDataException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new InvalidDataException(), default));
+}
+
+static async Task TestTriggers()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    foreach (var trigger in new[] { "reconnect", "drive", "catchup" })
+    {
+        var missed = trigger == "catchup";
+        var profile = new SyncProfile(remote, "gitdrive", box.At(trigger), Policy: new(
+            Timing: missed ? SyncTiming.Interval : SyncTiming.Events,
+            Rules: new RunRules(OnReconnect: trigger == "reconnect", OnDrive: trigger == "drive", CatchUp: missed)));
+        using var session = new SyncSession(profile, box.At(trigger + "-state"), true);
+        var path = box.At(trigger + "-schedule.json");
+        if (missed) await JsonFiles.WriteAsync(path, new { lastRun = DateTimeOffset.UtcNow.AddDays(-1) });
+        var power = 0;
+        await using var worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromMinutes(5))
+        {
+            Restriction = () => Volatile.Read(ref power) == 1 ? null : "Battery",
+            DriveReturned = trigger == "drive",
+            ScheduleFile = path
+        };
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        worker.StatusChanged += status =>
+        {
+            if (status.Message == "Battery") blocked.TrySetResult();
+            if (status.Result != null) completed.TrySetResult();
+            if (status.IsError && !status.Offline) completed.TrySetException(new Exception(status.Message));
+        };
+        worker.Start();
+        await blocked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(!completed.Task.IsCompleted);
+        Volatile.Write(ref power, 1);
+        if (trigger == "reconnect") worker.SetConnectivity(false);
+        worker.SetConnectivity(true);
+        await completed.Task.WaitAsync(TimeSpan.FromMinutes(1));
+    }
+}
+
+static async Task TestRelay()
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    var ct = timeout.Token;
+    using var origin = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    origin.Start();
+    var endpoint = (System.Net.IPEndPoint)origin.LocalEndpoint;
+    await using var limiter = new TransferLimiter(new Uri($"https://{endpoint}/test"), new(UploadKiB: 16, DownloadKiB: 32));
+    var port = new Uri(limiter.Address).Port;
+    using (var wrong = new System.Net.Sockets.TcpClient())
+    {
+        await wrong.ConnectAsync(System.Net.IPAddress.Loopback, port, ct);
+        await wrong.GetStream().WriteAsync("CONNECT example.invalid:443 HTTP/1.1\r\n\r\n"u8.ToArray(), ct);
+        Check(await wrong.GetStream().ReadAsync(new byte[1], ct) == 0);
+        Check(!origin.Pending());
+    }
+    using var client = new System.Net.Sockets.TcpClient();
+    await client.ConnectAsync(System.Net.IPAddress.Loopback, port, ct);
+    var request = System.Text.Encoding.ASCII.GetBytes($"CONNECT {endpoint} HTTP/1.1\r\n\r\n");
+    var local = client.GetStream();
+    await local.WriteAsync(request, ct);
+    using var remote = await origin.AcceptTcpClientAsync(ct);
+    var header = new byte["HTTP/1.1 200 Connection established\r\n\r\n"u8.Length];
+    await local.ReadExactlyAsync(header, ct);
+    Check(header.AsSpan().SequenceEqual("HTTP/1.1 200 Connection established\r\n\r\n"u8));
+    var payload = RandomNumberGenerator.GetBytes(8192);
+    var buffer = new byte[payload.Length];
+    await local.WriteAsync(payload, ct);
+    await remote.GetStream().ReadExactlyAsync(buffer, ct);
+    Check(buffer.SequenceEqual(payload));
+    await remote.GetStream().WriteAsync(payload, ct);
+    await local.ReadExactlyAsync(buffer, ct);
+    Check(buffer.SequenceEqual(payload));
+}
+
+static async Task TestRunRules()
+{
+    var rules = new RunRules("Mon,Fri 12:00\n08:00\nSun 16:00", QuietFrom: "21:30", QuietTo: "06:00");
+    rules.Validate(SyncTiming.Calendar);
+    var monday = new DateTime(2026, 12, 21, 8, 0, 0);
+    Check(rules.Next(monday) == monday.AddHours(4));
+    Check(rules.Next(monday.AddHours(4)) == monday.AddDays(1));
+    Check(rules.Quiet(monday.AddHours(-3)) && rules.Quiet(monday.AddHours(14)) && !rules.Quiet(monday));
+    await Throws<ArgumentException>(() => { new RunRules("Fri 25:00").Validate(SyncTiming.Calendar); return Task.CompletedTask; });
+
+    var queue = new TransferQueue { Limit = 1 };
+    var slot = await queue.EnterAsync(1, default);
+    var low = queue.EnterAsync(0, default);
+    var high = queue.EnterAsync(2, default);
+    using var cancel = new CancellationTokenSource();
+    var dropped = queue.EnterAsync(2, cancel.Token);
+    cancel.Cancel();
+    await Throws<OperationCanceledException>(() => dropped);
+    slot.Dispose();
+    (await high.WaitAsync(TimeSpan.FromSeconds(2))).Dispose();
+    (await low.WaitAsync(TimeSpan.FromSeconds(2))).Dispose();
+
+    using var source = new MemoryStream(new byte[4096]);
+    using var dest = new MemoryStream();
+    var sw = Stopwatch.StartNew();
+    await new TransferLimiter.Pacer(8).CopyAsync(source, dest, default);
+    Check(sw.ElapsedMilliseconds >= 375 && dest.Length == 4096);
+
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var session = new SyncSession(new(remote,"gitdrive",box.At("files"),
+        Policy: new(Timing: SyncTiming.Calendar, Rules: rules with { AtStartup = true, QuietFrom = "", QuietTo = "" })), box.At("state"), true);
+    await using var worker = new SyncWorker(session.Engine,box.At("files"),TimeSpan.FromSeconds(30))
+        { Queue = queue, AtLaunch = true, ScheduleFile = box.At("last.json") };
+    var pass = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    worker.StatusChanged += status =>
+    {
+        if (status.Message.StartsWith("Paused until", StringComparison.Ordinal)) paused.TrySetResult();
+        if (status.Result != null) pass.TrySetResult();
+        if (status.IsError) pass.TrySetException(new Exception(status.Message));
+    };
+    worker.PauseUntil(DateTimeOffset.Now.AddMinutes(2));
+    worker.Start();
+    await paused.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(!File.Exists(box.At("last.json")));
+    worker.PauseUntil(null);
+    await pass.Task.WaitAsync(TimeSpan.FromMinutes(1));
+    Check(File.Exists(box.At("last.json")));
 }
 
 static async Task TestTransferSettings()

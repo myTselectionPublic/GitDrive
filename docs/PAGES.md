@@ -24,7 +24,7 @@ $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hi
 if ($process.ExitCode) { throw 'UI render failed' }
 ```
 
-Inspect the images for personal details before copying them. Keep only the seven public renders below in `site/assets/`. The sidebar logo comes from `src/GitDrive.Desktop/Assets/GitDrive.svg`.
+Inspect the images for personal details before copying them. Keep only the nine public renders below in `site/assets/`. The sidebar logo comes from `src/GitDrive.Desktop/Assets/GitDrive.svg`.
 
 | Smoke output | Public name |
 | --- | --- |
@@ -35,5 +35,7 @@ Inspect the images for personal details before copying them. Keep only the seven
 | storage.png | storage.png |
 | profiles.png | profiles.png |
 | sync-options.png | sync-options.png |
+| portability.png | portability.png |
+| schedule.png | schedule.png |
 
 Use the same files in the README and gallery. Update version references in README.md, docs/GUIDE.md and site/index.html when releasing. Check both direct download URLs against the release assets and compare their SHA-256 digests before deploying. If the project moves, update the GitHub links and social preview URL.

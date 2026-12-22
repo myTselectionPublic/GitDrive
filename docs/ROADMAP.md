@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.14.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.15.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
@@ -21,7 +21,7 @@ Windows 1.10 adds transfer visibility and conflict review. Windows 1.11 adds inc
 - The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.
 - Manually validate the implemented gh/glab and Codeberg GCM browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Extend onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
 - Extend structured diagnostic events with more actionable remediation and validate notifications on clean Windows installations.
-- Improve transfer cancellation, profile export and cross-device migration.
+- Exercise the 1.14 profile transfer and volume checks on removable disks. Validate 1.15 cancellation, shared scheduling, time zones, Windows network cost and HTTPS pacing across providers.
 - Measure hash-cache hit rates, private Git staging costs and memory use with large collections and frequent renames.
 - Validate the free-space estimates on multiple volumes, quotas and removable media. Keep cleanup limited to recognized private spools.
 - Extend tests for native locked-file conditions, long paths, ACLs, hard links and network transitions.

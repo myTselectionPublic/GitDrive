@@ -96,3 +96,7 @@ Build the PortableApps edition separately from a clean self-contained publish. U
 ## 1.14.0 · Portable profiles and removable drives
 
 Keep a separate configuration backup before replacing an application folder. On first opening an existing catalog with a new version, GitDrive saves its settings before making changes under GitDriveData/settings-backups. The automatic copy cannot protect files already removed during an upgrade.
+
+## 1.15.0 · Scheduling and transfer controls
+
+All schedules run inside GitDrive. The app must be running and the profile enabled and resumed. Windows startup remains optional. There is no background service or Task Scheduler entry.

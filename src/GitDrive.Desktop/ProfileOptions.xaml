@@ -19,7 +19,7 @@
           <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="TabItem">
               <Border x:Name="Row" Background="#142B46" Padding="12,3" Width="210">
-                <Border x:Name="Tile" CornerRadius="6" Padding="12,5" Background="Transparent">
+                <Border x:Name="Tile" CornerRadius="6" Padding="12,4" Background="Transparent">
                   <ContentPresenter ContentSource="Header" TextElement.Foreground="White"/>
                 </Border>
               </Border>
@@ -106,7 +106,7 @@
                 <StackPanel Grid.Column="1" Margin="0,0,12,0">
                   <TextBlock Text="Run sync" FontWeight="SemiBold"/>
                   <ComboBox x:Name="Timing" Margin="0,5" Padding="8" SelectedIndex="0">
-                    <ComboBoxItem>Automatic</ComboBoxItem><ComboBoxItem>Every interval</ComboBoxItem><ComboBoxItem>Manual only</ComboBoxItem>
+                    <ComboBoxItem>Automatic</ComboBoxItem><ComboBoxItem>Every interval</ComboBoxItem><ComboBoxItem>Manual only</ComboBoxItem><ComboBoxItem>Calendar</ComboBoxItem><ComboBoxItem>Events only</ComboBoxItem>
                   </ComboBox>
                 </StackPanel>
                 <StackPanel Grid.Column="2">
@@ -143,6 +143,69 @@
                 <ListBox x:Name="SourceList" Height="70" Margin="0,6" DisplayMemberPath="Folder"/>
                 <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Each folder uses its own name at the branch root. Removing a folder from this list keeps existing backups."/>
               </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="Schedule" Header="Schedule &amp; limits">
+        <DockPanel Margin="26,16">
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="Schedule &amp; limits"/>
+          <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" x:Name="ApplySchedule" Content="Apply settings" Margin="12,0,0,0"/>
+            <TextBlock Text="{Binding Text,ElementName=PolicyHint}" TextWrapping="Wrap" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+          </DockPanel>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,8,12,0">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,20,0">
+                  <TextBlock FontWeight="SemiBold" Text="Run sync"/>
+                  <ComboBox x:Name="ScheduleTiming" SelectedIndex="{Binding SelectedIndex,ElementName=Timing,Mode=TwoWay}" Padding="6" Margin="0,5">
+                    <ComboBoxItem>Automatic</ComboBoxItem><ComboBoxItem>Every interval (see Sync &amp; backup)</ComboBoxItem><ComboBoxItem>Manual only</ComboBoxItem><ComboBoxItem>Calendar</ComboBoxItem><ComboBoxItem>Events only</ComboBoxItem>
+                  </ComboBox>
+                  <TextBlock Text="Calendar slots · local time" FontWeight="SemiBold"/>
+                  <TextBox x:Name="CalendarSlots" Height="71" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,4"/>
+                  <TextBlock Text="One per line. Use 08:00 for daily or Mon,Wed,Fri 17:30 for selected days." TextWrapping="Wrap" Foreground="{StaticResource Muted}"/>
+                  <CheckBox x:Name="CatchUp" Content="Catch up missed runs" Margin="0,8,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="Additional triggers · except manual only" FontWeight="SemiBold"/>
+                  <CheckBox x:Name="AtLaunch" Content="When GitDrive starts" Margin="0,8"/>
+                  <CheckBox x:Name="AtNetwork" Content="When the network returns"/>
+                  <CheckBox x:Name="AtDrive" Content="When a source drive returns" Margin="0,8"/>
+                  <CheckBox x:Name="PowerOnly" Content="Require AC power"/>
+                  <CheckBox x:Name="UnmeteredOnly" Content="Require an unmetered connection" Margin="0,8"/>
+                  <WrapPanel>
+                    <TextBlock Text="Quiet hours" VerticalAlignment="Center"/>
+                    <TextBox x:Name="QuietFrom" Width="80" Margin="10,0" ToolTip="Start in HH:mm"/>
+                    <TextBlock Text="to" VerticalAlignment="Center"/>
+                    <TextBox x:Name="QuietTo" Width="80" Margin="10,0" ToolTip="End in HH:mm"/>
+                  </WrapPanel>
+                  <TextBlock Text="HH:mm · leave both blank for no quiet hours." Foreground="{StaticResource Muted}" Margin="0,4"/>
+                </StackPanel>
+              </Grid>
+              <Border Background="White" Padding="12" Margin="0,12" CornerRadius="7">
+                <StackPanel>
+                  <UniformGrid Columns="4">
+                    <StackPanel Margin="4"><TextBlock Text="Upload KiB/s"/><TextBox x:Name="UpLimit"/></StackPanel>
+                    <StackPanel Margin="4"><TextBlock Text="Download KiB/s"/><TextBox x:Name="DownLimit"/></StackPanel>
+                    <StackPanel Margin="4"><TextBlock Text="Retry seconds"/><TextBox x:Name="RetryDelay"/></StackPanel>
+                    <StackPanel Margin="4"><TextBlock Text="Profile priority"/><ComboBox x:Name="Priority" Padding="7"><ComboBoxItem>Low</ComboBoxItem><ComboBoxItem>Normal</ComboBoxItem><ComboBoxItem>High</ComboBoxItem></ComboBox></StackPanel>
+                  </UniformGrid>
+                  <TextBlock Text="Zero means unlimited. Limits use a temporary local relay for direct HTTPS. Leave both at zero for SSH or a proxy." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="4,4"/>
+                  <WrapPanel x:Name="QueueSettings" Margin="4,6,0,0">
+                    <TextBlock Text="Simultaneous profiles · app-wide" VerticalAlignment="Center"/>
+                    <TextBox x:Name="ParallelCount" Width="68" Margin="12,0"/>
+                    <Button x:Name="ApplyParallel" Content="Set limit"/>
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+              <WrapPanel>
+                <ComboBox x:Name="PauseLength" SelectedIndex="0" Padding="7" Width="162"><ComboBoxItem>15 minutes</ComboBoxItem><ComboBoxItem>1 hour</ComboBoxItem><ComboBoxItem>4 hours</ComboBoxItem><ComboBoxItem>Until tomorrow</ComboBoxItem></ComboBox>
+                <Button x:Name="PauseTimed" Content="Pause after pass" Margin="8,0"/>
+                <Button x:Name="EndPause" Content="Clear timer"/>
+                <Button x:Name="CancelTransfer" Content="Cancel &amp; pause" Margin="8,0"/>
+              </WrapPanel>
             </StackPanel>
           </ScrollViewer>
         </DockPanel>

@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.14.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.14.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.15.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.15.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -12,7 +12,7 @@ Earlier hashed-only repositories and baselines remain unsupported. Use a current
 
 ### PortableApps
 
-In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.14.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
+In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.15.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
 
 | Inside GitDrivePortable | Contents |
 | --- | --- |
@@ -31,7 +31,7 @@ To build, install [PortableApps.com Installer](https://portableapps.com/apps/dev
 
     .\scripts\publish-portableapps.ps1 -InstallerDirectory C:\BuildTools\PortableApps.comInstaller
 
-This publishes into a fresh artifacts/v1.14.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
+This publishes into a fresh artifacts/v1.15.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
 
 ### Portable profiles and removable drives
 
@@ -42,6 +42,20 @@ Use Options → Portability to view paths, free space and external folders, set 
 Import adds paused profiles with new IDs. Review the destination, direction and account before resuming. Use an empty target or non-overlapping folders. Restore replaces the catalog after making a backup, requires paused profiles and exits. Reopen to review. It preserves compatible bindings and files. Windows startup must be enabled again. Move the entire data set for a migration that needs existing history and baselines.
 
 For the primary folder, use Files/Name or %APPDIR%/Files/Name relative to the portable settings root (Data in PortableApps), %DRIVE%/Name for a sibling on the same drive, or %USERPROFILE%/Name. Add path also resolves these variables for existing backup sources. Paths under Files travel with the package. External sources retain resolved paths with a Windows volume serial when available on non-system disks. Reopening checks changed drive letters. Always review external folders after moving and keep independent backups. A missing source blocks the pass. Quit from the tray before unplugging the drive.
+
+### Scheduling and transfer controls
+
+All schedules run inside GitDrive. The app must be running and the profile enabled and resumed. Windows startup remains optional. There is no background service or Task Scheduler entry.
+
+Open Options → Schedule & limits. Choose Calendar and enter one local time per line. Use 08:00 for daily, Mon,Wed,Fri 17:30 for selected weekdays, or Sun 22:00 for a weekly job. Combine up to 100 slots. Events only runs on selected triggers or Sync now. Startup, network return and source drive return can also trigger scheduled profiles. Manual only ignores these triggers. Automatic still watches folders and polls. Use Sync & backup to set interval minutes.
+
+Catch up missed runs checks the saved schedule timestamp when an interval or calendar profile resumes. Missed slots coalesce into one sync. The clock follows the current PC. Quiet hours accept two 24-hour times such as 22:00 and 06:00. They can span midnight. AC and unmetered requirements block new passes when Windows cannot confirm the requested conditions. These restrictions apply even to Sync now. They do not interrupt a running pass.
+
+Pause after pass blocks new work for 15 minutes, one hour, four hours or until local midnight. Clear timer removes the hold. Cancel & pause requests cancellation of the current worker and stops automatic passes until resumed. Already published Git commits remain. Interrupted operations reconcile on the next pass. Checks for returning folders run about every 15 seconds. Wait for operations to finish before unplugging storage.
+
+The shared queue allows 1–32 active profile syncs in the current app instance, default 4. Set limit applies immediately to future admissions. Higher priority goes first among queued profiles. Changing the limit does not interrupt existing work. Automatic retries start at the configured delay of 5–3600 seconds and back off. Manual only requires an explicit retry.
+
+Zero means unlimited. Nonzero KiB/s limits apply separately to direct HTTPS Git operations per profile. A temporary loopback relay forwards encrypted traffic to the configured endpoint and paces both directions. Git handles certificate validation and credentials. Other hosts, redirects to different hosts, SSH and upstream proxy configurations are outside this mode. Keep both limits at zero for those connections. Limits are approximate, can burst briefly and do not cover browser sign-in, provider APIs or local disk access.
 
 ### Sync indicators and connection details
 
@@ -67,7 +81,7 @@ For one-way sync, changes at the source take priority. GitDrive asks before over
 
 **Multiple folders.** In Backup only choose **Add folder** to select existing folders. The main folder maps directly to the repository root. Additional folders use their own names, so a file under Photos appears as Photos/trip.jpg. Names must be unique and separate from the primary folder’s entries. Sources cannot overlap. Missing additional folders stop the pass. Remove them from the list before changing modes. Removing a source leaves its data on the branch. Paths under Files beside the app move with it. External paths remain absolute, so check them after moving machines.
 
-**Timing.** Automatic uses watchers and regular scans. Every interval runs a full scan after 1 to 10,080 minutes and repeats while the profile runs. Restarting a profile restarts its timer. Manual only waits for **Sync now**, including after reconnecting or restarting. **Sync now** also bypasses the interval. Keep GitDrive running in the tray for scheduled passes. No Windows task or service is installed.
+**Timing.** Automatic uses watchers and regular scans. Every interval runs a full scan after 1 to 10,080 minutes and repeats while the profile runs. Restarting a profile restarts its timer unless catch-up is enabled. Manual only waits for **Sync now**, including after reconnecting or restarting. **Sync now** also bypasses the interval. Keep GitDrive running in the tray for scheduled passes. No Windows task or service is installed.
 
 **Scope.** Enter one relative folder per line, such as Photos/Trips. Include patterns narrow that selection further. For example, *.jpg selects JPEG files within the chosen folders. Leave either box blank for no restriction. Patterns follow the same matching rules as [Sync safety](#sync-safety). Exclusions take precedence. Unselected files stay in place on both sides, including during mirrors. The private Git cache can still contain the entire branch.
 
@@ -260,9 +274,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.14.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.14.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.15.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.15.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.14.0/GitDrive-1.14.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.14.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.15.0/GitDrive-1.15.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.15.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

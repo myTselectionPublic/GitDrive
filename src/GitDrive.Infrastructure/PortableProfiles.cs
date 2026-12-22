@@ -5,8 +5,8 @@ using GitDrive.Core;
 namespace GitDrive.Infrastructure;
 
 public sealed record DriveProfile(Guid Id, string Name, SyncProfile? Connection = null, bool Startup = false, bool AwaitingReview = false, SyncProfile? Draft = null,
-    bool Disabled = false, string Symbol = "", string Color = "#195ACA");
-public sealed record ProfileList(DriveProfile[] Profiles, bool SeparateIcons = false, int Version = 1);
+    bool Disabled = false, string Symbol = "", string Color = "#195ACA", DateTimeOffset? PausedUntil = null);
+public sealed record ProfileList(DriveProfile[] Profiles, bool SeparateIcons = false, int Version = 1, int Parallel = 4);
 
 // The desktop dispatcher owns mutations. Each worker receives an immutable connection snapshot.
 public sealed partial class PortableProfiles : IDisposable
@@ -86,6 +86,7 @@ public sealed partial class PortableProfiles : IDisposable
 
     private void Check(ProfileList catalog)
     {
+        if (catalog.Parallel is < 1 or > 32) throw new IOException("Use 1–32 simultaneous profiles.");
         var ids = new HashSet<Guid>();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in catalog.Profiles)
@@ -151,6 +152,8 @@ public sealed partial class PortableProfiles : IDisposable
 
     public void Rename(Guid id, string name) => Replace(Get(id) with { Name = name.Trim() });
     public void Startup(Guid id, bool enabled) => Replace(Get(id) with { Startup = enabled });
+    public void Parallelism(int count) => Save(List with { Parallel = count });
+    public void PauseUntil(Guid id, DateTimeOffset? end) => Replace(Get(id) with { PausedUntil = end });
     public void Icons(bool separate) => Save(List with { SeparateIcons = separate });
     public void Remove(Guid id) => Save(List with { Profiles = List.Profiles.Where(p => p.Id != id).ToArray() });
 
@@ -160,7 +163,7 @@ public sealed partial class PortableProfiles : IDisposable
         connection = Identify(connection);
         connection.Validate(Data);
         if (p.Connection is { } old && (old.RemoteUrl != connection.RemoteUrl || old.Branch != connection.Branch ||
-            !string.Equals(old.Folder, connection.Folder, StringComparison.OrdinalIgnoreCase)))
+            !string.Equals(Locate(old).Folder, connection.Folder, StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Use a new profile for another folder, repository or branch.");
         var updated = p with { Connection = connection, Draft = null, AwaitingReview = p.AwaitingReview && !start };
         if (updated != p) Replace(updated);

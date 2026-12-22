@@ -37,6 +37,9 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
     public void Validate(string dataDirectory, bool offline = false)
     {
         CheckSources(dataDirectory, offline);
+        if (Policy?.Rules is { } limits && (limits.UploadKiB != 0 || limits.DownloadKiB != 0) &&
+            !RemoteUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Transfer limits require a direct HTTPS repository. Set both to zero for SSH.");
         var httpsOrSsh = Uri.TryCreate(RemoteUrl, UriKind.Absolute, out var uri) &&
             uri.Scheme is "https" or "ssh" && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
             (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
@@ -97,7 +100,7 @@ public sealed class SyncSession : IDisposable
                   Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
             SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor };
-            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease };
+            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease, Limits = policy.Rules };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"), profile.Sources);
             Storage = new(dataDirectory, workspace, repository, content, state, filter);
             Recovery = new(repository, content, workspace, state, filter) { AllowRestore = policy.Mode == SyncMode.TwoWay };

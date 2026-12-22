@@ -7,6 +7,7 @@ namespace GitDrive.Infrastructure;
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
 public sealed partial class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null, string? credentialProvider = null) : ISyncRepository, IRepositoryMaintenance, IHistoryRepository
 {
+    internal RunRules? Limits { get; init; }
     internal SyncMonitor? Monitor { get; init; }
 
     private async Task<string> ReadProgressAsync(StreamReader reader, CancellationToken token)
@@ -299,6 +300,18 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true
         };
+        await using var limiter = arguments[0] is "fetch" or "push" or "ls-remote" &&
+            Limits is { } limits && (limits.UploadKiB > 0 || limits.DownloadKiB > 0)
+            ? new TransferLimiter(new Uri(remoteUrl), limits) : null;
+        if (limiter != null)
+        {
+            if (new[] { "https_proxy", "HTTPS_PROXY", "ALL_PROXY", "all_proxy" }.Any(k => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(k))))
+                throw new IOException("Direct HTTPS limits cannot be combined with a system proxy. Set both limits to zero.");
+            start.Environment.Remove("NO_PROXY");
+            start.Environment.Remove("no_proxy");
+            foreach (var item in new[] { "-c", "http.proxy=" + limiter.Address, "-c", "remote.origin.proxy=" + limiter.Address })
+                start.ArgumentList.Add(item);
+        }
         var hooks = Path.Combine(Path.GetDirectoryName(root)!, "disabled-hooks");
         foreach (var argument in new[] { "-c", $"core.hooksPath={hooks}", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never" }.Concat(arguments))
             start.ArgumentList.Add(argument);
@@ -318,7 +331,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         try { process.Start(); }
         catch (System.ComponentModel.Win32Exception exception) { throw new IOException("Git could not start. Extract the complete GitDrive package, including its tools folder. Source builds require Git for Windows.", exception); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(TimeSpan.FromMinutes(2));
+        deadline.CancelAfter(limiter == null ? TimeSpan.FromMinutes(2) : TimeSpan.FromHours(24));
         var writesIndex = arguments[0] is "reset" or "read-tree" or "add" or "commit" or "write-tree";
         using var drain = new CancellationTokenSource();
         var output = process.StandardOutput.ReadToEndAsync(drain.Token);

@@ -12,6 +12,7 @@ namespace GitDrive.Desktop;
 internal sealed class ProfileHost(PortableProfiles store, bool preview = false, string? launcher = null) : IDisposable
 {
     internal PortableProfiles Store { get; } = store;
+    internal TransferQueue Queue { get; } = new() { Limit = store.List.Parallel };
     private readonly Dictionary<Guid, MainWindow> windows = new();
     private readonly Dictionary<Guid, Forms.NotifyIcon> trays = new();
     private readonly DesktopIcons icons = new();
@@ -65,6 +66,8 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
         var imported = Store.ImportSettings(path, restore);
         if (restore)
         {
+            try { if (!preview && Shortcut.Apply()) Shortcut.Apply(false); }
+            catch (Exception ex) { System.Windows.MessageBox.Show("Settings restored. Check the Windows Startup shortcut. " + ex.Message, "GitDrive"); }
             await StopForShutdownAsync();
             System.Windows.Application.Current.Shutdown();
             return;

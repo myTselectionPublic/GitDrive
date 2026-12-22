@@ -52,6 +52,7 @@ Interpret `max` as macOS. Initial architecture and prototype decisions below are
 | R38 | 1.13 PortableApps distribution | Preserve the regular ZIP. Package a clean self-contained Windows x64 release as GitDrivePortable with PortableApps.com Format 3.9 metadata, scaled icons, root launcher, help and source. Put all default mutable state under Data. Protect the rest of the package against sync roots. Use the official installer builder to produce a separate .paf.exe. Verify relocation and bundled tools. |
 | R39 | 1.13.1 download publication | Render the seven gallery screens with synthetic packaged profiles. Link both Windows assets directly from the site and README. Verify the release digests, deploy Pages from main and check live content. |
 | R40 | 1.14.0 · Portable profiles and removable drives | Add catalog-only exports, paused imports and restore, first-open settings backups, appearance and enable controls. Resolve portable paths, identify external Windows volumes and check availability before scanning, publishing and applying. Keep host credentials separate. |
+| R41 | 1.15.0 · Scheduling and transfer controls | Store per-profile calendar and event rules, optional catch-up, quiet hours, power and cost gates, pause deadlines, retry delays and priority. Share a bounded priority queue in the desktop host. Pace direct Git HTTPS through an endpoint-restricted loopback relay only when explicitly enabled. Keep scheduling in process and the repository format unchanged. |
 
 ## Rebuild prompt
 

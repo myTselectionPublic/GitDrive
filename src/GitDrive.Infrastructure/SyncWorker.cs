@@ -17,6 +17,26 @@ public sealed class SyncWorker : IAsyncDisposable
     private volatile bool offline;
     private int forceFull;
     private int requested;
+    public TransferQueue? Queue { get; init; }
+    public Func<string?>? Restriction { get; init; }
+    public string? ScheduleFile { get; init; }
+    public bool AtLaunch { get; init; }
+    public bool DriveReturned { get; init; }
+    private long pauseTicks;
+    public void PauseUntil(DateTimeOffset? end)
+    {
+        Interlocked.Exchange(ref pauseTicks, end?.UtcTicks ?? 0);
+        NotifyChange();
+    }
+    private sealed record ScheduleState(DateTimeOffset LastRun);
+    private string? Blocked(RunRules rules)
+    {
+        var ticks = Interlocked.Read(ref pauseTicks);
+        if (ticks > DateTimeOffset.UtcNow.UtcTicks)
+            return $"Paused until {new DateTimeOffset(ticks, TimeSpan.Zero).LocalDateTime:g}";
+        if (rules.Quiet(DateTime.Now)) return $"Quiet hours until {rules.QuietTo}";
+        return Restriction?.Invoke();
+    }
     private Task? loop;
     private TaskCompletionSource<Guid?>? decision;
     public void Review(Guid? approval) => Volatile.Read(ref decision)?.TrySetResult(approval);
@@ -79,7 +99,10 @@ public sealed class SyncWorker : IAsyncDisposable
 
     public void SetConnectivity(bool available)
     {
+        var returned = offline && available;
         offline = !available;
+        if (returned && engine.Policy.Timing != SyncTiming.Manual && engine.Policy.Rules?.OnReconnect == true)
+            Interlocked.Exchange(ref requested, 1);
         NotifyChange();
     }
 
@@ -94,7 +117,33 @@ public sealed class SyncWorker : IAsyncDisposable
         var timing = engine.Policy.Timing;
         var automatic = timing == SyncTiming.Automatic;
         var period = TimeSpan.FromMinutes(engine.Policy.IntervalMinutes);
-        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var rules = engine.Policy.Rules ?? new RunRules();
+        var manual = timing == SyncTiming.Manual;
+        var calendar = timing == SyncTiming.Calendar;
+        var events = timing == SyncTiming.Events;
+        var scheduled = calendar || timing == SyncTiming.Interval;
+        var now = DateTime.Now;
+        var next = calendar ? rules.Next(now) : now + period;
+        if (!manual && (AtLaunch && rules.AtStartup || DriveReturned && rules.OnDrive)) Interlocked.Exchange(ref requested, 1);
+        if (scheduled && ScheduleFile != null && rules.CatchUp)
+        {
+            try
+            {
+                if (File.Exists(ScheduleFile))
+                {
+                    var last = (await JsonFiles.ReadAsync<ScheduleState>(ScheduleFile, stop.Token)).LastRun.LocalDateTime;
+                    if (last < now) next = calendar ? rules.Next(last) : last + period;
+                }
+                else await JsonFiles.WriteAsync(ScheduleFile, new ScheduleState(DateTimeOffset.Now), stop.Token);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                StatusChanged?.Invoke(new("Cannot read the last scheduled run. Using the next slot.", Category: "Waiting"));
+            }
+        }
+        var held = false;
+        string? waiting = null;
         var failures = 0;
         Guid? approval = null;
         var lastFull = System.Diagnostics.Stopwatch.StartNew();
@@ -107,23 +156,45 @@ public sealed class SyncWorker : IAsyncDisposable
                 Monitor.Reset();
                 if (offline || suspended)
                 {
+                    held = true;
+                    waiting = null;
                     StatusChanged?.Invoke(new(suspended ? "Waiting for resume" : "Offline • waiting for network",
                         IsError: !suspended, Offline: !suspended));
                     await urgent.WaitAsync(idle.Token);
                     continue;
                 }
-                if (!automatic && Interlocked.Exchange(ref requested, 0) == 0)
+                var reasonToWait = Blocked(rules);
+                if (reasonToWait != null)
                 {
-                    var remaining = timing == SyncTiming.Manual ? Timeout.InfiniteTimeSpan : period - elapsed.Elapsed;
-                    if (timing == SyncTiming.Manual || remaining > TimeSpan.Zero)
-                    {
-                        if (failures == 0) StatusChanged?.Invoke(new(timing == SyncTiming.Manual ? "Manual only · use Sync now" :
-                            $"Scheduled · next sync at {DateTime.Now + remaining:g}", Category: "Waiting"));
-                        await urgent.WaitAsync(remaining, idle.Token);
-                        continue;
-                    }
+                    held = true;
+                    if (waiting != reasonToWait) StatusChanged?.Invoke(new(reasonToWait, Category: "Waiting"));
+                    waiting = reasonToWait;
+                    await urgent.WaitAsync(TimeSpan.FromSeconds(10), idle.Token);
+                    continue;
                 }
-                elapsed.Restart();
+                now = DateTime.Now;
+                if (held && !rules.CatchUp && next <= now) next = calendar ? rules.Next(now) : now + period;
+                held = false;
+                if (!automatic && Volatile.Read(ref requested) == 0 && (manual || events || now < next))
+                {
+                    var message = events ? "Waiting for a sync trigger" : manual ? "Manual only · use Sync now" : $"Scheduled · next sync at {next:g}";
+                    if (waiting != message && failures == 0) StatusChanged?.Invoke(new(message, Category: "Waiting"));
+                    waiting = message;
+                    await urgent.WaitAsync(manual || events ? TimeSpan.FromMinutes(1) :
+                        TimeSpan.FromSeconds(Math.Clamp((next - now).TotalSeconds, 0.1, 60)), idle.Token);
+                    continue;
+                }
+                waiting = null;
+                using var queueWait = CancellationTokenSource.CreateLinkedTokenSource(idle.Token, stop.Token);
+                if (Queue != null) StatusChanged?.Invoke(new("Waiting for sync slot", Category: "Waiting"));
+                var slot = Queue == null ? null : await Queue.EnterAsync(rules.Priority, queueWait.Token);
+                if (idle.IsCancellationRequested || offline || suspended || Blocked(rules) != null)
+                {
+                    slot?.Dispose();
+                    continue;
+                }
+                Interlocked.Exchange(ref requested, 0);
+                if (scheduled) next = calendar ? rules.Next(DateTime.Now) : DateTime.Now + period;
                 if (recovering)
                 {
                     StatusChanged?.Invoke(new("Recovering interrupted sync with a fresh scan", Category: "Recovery"));
@@ -149,6 +220,8 @@ public sealed class SyncWorker : IAsyncDisposable
                     approval = null;
                     var full = !automatic || Interlocked.Exchange(ref forceFull, 0) != 0 || lastFull.Elapsed >= interval || failures != 0;
                     var result = await engine.SyncAsync(stop.Token, once, incremental: !full);
+                    if (ScheduleFile != null && scheduled)
+                        await JsonFiles.WriteAsync(ScheduleFile, new ScheduleState(DateTimeOffset.Now), stop.Token);
                     if (full) lastFull.Restart();
                     failures = 0;
                     StatusChanged?.Invoke(new(result.Conflicts > 0 ? $"Synced · {result.Conflicts} conflict(s) preserved" : "Everything is up to date", Result: result));
@@ -156,6 +229,8 @@ public sealed class SyncWorker : IAsyncDisposable
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
                 catch (ReviewRequiredException exception)
                 {
+                    slot?.Dispose();
+                    slot = null;
                     var wait = new TaskCompletionSource<Guid?>(TaskCreationOptions.RunContinuationsAsynchronously);
                     Volatile.Write(ref decision, wait);
                     StatusChanged?.Invoke(new(exception.Message, true, Review: exception.Review));
@@ -166,19 +241,26 @@ public sealed class SyncWorker : IAsyncDisposable
                 }
                 catch (Exception exception)
                 {
+                    slot?.Dispose();
+                    slot = null;
                     failures = Math.Min(failures + 1, 6);
-                    var retry = TimeSpan.FromSeconds(Math.Min(300, 5 * Math.Pow(2, failures)));
+                    var retry = TimeSpan.FromSeconds(Math.Min(Math.Max(300, rules.RetrySeconds), rules.RetrySeconds * Math.Pow(2, failures - 1)));
                     var disconnected = offline ||
                         new[] { "could not resolve", "network is unreachable", "failed to connect", "could not connect" }
                             .Any(part => exception.Message.Contains(part, StringComparison.OrdinalIgnoreCase));
                     Monitor.Report(new(""));
                     var locked = SafeFileSystem.SharingError(exception);
                     var reason = locked ? "File busy or inaccessible. Close other editors or check permissions. " : "";
-                    StatusChanged?.Invoke(new(reason + exception.Message, IsError: true, RetryAt: automatic ? DateTimeOffset.UtcNow + retry : null,
+                    StatusChanged?.Invoke(new(reason + exception.Message, IsError: true, RetryAt: !manual ? DateTimeOffset.UtcNow + retry : null,
                         Offline: disconnected, Category: exception is SpaceException ? "LowSpace" : locked ? "Locked" : null));
-                    if (automatic) await urgent.WaitAsync(retry, idle.Token);
+                    if (!manual)
+                    {
+                        await urgent.WaitAsync(retry, idle.Token);
+                        Interlocked.Exchange(ref requested, 1);
+                    }
                     continue;
                 }
+                finally { slot?.Dispose(); }
                 if (!automatic) continue;
                 // Bound automatic push frequency and back off errors even during event storms.
                 await Task.Delay(TimeSpan.FromSeconds(10), idle.Token);

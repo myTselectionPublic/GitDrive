@@ -29,6 +29,7 @@ public partial class MainWindow
 
     private void WirePolicy()
     {
+        WireSchedule();
         options.Direction.SelectionChanged += (_, _) => DescribePolicy();
         options.Timing.SelectionChanged += (_, _) => DescribePolicy();
         options.AddSource.Click += (_, _) =>
@@ -62,6 +63,7 @@ public partial class MainWindow
 
     private void LoadPolicy()
     {
+        LoadSchedule();
         options.Direction.SelectedIndex = (int)policy.Mode;
         options.Timing.SelectedIndex = (int)policy.Timing;
         options.Minutes.Text = policy.IntervalMinutes.ToString();
@@ -89,6 +91,8 @@ public partial class MainWindow
         }) + (options.Timing.SelectedIndex switch
         {
             1 => " The first run waits one interval. Sync now runs immediately.",
+            4 => " Choose triggers in Schedule & limits.",
+            3 => " Set local times in Schedule & limits.",
             2 => " Only Sync now starts a pass.",
             _ => " File changes trigger sync and periodic scans check for missed changes."
         });
@@ -105,7 +109,7 @@ public partial class MainWindow
             if (options.Timing.SelectedIndex == (int)SyncTiming.Interval && !int.TryParse(options.Minutes.Text, out minutes))
                 throw new ArgumentException("Enter a whole number of minutes.");
             var next = new SyncPolicy((SyncMode)options.Direction.SelectedIndex, (SyncTiming)options.Timing.SelectedIndex,
-                minutes, options.PreviewSync.IsChecked == true, options.Includes.Text, options.SelectedFolders.Text);
+                minutes, options.PreviewSync.IsChecked == true, options.Includes.Text, options.SelectedFolders.Text, ReadSchedule());
             var roots = options.SourceList.Items.Cast<BackupFolder>().ToArray();
             var updated = (saved ?? new SyncProfile("https://example.invalid/setup", "gitdrive",
                 ResolveFolder(options.FolderBox.Text.Trim()))) with { Policy = next, Sources = roots };

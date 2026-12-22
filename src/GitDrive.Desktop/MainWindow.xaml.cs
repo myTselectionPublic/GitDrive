@@ -133,6 +133,7 @@ public partial class MainWindow : Window
             System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
             Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
         }
+        if (host != null && smokeOutput == null) driveTimer.Start();
         Closing += OnClosing;
         var loaded = false;
         Loaded += async (_, _) =>
@@ -180,7 +181,8 @@ public partial class MainWindow : Window
                     SaveVisual((FrameworkElement)popupWindow.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, name + ".png"));
                 }
                 Capture(options.Connection, "connection");
-                progressTimer.Stop();
+                driveTimer.Stop();
+        progressTimer.Stop();
                 Record(SyncEventKind.Completed, new(128, 0, DateTimeOffset.UtcNow));
                 Record(SyncEventKind.Started);
                 options.CurrentTransfer.Text = "Preparing upload   42%   6.40 MB/s   ~11s left   Maps/trail-map.tif";
@@ -195,6 +197,7 @@ public partial class MainWindow : Window
                 options.PreviewSync.IsChecked = true;
                 options.SourceList.Items.Add(new BackupFolder("Photos", @"C:\Projects\Photos"));
                 Capture(options.SyncOptions, "sync-options");
+                Capture(options.Schedule, "schedule");
                 LoadPolicy();
                 if (options.Queue.Items.Count != 3 || options.Events.Items.Count < 2)
                     throw new InvalidOperationException("Missing sync activity.");
@@ -317,7 +320,7 @@ public partial class MainWindow : Window
                 UpdateControls();
                 var imported = host?.Store.Get(ProfileId).AwaitingReview == true;
                 if (imported) options.ConnectionHint.Text = "Imported profile. Check the original folder and account before resuming.";
-                if (!noStart) await StartAsync();
+                if (!noStart) await StartAsync(atLaunch: true);
                 else
                 {
                     options.StartButton.Content = "Resume syncing";
@@ -360,6 +363,16 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (!popup.LocationSummary.Text.Contains(store.Data) || !popup.EnabledProfile.IsChecked.GetValueOrDefault())
             throw new IOException("Portability page did not inspect the current profile.");
+        popup.LocationSummary.Text = "PortableApps   ·   " + sample.VersionText.Text +
+            @"   ·   124 GB free
+Settings    E:\PortableApps\GitDrivePortable\Data\profiles.json
+Data    E:\PortableApps\GitDrivePortable\Data\GitDriveData
+Folder    E:\PortableApps\GitDrivePortable\Data\Files\Field notes
+External folders    0";
+        popup.PortableStatus.Text = "Folders available. Check sign-in when moving to another computer.";
+        popup.ProfileSymbol.SelectedIndex = 1;
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "portability.png"));
         Click(popup.BackupSettings);
         if (!Directory.EnumerateFiles(store.BackupDirectory, "profiles-*.json").Any())
             throw new IOException("Manual settings backup failed.");
@@ -373,6 +386,18 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (sample.Running || store.Get(sample.ProfileId).Connection?.Policy != new SyncPolicy(SyncMode.Backup, SyncTiming.Interval, 43, true, "*.txt"))
             throw new IOException("Sync options did not persist for the paused profile. " + popup.PolicyHint.Text);
+        popup.Tabs.SelectedItem = popup.Schedule;
+        popup.ScheduleTiming.SelectedIndex = (int)SyncTiming.Calendar;
+        popup.CalendarSlots.Text = "Mon,Fri 17:30";
+        popup.CatchUp.IsChecked = true;
+        popup.Priority.SelectedIndex = 2;
+        Click(popup.ApplySchedule);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (store.Get(sample.ProfileId).Connection?.Policy is not
+            { Timing: SyncTiming.Calendar, Rules: { Times: "Mon,Fri 17:30", CatchUp: true, Priority: 2 } })
+            throw new IOException("Calendar controls did not persist. " + popup.PolicyHint.Text);
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "schedule.png"));
         popup.Tabs.SelectedItem = popup.Storage;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (sample.inspection is not StoragePage || !sample.Busy)
@@ -490,7 +515,7 @@ public partial class MainWindow : Window
         await StartAsync();
         if (Running && options.IsVisible) { options.Hide(); ShowWindow(); }
     }
-    private async Task StartAsync()
+    private async Task StartAsync(bool atLaunch = false, bool driveReturned = false)
     {
         if (worker is not null || changing || exiting) return;
         changing = true;
@@ -503,7 +528,7 @@ public partial class MainWindow : Window
                 throw new IOException("Enable this profile in Options → Portability before resuming.");
             var interval = profile.PollSeconds;
             if (host is not null && saved is not null && File.Exists(Path.Combine(dataDirectory, "binding.json")) && !Directory.Exists(profile.Folder))
-                throw new IOException("Restore the missing profile folder before syncing.");
+                throw new DirectoryNotFoundException("Waiting for the missing profile folder before syncing.");
             host?.Store.EnsureAvailable(profile, !File.Exists(Path.Combine(dataDirectory, "binding.json")));
             session = new SyncSession(profile, dataDirectory);
             if (host != null) session.Engine.CheckAvailability = () => host.Store.EnsureAvailable(profile);
@@ -511,7 +536,15 @@ public partial class MainWindow : Window
             await SaveConnectionAsync(profile, start: true);
             saved = profile;
             options.FolderBox.Text = profile.Folder;
-            worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage, profile.Sources);
+            worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage, profile.Sources)
+            {
+                Queue = host?.Queue, AtLaunch = atLaunch, DriveReturned = driveReturned,
+                ScheduleFile = Path.Combine(dataDirectory, "schedule.json"),
+                Restriction = () => RunRestriction(profile.Policy?.Rules)
+            };
+            driveWaiting = false;
+            if (host?.Store.Get(ProfileId).PausedUntil is { } until && until > DateTimeOffset.UtcNow)
+                worker.PauseUntil(until);
             var active = worker;
             worker.StatusChanged += status => Dispatcher.BeginInvoke(() =>
             {
@@ -543,6 +576,12 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
+            if (worker != null)
+            {
+                await worker.DisposeAsync();
+                worker = null;
+            }
+            if (exception is DirectoryNotFoundException && saved != null) driveWaiting = true;
             review = null;
             options.Safety.Header = "Sync safety";
             SyncButton.Content = "Sync now";
@@ -1018,7 +1057,7 @@ public partial class MainWindow : Window
         if (running.HasValue || worker is null)
             SetIndicator(DesktopIcons.ForStatus(status, running == true, saved is not null));
         if (status.Category == "Waiting")
-            SummaryText.Text = $"{DirectionLabel}. Use Sync now to run immediately.";
+            SummaryText.Text = $"{DirectionLabel}. See Schedule & limits for run conditions.";
         else if (status.Offline && !status.RetryAt.HasValue) SummaryText.Text = "Sync will resume when the network returns.";
         else if (status.IsError) SummaryText.Text = worker is null ? "Your local files are retained. Update the connection and resume syncing." : policy.Timing == SyncTiming.Manual ? "Use Sync now to try again." : "Your local files are retained. GitDrive will retry automatically.";
         else if (worker is null && saved is not null && status.Result is null)
@@ -1103,6 +1142,7 @@ public partial class MainWindow : Window
     {
         if (exiting) return;
         exiting = true;
+        driveTimer.Stop();
         progressTimer.Stop();
         System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
