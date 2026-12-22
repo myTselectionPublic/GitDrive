@@ -24,7 +24,7 @@ $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hi
 if ($process.ExitCode) { throw 'UI render failed' }
 ```
 
-Inspect the images for personal details before copying them. Keep only the seventeen public renders below in `site/assets/`. The sidebar logo comes from `src/GitDrive.Desktop/Assets/GitDrive.svg`.
+Inspect the images for personal details before copying them. Keep only the nineteen public renders below in `site/assets/`. The sidebar logo comes from `src/GitDrive.Desktop/Assets/GitDrive.svg`.
 
 | Smoke output | Public name |
 | --- | --- |
@@ -33,6 +33,8 @@ Inspect the images for personal details before copying them. Keep only the seven
 | dashboard-dark.png | dashboard-dark.png |
 | timeline.png | timeline.png |
 | issues.png | issues.png |
+| browser.png | browser.png |
+| performance.png | performance.png |
 | updates.png | updates.png |
 | capacity.png | capacity.png |
 | create-repository-github.png | setup.png |

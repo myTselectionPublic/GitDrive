@@ -26,15 +26,17 @@
           <h1>Your files,<br><span>backed by Git.</span></h1>
           <p>Work in a familiar Windows folder. GitDrive syncs changes to your own Git repository and brings back earlier versions when you need them.</p>
           <div class="actions">
-            <a class="primary" href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.21.0/GitDrive-1.21.0-win-x64.zip">Download ZIP ↓</a>
-            <a class="secondary" href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.21.0/GitDrivePortable_1.21.0_English.paf.exe">PortableApps installer ↓</a>
+            <a class="primary" href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.23.1/GitDrive-1.23.1-win-x64.zip">Download ZIP ↓</a>
+            <a class="secondary" href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.23.1/GitDrivePortable_1.23.1_English.paf.exe">PortableApps installer ↓</a>
           </div>
-          <small><a href="https://github.com/myTselectionPublic/GitDrive/releases/tag/1.21.0">Release 1.21.0 &amp; checksums</a> · Unsigned preview · Windows x64</small>
+          <small><a href="https://github.com/myTselectionPublic/GitDrive/releases/tag/1.23.1">Release 1.23.1 &amp; checksums</a> · Unsigned preview · Windows x64</small>
         </div>
         <figure>
           <div class="screen"><a id="zoom" href="assets/overview.png"><img id="shot" src="assets/overview.png" width="784" height="571" alt="GitDrive reporting a successful sync for a sample Windows folder"></a></div>
           <div class="tabs" aria-label="App screenshots" role="group">
             <a href="assets/overview.png" aria-current="true" data-alt="GitDrive reporting a successful sync for a sample Windows folder">Overview</a>
+            <a href="assets/browser.png" data-alt="Repository browser with account verification, namespace selection and storage branch checks">Repository browser</a>
+            <a href="assets/performance.png" data-alt="Performance options for parallel hashing, full verification and compression">Performance</a>
             <a href="assets/dashboard.png" data-alt="All profiles with group controls, planned transfers and individual profile actions">All profiles</a>
             <a href="assets/dashboard-dark.png" data-alt="Personal and Work profiles in the dark theme">Dark mode</a>
             <a href="assets/timeline.png" data-alt="Activity filtered by filename across profiles">Activity</a>
@@ -59,8 +61,8 @@
     <section class="wrap block" id="start">
       <div class="label">Quick start</div><h2>From download to first sync</h2>
       <ol>
-        <li><h3>Choose a package</h3><p>Extract the <a href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.21.0/GitDrive-1.21.0-win-x64.zip">portable ZIP</a> and run <code>GitDrive.Desktop.exe</code>. Keep the tools folder beside it. For the PortableApps menu, use the <a href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.21.0/GitDrivePortable_1.21.0_English.paf.exe">.paf.exe installer</a> and launch GitDrive Portable.</p></li>
-        <li><h3>Pick a repository</h3><p>Create a private repository on GitHub, GitLab or Codeberg. For an existing Git host, enter its HTTPS or SSH URL and choose an empty <code>gitdrive</code> branch.</p></li>
+        <li><h3>Choose a package</h3><p>Extract the <a href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.23.1/GitDrive-1.23.1-win-x64.zip">portable ZIP</a> and run <code>GitDrive.Desktop.exe</code>. Keep the tools folder beside it. For the PortableApps menu, use the <a href="https://github.com/myTselectionPublic/GitDrive/releases/download/1.23.1/GitDrivePortable_1.23.1_English.paf.exe">.paf.exe installer</a> and launch GitDrive Portable.</p></li>
+        <li><h3>Pick a repository</h3><p>Open <strong>Options → Repository browser</strong> to find or create a repository on GitHub, GitLab, Codeberg, Gitea or Forgejo. You can also enter an HTTPS or SSH URL. Check the dedicated <code>gitdrive</code> branch before connecting.</p></li>
         <li><h3>Choose a folder</h3><p>Start with a few test files. GitDrive uploads existing files, pulls remote changes and keeps syncing in the tray when you close the window.</p></li>
       </ol>
     </section>
@@ -69,6 +71,7 @@
         <div>
           <div class="label">Storage format v2</div><h2>Open your files directly in Git.</h2>
           <p>Files up to 80 MB keep their names and paths. Larger files stay whole in Explorer. In Git, they become gzip archives split into parts of at most 50 MB.</p>
+          <p>In <strong>Options → Performance</strong>, check scan speeds, set the verification interval and choose how much to compress new archives.</p>
           <p>Open <strong>Options → Storage → Capacity</strong> to compare profiles, check available space and estimate upcoming uploads.</p>
           <p>The branch includes a PowerShell recovery script, so you can rebuild large files without GitDrive.</p>
           <a href="https://github.com/myTselectionPublic/GitDrive/blob/main/src/GitDrive.Infrastructure/Recovery/RECOVERY.md">Read the recovery guide →</a>
@@ -97,7 +100,7 @@
         <details><summary>Can I back up existing folders?</summary><p>Choose Backup only in Options → Sync &amp; backup. Add folders in place, filter files and run manually or on an interval. Backup keeps branch-only files. Mirrors ask before deleting or replacing destination files.</p></details>
         <details><summary>Does private mean encrypted?</summary><p>GitDrive does not encrypt file names or contents end to end. Control access on your Git host. Deletions sync across devices, so keep an independent backup.</p></details>
         <details><summary>Can I manage several repositories at once?</summary><p>Open <strong>All profiles</strong> from a profile window or the tray to see transfers, search recent activity and pause the group. Resume all leaves individually paused profiles stopped. Choose Preferences to set the theme, text size and quiet hours.</p></details>
-        <details><summary>How do I update GitDrive?</summary><p>Back up your portable data and exit GitDrive before upgrading. In version 1.21.0 you can use <strong>Options → Updates</strong> to check GitHub for releases and verify downloads. The ZIP edition keeps the previous application files for rollback. For PortableApps, run the downloaded installer and select your existing location. <a href="https://github.com/myTselectionPublic/GitDrive/blob/main/docs/GUIDE.md#portable-updates-and-maintenance">Read the update guide →</a></p></details>
+        <details><summary>How do I update GitDrive?</summary><p>Back up your portable data and exit GitDrive before upgrading. Use <strong>Options → Updates</strong> to check GitHub for releases and verify downloads. The ZIP edition keeps the previous application files for rollback. For PortableApps, run the downloaded installer and select your existing location. <a href="https://github.com/myTselectionPublic/GitDrive/blob/main/docs/GUIDE.md#portable-updates-and-maintenance">Read the update guide →</a></p></details>
         <details><summary>What if a file is busy?</summary><p>Open <strong>Options → Sync issues</strong>, close the editor or wait for the copy to finish, then choose Retry selected. GitDrive checks the entire profile before publishing changes.</p></details>
         <details><summary>Where does the portable app keep its settings?</summary><p>GitDrive saves connections in <code>profiles.json</code> and private state in <code>GitDriveData</code> beside the executable in the ZIP edition. PortableApps keeps these under <code>Data</code>. Use Options → Profiles &amp; connection to import an older AppData profile or run several repositories at once. Credentials stay in Windows credential storage.</p></details>
         <details><summary>How much space do I need?</summary><p>Allow for a full local folder, private checkout, backups and a separate history cache. Check hosting quotas, including <a href="https://docs.codeberg.org/getting-started/faq/">Codeberg’s usage guidance</a>, before uploading.</p></details>

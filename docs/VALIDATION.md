@@ -11,7 +11,14 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 
 ## Version 1.23.1
 
-Verified the README link against the macOS project's GitHub page and checked the Windows threshold and split gzip description against protocol v2. No cross-app synchronization test or package rebuild was performed for this documentation patch.
+Verified the README link against the macOS project's GitHub page and checked the Windows threshold and split gzip description against protocol v2. Cross-app synchronization remains untested.
+
+Published 1.23.1 as the latest Windows release and verified remote tags 1.22.0, 1.23.0 and 1.23.1. Both relocated packages passed the bundled tool, local sync, UI and missing-tool tests. The release build had zero warnings. Both public download links returned HTTP 200 after redirects and GitHub asset digests matched local SHA-256 values. All 19 gallery images matched the packaged sample renders. Verified image decoding, selection, zoom links and page width in Edge at 320, 390, 768, 1024 and 1440 pixels.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-1.23.1-win-x64.zip | 7DD90DCD101B1E7697FB879AD82E7A790DF8FBD553948DD009B9CEC9E0863095 |
+| GitDrivePortable_1.23.1_English.paf.exe | 3B3A130F180C351E5863BCDD0BC61C0658FFA3AEB0F70FE16014019F2A7AAABC |
 
 ## Version 1.23.0
 

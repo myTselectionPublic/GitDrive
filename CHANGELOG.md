@@ -4,6 +4,7 @@ Each completed change set is summarized here, validated and committed to Git. Ve
 
 ## 1.23.1
 
+- Publish both Windows downloads and refresh the 19-image gallery with Repository browser and Performance. Verified both packages after relocation, public links and SHA-256 digests.
 - Link to the independent macOS alternative and explain why large files may be incompatible. Verified the project link and documented storage differences. Cross-app sync remains untested.
 
 ## 1.23.0
