@@ -5,7 +5,7 @@ using GitDrive.Core;
 namespace GitDrive.Infrastructure;
 
 /// <summary>Git CLI adapter. Every destructive Git operation is confined to an owned, private cache.</summary>
-public sealed class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null, string? credentialProvider = null) : ISyncRepository, IRepositoryMaintenance
+public sealed partial class GitRepository(string root, string remoteUrl, string branch, string? gitUsername = null, ObjectStore? contentStore = null, string? credentialProvider = null) : ISyncRepository, IRepositoryMaintenance, IHistoryRepository
 {
     private bool initialized;
     private bool refreshed;
@@ -79,10 +79,15 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
             await RunAsync(["reset", "--hard", remoteHead], cancellationToken);
             return new() { IsUninitialized = true };
         }
-        var version = RepositoryLayout.ValidateTree(tree.Output);
-        var paths = tree.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(line => line[(line.IndexOf('\t') + 1)..]).ToHashSet(StringComparer.Ordinal);
+        return await CheckoutAsync(remoteHead, tree.Output, cancellationToken);
+    }
+
+    private async Task<Manifest> CheckoutAsync(string revision, string treeOutput, CancellationToken cancellationToken)
+    {
+        var version = RepositoryLayout.ValidateTree(treeOutput);
+        var paths = treeOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(line => line[(line.IndexOf('\t') + 1)..]).ToHashSet(StringComparer.Ordinal);
         ClearUnwantedFiles(paths);
-        await RunAsync(["reset", "--hard", "FETCH_HEAD"], cancellationToken);
+        await RunAsync(["reset", "--hard", revision], cancellationToken);
         var manifest = await JsonFiles.ReadAsync<Manifest>(Path.Combine(root, RepositoryLayout.ReadableManifest), cancellationToken);
         manifest.Validate();
         if (manifest.Version != version) throw new InvalidDataException("The manifest version does not match the repository layout.");
@@ -106,13 +111,16 @@ public sealed class GitRepository(string root, string remoteUrl, string branch, 
         return actual;
     }
 
-    public async Task<bool> PublishAsync(Manifest manifest, CancellationToken cancellationToken)
+    public Task<bool> PublishAsync(Manifest manifest, CancellationToken cancellationToken) =>
+        PublishSnapshotAsync(manifest, $"GitDrive: synchronize {manifest.Files.Count} file(s)", cancellationToken);
+
+    private async Task<bool> PublishSnapshotAsync(Manifest manifest, string message, CancellationToken cancellationToken)
     {
         await StageSnapshotAsync(manifest, cancellationToken);
         var difference = await RunAsync(["diff", "--cached", "--quiet"], cancellationToken, allowFailure: true);
         if (difference.Code == 0) return true;
         if (difference.Code != 1) throw new IOException("Could not inspect staged Git changes.");
-        await RunAsync(["commit", "-m", $"GitDrive: synchronize {manifest.Files.Count} file(s)"], cancellationToken);
+        await RunAsync(["commit", "-m", message], cancellationToken);
         var pushed = await RunAsync(["push", "--porcelain", "origin", $"HEAD:refs/heads/{branch}"], cancellationToken, allowFailure: true);
         if (pushed.Code == 0) return true;
         var detail = pushed.Output + pushed.Error;

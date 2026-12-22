@@ -34,6 +34,7 @@ Interpret `max` as macOS. Initial architecture and prototype decisions below are
 | R20 | Start at boot and keep GitDrive portable | Interpret boot as interactive Windows sign-in. Offer an unchecked per-profile startup option using an owned user Startup shortcut with --background and quoted --data-dir. Remove it on opt-out. Support portable.txt beside the executable and prefer explicit profile paths. Never package personal state. |
 | R21 | Support Codeberg | Support existing URLs and personal codeberg.org repository creation with Forgejo GCM OAuth, usage guidance, private default, verified account/owner/URL/visibility and automatic connection. Keep other provider and URL paths. |
 | R22 | Release 1.5.0, safety and exclusions | Implement configurable deletion, suspicious overwrite, extension and volume reviews, durable pause and one-shot approval. Preserve excluded copies on both sides. Retain portable deployment. |
+| R23 | Release 1.6.0, portable recovery | Provide per-path versions, recently deleted files (30 days), preview, independent export and date/time or single-file restore. Preserve later commits, excluded files and unrelated pending edits. Protect local contents with verified private backups. |
 
 ## Rebuild prompt
 

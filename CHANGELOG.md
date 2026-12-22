@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.6.0
+
+- Browse storage-branch snapshots, file versions by path and deletions within 30 days. Preview UTF-8 text and export verified files, including large archives.
+- Review single-file and point-in-time restores, retain verified local backups, check branch and local changes, and use normal forward commits.
+
 ## 1.5.0
 
 - Pause sync for review before mass deletions, high-entropy overwrites, widespread extension changes or large batches. Require fresh approval when files change.

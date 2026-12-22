@@ -2,13 +2,13 @@
 
 A Windows x64 desktop preview that synchronizes an ordinary folder with a Git repository. Ordinary files keep their original names and paths in Git and remain usable without GitDrive. Only files larger than 80 MB use split gzip archives under `.gitdrive/`.
 
-**Implemented:** automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, GitHub/GitLab/Codeberg repository creation with browser sign-in and automatic connection, local state re-initialization, reviewed storage-branch history removal, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
+**Implemented:** history browsing, recently deleted files, reviewed recovery, safety checks, exclusions, automatic add/edit/delete synchronization, downloads from other devices, conflict copies, offline retry, streaming compression and splitting, integrity verification, per-profile Git accounts, GitHub/GitLab/Codeberg repository creation with browser sign-in and automatic connection, local state re-initialization, reviewed storage-branch history removal, pause/resume, a tray icon, and a WPF settings/activity window. The portable core is separate from the Windows interface.
 
-**Preview boundaries:** files are fully downloaded; this is a folder, not a virtual filesystem or files-on-demand provider. There is no installer, Explorer overlay, version-history UI or mobile application yet. New-repository onboarding delegates browser sign-in to the provider CLI or Git Credential Manager; manual GitHub connections retain Git Credential Manager. Use a test folder and a dedicated storage branch while evaluating it. Automated synchronization tests use local Git remotes and simulated provider responses; hosted authorization/creation still needs manual validation with your account.
+**Preview boundaries:** files are fully downloaded; this is a folder, not a virtual filesystem or files-on-demand provider. There is no installer, Explorer overlay or mobile application yet. New-repository onboarding delegates browser sign-in to the provider CLI or Git Credential Manager; manual GitHub connections retain Git Credential Manager. Use a test folder and a dedicated storage branch while evaluating it. Automated synchronization tests use local Git remotes and simulated provider responses; hosted authorization/creation still needs manual validation with your account.
 
 ## Run
 
-The current preview is **v1.5.0**, using readable repository storage (protocol v2). Extract the complete `artifacts/v1.5.0/GitDrive-1.5.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. The extracted preview is also at `artifacts/v1.5.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+The current preview is **v1.6.0**, using readable repository storage (protocol v2). Extract the complete `artifacts/v1.6.0/GitDrive-1.6.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. The extracted preview is also at `artifacts/v1.6.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](docs/THIRD_PARTY.md).
 
@@ -21,6 +21,18 @@ Open **Sync safety** before connecting or while syncing. Configure per-profile t
 GitDrive pauses before removing more than 20% of tracked paths or all of them, including incoming deletions. Renames can count as removals. It also checks for 25 extension changes per pass, 25 unusually random local overwrites in ten minutes or 1,000 MB of new/changed data in a pass after the first snapshot. These are configurable heuristics. Detection can miss attacks or flag legitimate work. Keep independent backups.
 
 Choose **Review changes** to see pending paths. Leave sync paused to investigate, correct the files and scan again, or allow the reviewed snapshot once. Ordinary retries cannot approve it.
+
+### History and recovery
+
+Open **History & recovery** on a connected profile. Sync pauses while the window is open. GitDrive fetches the configured branch. It needs network access and enough free space for the private checkout, archive verification and backups.
+
+- Select a snapshot and **Browse files**, then select a file and choose **File versions**. You can also enter its exact relative path. A rename starts a separate path history.
+- **Recently deleted** shows files absent from the current branch and deleted in the last 30 days of available history. For older files, browse an earlier snapshot.
+- **Preview** reads up to 64 KiB of UTF-8 text after verifying the file. **Save a copy** exports the complete file to a new path outside this profile and its sync folder.
+- Select a date and local time (HH:mm:ss), then **Find** for the latest snapshot at or before that time. Choose **Review snapshot restore** to restore the whole non-excluded folder, or browse to review a single file instead.
+- Check every listed removal and replacement before confirming. Preparing a restore saves copies of affected existing local files in recovery-backups under the profile, even if you cancel. These copies are private, unencrypted and retained until you remove them. Snapshot restore can remove newer files. File restore leaves other pending edits alone.
+
+Recovery uses ordinary new commits for changed remote content. A purely local repair needs no new commit. Only reachable first-parent history is available. **Remove branch history** cuts off earlier recovery points. A failed or interrupted restore can leave the branch ahead of the local folder. Check both and the private backups before resuming.
 
 ### Windows startup and portable profiles
 
@@ -136,9 +148,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.5.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.5.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.6.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.6.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.5.0/GitDrive-1.5.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.5.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.6.0/GitDrive-1.6.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.6.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. The complete workflow is recorded in [AGENTS.md](AGENTS.md).
 

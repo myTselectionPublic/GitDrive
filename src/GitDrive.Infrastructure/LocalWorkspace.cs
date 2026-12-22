@@ -3,7 +3,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed class LocalWorkspace : IWorkspace
+public sealed class LocalWorkspace : IRecoveryWorkspace
 {
     private readonly SyncFilter? filter;
     public string Root { get; }
@@ -45,7 +45,34 @@ public sealed class LocalWorkspace : IWorkspace
         return result;
     }
 
-    public async Task ApplyAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore content, CancellationToken cancellationToken)
+    internal string? BackupRoot { get; init; }
+    public async Task<string?> BackupAsync(IEnumerable<string> paths, IReadOnlyDictionary<string, Fingerprint> expected, CancellationToken token)
+    {
+        string? backup = null;
+        foreach (var path in paths)
+        {
+            backup ??= Path.Combine(BackupRoot ?? throw new IOException("Missing recovery backup root."), Guid.NewGuid().ToString("N"));
+            var source = PathRules.Resolve(Root, path);
+            var destination = PathRules.Resolve(backup, path);
+            SafeFileSystem.RejectReparsePoints(source);
+            SafeFileSystem.RejectReparsePoints(destination);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await using (var input = File.OpenRead(source))
+            await using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await input.CopyToAsync(output, token);
+                output.Flush(true);
+            }
+            if (await Hashing.FileAsync(destination, token) != expected[path])
+                throw new IOException($"Backup verification failed for {path}.");
+        }
+        return backup;
+    }
+
+    public Task ApplyAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore content, CancellationToken cancellationToken) =>
+        ApplySelectedAsync(desired, expected, content, null, cancellationToken);
+
+    public async Task ApplySelectedAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore content, string? selected, CancellationToken cancellationToken)
     {
         desired.Validate();
         var staged = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -54,6 +81,7 @@ public sealed class LocalWorkspace : IWorkspace
             // Validate and stage every incoming file before removing or replacing any user content.
             foreach (var (relative, entry) in desired.Files)
             {
+                if (selected is not null && relative != selected) continue;
                 if (expected.GetValueOrDefault(relative) == entry.Fingerprint) continue;
                 var temporary = Path.Combine(Root, PathRules.TemporaryPrefix + Guid.NewGuid().ToString("N"));
                 staged.Add(relative, temporary);
@@ -65,6 +93,7 @@ public sealed class LocalWorkspace : IWorkspace
 
             foreach (var (relative, fingerprint) in expected)
             {
+                if (selected is not null && relative != selected) continue;
                 if (desired.Files.ContainsKey(relative)) continue;
                 await GuardedMutationAsync(relative, fingerprint, null, cancellationToken);
                 RemoveEmptyParents(Path.GetDirectoryName(PathRules.Resolve(Root, relative))!);

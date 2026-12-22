@@ -9,6 +9,12 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.6.0
+
+- Release build passed without warnings or errors. All 29 tests passed using scripts/test.ps1 with a separate build output path. Recovery tests used disposable local bare repositories. Checked file version enumeration, recently deleted lookup and disappearance after restoration, export of an 80,000,001-byte archived file, refusal to replace an export, preservation of an unrelated unsynced edit, stale local review rejection, verified backup contents, one-shot consent, forward commit ancestry and idle sync after restore.
+- Published a self-contained win-x64 directory and relocated it with Windows-only PATH. Bundled Git rejected a stale restoration after a second device pushed a new file. A fresh preview restored the deleted file and retained the other device’s changes. Both normal and portable UI runs passed, including date lookup with a synthetic snapshot. Inspected safety and recovery renders and corrected the outer margins for the smoke captures.
+- No live hosted repositories or personal data used. Remaining checks include large and non-linear histories, external history rewrites during restore, low disk space, crash recovery during publication/materialization, unusual time zones and user-driven accessibility checks. Enumeration follows first parents, loads each relevant tree and manifest, and may be slow. Private backups have no automatic expiration.
+
 ## Version 1.5.0
 
 - Release build passed without warnings or errors. All 28 tests passed. Isolated checks covered high-entropy overwrites, invalidation of approval after local changes, bidirectional deletion holds, managed empty snapshots, exclusion of a directory and preserving divergent excluded files.

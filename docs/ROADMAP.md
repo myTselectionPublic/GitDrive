@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.4.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.6.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
@@ -9,7 +9,7 @@ The v1.4.0 implementation is an evaluable Windows preview. Priorities below pres
 - Add crash/fault injection at every transaction boundary, disk-full handling, interrupted archive capture, cancelled Git processes and file/directory replacement races.
 - Add a durable operation journal if stronger crash/rename guarantees are required. The baseline-last design is retryable, but multi-file application is not transactional.
 - Define provider quota/retention budgets and surface local/remote usage. Explicit reviewed storage-branch history removal is implemented; hosted-provider/protection/retention behavior and multi-device coordination need further manual validation. Never schedule automatic pruning.
-- Add large-deletion review/recovery controls and a version-history restore UI. Current automatic removals follow the requested behavior directly.
+- Exercise large-deletion review, safety heuristics and the recovery UI on very large histories. Consider incremental history indexing and retention controls for verified local backups.
 - Review namespace compatibility, Unicode equivalence and case-only rename handling on each target filesystem.
 - Perform independent security and data-loss review. Add corruption/fuzz tests for remote manifests and compressed content.
 
@@ -44,7 +44,7 @@ Do not assume native Git executable availability or unrestricted continuous back
 
 ## Later storage evolution
 
-- Explore selective sync and history browsing before redesigning the backend.
+- Explore selective sync and history indexing before redesigning the backend.
 - Consider content-defined chunking or compression variants only with a versioned protocol and documented breaking changes; backwards compatibility/migration tooling is only added if requested.
 - A separate encrypted format could use an established audited construction/library, but encryption is not part of v2 and must not be added through custom primitives.
 - Large logical uploads may need a staging protocol across multiple commits to respect host push limits. Define reader visibility and cleanup before implementing it.

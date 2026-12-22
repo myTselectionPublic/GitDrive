@@ -48,6 +48,24 @@ public static class NativeToolDiagnostics
             catch (ReviewRequiredException ex) { await device.Engine.SyncAsync(cancellationToken, ex.Review.Id); }
         }
         if (File.Exists(Path.Combine(root, "b-files", "probe.txt"))) throw new IOException("Bundled Git deletion failed.");
+        await a.Recovery.OpenAsync(cancellationToken);
+        var deleted = (await a.Recovery.DeletedAsync(DateTimeOffset.Now.AddDays(-30), cancellationToken)).Single();
+        var preview = await a.Recovery.PrepareAsync(deleted.Source, deleted.Path, cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(root, "b-files", "new.txt"), "keep", cancellationToken);
+        await b.Engine.SyncAsync(cancellationToken);
+        try
+        {
+            await a.Recovery.ApplyAsync(preview.Id, cancellationToken);
+            throw new InvalidOperationException("Stale recovery approval was accepted.");
+        }
+        catch (IOException ex) when (ex.Message.Contains("branch changed", StringComparison.Ordinal)) { }
+        await a.Recovery.OpenAsync(cancellationToken);
+        var fresh = await a.Recovery.PrepareAsync(deleted.Source, deleted.Path, cancellationToken);
+        await a.Recovery.ApplyAsync(fresh.Id, cancellationToken);
+        await b.Engine.SyncAsync(cancellationToken);
+        if (await File.ReadAllTextAsync(Path.Combine(root, "b-files", "probe.txt"), cancellationToken) != "remote update" ||
+            await File.ReadAllTextAsync(Path.Combine(root, "b-files", "new.txt"), cancellationToken) != "keep")
+            throw new IOException("Bundled Git recovery failed.");
         return new(true, true, tools, manager.Trim(), true, true, true);
     }
 

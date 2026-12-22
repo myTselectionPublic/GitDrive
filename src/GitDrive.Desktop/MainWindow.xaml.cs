@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private Task? authentication;
     private Task? maintenance;
     private HistoryResetWindow? historyDialog;
+    private RecoveryWindow? recoveryDialog;
     private RepositorySetupWindow? setupDialog;
     private Task? onboarding;
     private string? credentialProvider;
@@ -76,6 +77,16 @@ public partial class MainWindow : Window
                     screen.Show();
                     screen.UpdateLayout();
                     SaveVisual((FrameworkElement)screen.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, sampleReview is null ? "safety.png" : "review.png"));
+                    screen.Close();
+                }
+                var sampleProfile = new SyncProfile("https://example.invalid/demo.git", "gitdrive", Path.Combine(dataDirectory, "smoke-files"));
+                using (var demo = new SyncSession(sampleProfile, Path.Combine(dataDirectory, "smoke-state")))
+                {
+                    var screen = new RecoveryWindow(demo.Recovery, sampleProfile, dataDirectory, lifetime.Token, true)
+                        { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000 };
+                    screen.Show();
+                    screen.UpdateLayout();
+                    SaveVisual((FrameworkElement)screen.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, "recovery.png"));
                     screen.Close();
                 }
                 RepositoryTools.IsExpanded = true;
@@ -226,9 +237,9 @@ public partial class MainWindow : Window
         catch (Exception exception)
         {
             review = null;
-        SafetyButton.Content = "✓   Sync safety";
-        SyncButton.Content = "Sync now";
-        session?.Dispose();
+            SafetyButton.Content = "✓   Sync safety";
+            SyncButton.Content = "Sync now";
+            session?.Dispose();
             session = null;
             StartButton.IsEnabled = true;
             ShowStatus(new(exception.Message, true));
@@ -274,6 +285,7 @@ public partial class MainWindow : Window
             SignInButton.Content = codeberg ? "Sign in to Codeberg…" : credentialProvider == "gitlab" ? "Sign in to GitLab…" : "Sign in to GitHub…";
             SignInButton.IsEnabled = !changing && !exiting && (codeberg || (credentialProvider is not null || GitHubAuthentication.IsSupportedRemote(RemoteBox.Text.Trim())) && !string.IsNullOrWhiteSpace(GitUsernameBox.Text));
         }
+        if (RecoveryButton is not null) RecoveryButton.IsEnabled = saved is not null && !changing && !exiting;
         if (CreateRepositoryButton is not null) CreateRepositoryButton.IsEnabled = !changing && !exiting;
         if (ReinitializeButton is not null && RemoveHistoryButton is not null)
             ReinitializeButton.IsEnabled = RemoveHistoryButton.IsEnabled = saved is not null && !changing && !exiting;
@@ -410,6 +422,38 @@ public partial class MainWindow : Window
         catch (Exception exception) { ShowStatus(new(exception.Message, true)); }
         finally { EndMaintenance(); }
         if (success && !exiting) await StartAsync();
+    }
+
+    private async void Recovery_Click(object sender, RoutedEventArgs e)
+    {
+        if (changing || saved is null) return;
+        maintenance = RecoverAsync(saved);
+        await maintenance;
+        maintenance = null;
+    }
+
+    private async Task RecoverAsync(SyncProfile profile)
+    {
+        var resume = worker is not null;
+        BeginMaintenance();
+        try
+        {
+            await StopAsync();
+            if (exiting) return;
+            using var operation = new SyncSession(profile, dataDirectory);
+            recoveryDialog = new RecoveryWindow(operation.Recovery, profile, dataDirectory, lifetime.Token) { Owner = this };
+            recoveryDialog.ShowDialog();
+            resume &= recoveryDialog.Resume;
+            if (recoveryDialog.Result is string result) ShowStatus(new(result));
+            else if (!recoveryDialog.Resume) ShowStatus(new("Restore interrupted. Check the branch and local files before resuming.", true));
+        }
+        catch (Exception ex) { resume = false; ShowStatus(new(ex.Message, true)); }
+        finally
+        {
+            recoveryDialog = null;
+            EndMaintenance();
+            if (resume && !exiting) await StartAsync();
+        }
     }
 
     private async void RemoveHistory_Click(object sender, RoutedEventArgs e)
@@ -619,6 +663,7 @@ public partial class MainWindow : Window
         exiting = true;
         IsEnabled = false;
         await lifetime.CancelAsync();
+        recoveryDialog?.Close();
         historyDialog?.Close();
         setupDialog?.RequestClose();
         if (setupDialog is not null) await setupDialog.Completion;

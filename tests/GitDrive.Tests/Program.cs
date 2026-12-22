@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Historical versions, archive export, deletion recovery and guarded snapshot rollback", TestRecoveryHistory),
     ("Safety holds risky changes and preserves excluded copies", TestSafety),
     ("App-relative tools take priority and incomplete bundles fail closed", TestBundledToolResolution),
     ("Codeberg API limits credential renewal to account reads and never retries creation", TestCodebergHttp),
@@ -643,6 +644,50 @@ static async Task Approve(SyncSession device)
 {
     try { await device.Engine.SyncAsync(); throw new Exception("Missing deletion review"); }
     catch (ReviewRequiredException ex) { await device.Engine.SyncAsync(approval: ex.Review.Id); }
+}
+
+static async Task TestRecoveryHistory()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var device = Device(box, "a", remote);
+    var file = box.At("a-visible/note.txt");
+    var large = box.At("a-visible/big.bin");
+    await File.WriteAllTextAsync(file, "first");
+    using (var stream = File.Create(large)) stream.SetLength(80_000_001);
+    await device.Engine.SyncAsync();
+    await File.WriteAllTextAsync(file, "second");
+    File.Delete(large);
+    await Approve(device);
+    var service = device.Recovery;
+    var snapshots = await service.OpenAsync(default);
+    Check(snapshots.Count == 2);
+    Check((await service.VersionsAsync("note.txt", default)).Count == 2);
+    var deleted = (await service.DeletedAsync(DateTimeOffset.Now.AddDays(-30), default)).Single();
+    Check(deleted.Path == "big.bin" && deleted.Source == snapshots[1]);
+    await service.ExportAsync(deleted.Source, deleted.Path, box.At("export"), default);
+    Check(new FileInfo(box.At("export")).Length == 80_000_001);
+    await Throws<IOException>(() => service.ExportAsync(snapshots[0], "note.txt", box.At("export"), default));
+    await File.WriteAllTextAsync(file, "unsynced");
+    var single = await service.PrepareAsync(deleted.Source, deleted.Path, default);
+    await service.ApplyAsync(single.Id, default);
+    Check(await File.ReadAllTextAsync(file) == "unsynced" && new FileInfo(large).Length == 80_000_001);
+    Check(await Git("--git-dir", remote, "show", "gitdrive:note.txt") == "second");
+    snapshots = await service.OpenAsync(default);
+    Check((await service.DeletedAsync(DateTimeOffset.Now.AddDays(-30), default)).Count == 0);
+    var old = await service.PrepareAsync(snapshots[^1], "note.txt", default);
+    await File.WriteAllTextAsync(file, "edit after preview");
+    await Throws<IOException>(() => service.ApplyAsync(old.Id, default));
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == snapshots[0].Id);
+    var preview = await service.PrepareAsync(snapshots[^1], null, default);
+    Check(await File.ReadAllTextAsync(Path.Combine(preview.Backup!, "note.txt")) == "edit after preview");
+    await service.ApplyAsync(preview.Id, default);
+    Check(await File.ReadAllTextAsync(file) == "first");
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive^") == snapshots[0].Id);
+    await Throws<InvalidOperationException>(() => service.ApplyAsync(preview.Id, default));
+    await device.Engine.SyncAsync();
+    Check(await Git("--git-dir", remote, "rev-list", "--count", "gitdrive") == "4");
 }
 
 static async Task TestSafety()

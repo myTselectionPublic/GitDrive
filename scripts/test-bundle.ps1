@@ -27,7 +27,7 @@ function Invoke-Package([string[]]$Arguments, [int]$TimeoutSeconds, [int]$Expect
     if ($process.ExitCode -ne $ExpectedExit) { throw "Bundled package check failed ($($process.ExitCode)). Report: $report" }
     $process.Dispose()
 }
-Invoke-Package @('--verify-tools', $report) 120
+Invoke-Package @('--verify-tools', $report) 240
 $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
 if (-not $result.success -or -not $result.bundled -or -not $result.localSynchronization -or -not $result.shellToolResolution) { throw 'Incomplete toolchain verification.' }
 foreach ($tool in $result.tools) {
@@ -40,7 +40,7 @@ Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
 Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
 New-Item -ItemType File -Path (Join-Path $probeRoot 'portable.txt') | Out-Null
 Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 45
-foreach ($relative in @('GitDriveData/shortcut-test','smoke-profile/shortcut-test','create-repository-codeberg-review.png')) {
+foreach ($relative in @('GitDriveData/shortcut-test','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'

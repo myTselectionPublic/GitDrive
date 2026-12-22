@@ -66,3 +66,9 @@ Use [Forgejo’s preconfigured GCM integration](https://forgejo.org/docs/v17.0/u
 
 - Pause sync for review before mass deletions, high-entropy overwrites, widespread extension changes or large batches. Require fresh approval when files change.
 - Add per-profile thresholds and two-way exclusions. Existing excluded files stay in place.
+
+
+## GitDrive 1.6.0
+
+- Browse storage-branch snapshots, file versions by path and deletions within 30 days. Preview UTF-8 text and export verified files, including large archives.
+- Review single-file and point-in-time restores, retain verified local backups, check branch and local changes, and use normal forward commits.

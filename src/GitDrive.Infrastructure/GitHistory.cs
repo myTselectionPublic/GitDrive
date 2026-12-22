@@ -1,0 +1,93 @@
+using GitDrive.Application;
+using GitDrive.Core;
+using System.Text.Json;
+
+namespace GitDrive.Infrastructure;
+
+public sealed partial class GitRepository
+{
+    private readonly HashSet<string> history = new(StringComparer.Ordinal);
+    public string? Head => remoteHead;
+
+    public async Task<IReadOnlyList<Revision>> RevisionsAsync(CancellationToken token)
+    {
+        history.Clear();
+        if (remoteHead is null) return [];
+        var log = await RunAsync(["log", "--first-parent", "--format=%H %ct", remoteHead, "--"], token);
+        var revisions = new List<Revision>();
+        foreach (var row in log.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var fields = row.Trim().Split(' ');
+            if (fields.Length != 2 || fields[0].Length is not (40 or 64) || !fields[0].All(Uri.IsHexDigit))
+                throw new InvalidDataException("Invalid Git revision.");
+            history.Add(fields[0]);
+            revisions.Add(new(fields[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[1]))));
+        }
+        return revisions;
+    }
+
+    private async Task<string> TreeAsync(string revision, CancellationToken token)
+    {
+        if (!history.Contains(revision)) throw new ArgumentException("Select a commit on this storage branch.");
+        return (await RunAsync(["ls-tree", "-r", "-z", "-l", revision], token)).Output;
+    }
+
+    // Only read metadata while browsing. Raw blob IDs reflect edits even when manual commits leave stale manifests.
+    public async Task<Dictionary<string, HistoricalFile>> IndexAsync(string revision, CancellationToken token)
+    {
+        var tree = await TreeAsync(revision, token);
+        var files = new Dictionary<string, HistoricalFile>(StringComparer.Ordinal);
+        if (tree.Length == 0) return files;
+        RepositoryLayout.ValidateTree(tree);
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in tree.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = line.IndexOf('\t');
+            var path = line[(tab + 1)..];
+            var fields = line[..tab].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var length = long.Parse(fields[3]);
+            paths.Add(path);
+            if (path == RepositoryLayout.ReadableManifest && length > 128_000_000) throw new InvalidDataException("Historical manifest too large.");
+            if (!path.StartsWith(".gitdrive/", StringComparison.Ordinal))
+                files.Add(path, new(fields[2], length));
+        }
+        var json = await RunAsync(["show", revision + ":" + RepositoryLayout.ReadableManifest], token);
+        var manifest = JsonSerializer.Deserialize<Manifest>(json.Output, JsonFiles.Options) ?? throw new InvalidDataException("Missing manifest.");
+        manifest.Validate();
+        foreach (var (name, entry) in manifest.Files)
+        {
+            if (entry.Encoding != "gzip" || files.ContainsKey(name)) continue;
+            for (var n = 0; n < entry.Parts.Count; n++)
+                if (!paths.Contains(RepositoryLayout.PartPath(entry, n))) throw new InvalidDataException($"Missing historical parts for {name}.");
+            files.Add(name, new(entry.Sha256, entry.Length));
+        }
+        return files;
+    }
+
+    public async Task<Manifest> LoadRevisionAsync(string revision, string? selected, CancellationToken token)
+    {
+        var tree = await TreeAsync(revision, token);
+        if (tree.Length == 0) return new();
+        var snapshot = await CheckoutAsync(revision, tree, token);
+        foreach (var (name, entry) in snapshot.Files)
+        {
+            if (selected is not null && selected != name) continue;
+            await content.EnsureCachedAsync(entry, token);
+            if (entry.Encoding != "gzip") continue;
+            var verify = Path.Combine(Path.GetDirectoryName(root)!, "staging", "verify-" + Guid.NewGuid().ToString("N"));
+            try { await content.RestoreAsync(entry, verify, token); }
+            finally { if (File.Exists(verify)) File.Delete(verify); }
+        }
+        return snapshot;
+    }
+
+    public async Task PublishRestoreAsync(Manifest desired, string revision, CancellationToken token)
+    {
+        if (!history.Contains(revision) || remoteHead is null) throw new IOException("Reload the storage branch.");
+        var observed = await RunAsync(["ls-remote", "--heads", "origin", $"refs/heads/{branch}"], token);
+        if ((await RunAsync(["rev-parse", "HEAD"], token)).Output.Trim() != remoteHead ||
+            !observed.Output.StartsWith(remoteHead + "\t", StringComparison.Ordinal) ||
+            !await PublishSnapshotAsync(desired, $"GitDrive: restore from {revision[..12]}", token))
+            throw new IOException("The branch changed. Review recovery again.");
+    }
+}

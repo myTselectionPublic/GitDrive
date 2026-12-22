@@ -40,6 +40,7 @@ public sealed class SyncSession : IDisposable
 {
     private readonly FileStream lease;
     public SyncEngine Engine { get; }
+    public Recovery Recovery { get; }
 
     public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false)
     {
@@ -54,11 +55,13 @@ public sealed class SyncSession : IDisposable
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var options = profile.Safety ?? new SafetyOptions();
             var filter = new SyncFilter(options);
-            var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter);
+            var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
+                { BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider);
-            Engine = new(repository, content, workspace,
-                new JsonSyncState(Path.Combine(dataDirectory, "baseline.json")), filter, new SyncSafety(options, profile.Folder, dataDirectory));
+            var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"));
+            Recovery = new(repository, content, workspace, state, filter);
+            Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory));
         }
         catch { lease.Dispose(); throw; }
     }
