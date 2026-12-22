@@ -9,6 +9,15 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.9.1
+
+- All 36 isolated regression checks passed, including concurrent profile workers, account isolation and portable import.
+
+- Release build passed with zero warnings and errors. The isolated Windows UI run verified the same Options window hosts two profiles, the active connection changes with the picker, an unsaved account field remains isolated and tray navigation restores the draft without opening a dashboard.
+- The smoke run used the inline buttons to create, rename and duplicate disposable profiles. It checked the duplicate kept the saved remote with a separate folder and no active connection. The paused import, Storage tab exit and window shutdown checks passed.
+- Inspected the synthetic combined profile and connection screenshot. README, Guide, Pages instructions and site links passed locally. The six-image gallery passed at 1440, 1024, 768, 390 and 320 pixels.
+- Manual coverage remains for screen readers, real account sign-in, interactive removal and import confirmations and Windows sign-in. No live sync repository was used.
+
 ## Version 1.9.0
 
 - Release build passed with zero warnings and errors. The isolated test suite passed 36/36 checks, including active-pass draining, storage integrity, recovery, branch-only history removal and profile independence.

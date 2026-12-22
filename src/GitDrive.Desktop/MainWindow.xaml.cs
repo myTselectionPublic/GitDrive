@@ -28,13 +28,13 @@ public partial class MainWindow : Window
     internal void UpdateName(string name)
     {
         Title = "GitDrive - " + name;
-        options.Title = Title + " | Options";
+        options.Tabs.Tag = name;
+        if (options.IsVisible) popupWindow.Title = Title + " | Options";
         ProfileCaption.Text = name;
         ProfileCaption.ToolTip = name;
     }
     internal void EditConnection()
     {
-        ShowWindow();
         ShowOptions(options.Connection);
     }
     internal void RequestSync()
@@ -44,14 +44,9 @@ public partial class MainWindow : Window
     }
     internal async Task ToggleAsync()
     {
-        if (Busy || !Connected) return;
+        if (Busy || options.Profiles.Working || !Connected) return;
         if (Running) await PauseAsync();
         else await StartAsync();
-    }
-    private void Profiles_Click(object sender, RoutedEventArgs e)
-    {
-        options.Hide();
-        host?.Manage(this);
     }
     private Task SaveConnectionAsync(SyncProfile profile, bool start = false)
     {
@@ -70,7 +65,8 @@ public partial class MainWindow : Window
     private Task? authentication;
     private Task? maintenance;
     private HistoryResetWindow? historyDialog;
-    private readonly OptionsWindow options = new();
+    private readonly ProfileOptions options = new();
+    private readonly OptionsWindow popupWindow;
     private InspectionPage? inspection;
     private Uri? repositoryUri;
     private RepositorySetupWindow? setupDialog;
@@ -83,10 +79,11 @@ public partial class MainWindow : Window
     {
         this.host = host;
         ProfileId = id;
+        popupWindow = host?.Options ?? new OptionsWindow();
         InitializeComponent();
         WireOptions(smokeOutput is not null);
         if (host is not null) UpdateName(host.Store.Get(id).Name);
-        if (host is null && smokeOutput is null) options.Profiles.Visibility = Visibility.Collapsed;
+        if (host is not null) options.Profiles.Attach(host, this, options);
         if (smokeOutput is not null) UpdateName("Personal");
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
@@ -159,9 +156,9 @@ public partial class MainWindow : Window
                     RepositoryPage("ssh://git@codeberg.org:22/team/test.git")?.AbsoluteUri != "https://codeberg.org/team/test" ||
                     RepositoryPage("file:///C:/test.git") is not null)
                     throw new InvalidOperationException("Dashboard navigation failed.");
-                options.WindowStartupLocation = WindowStartupLocation.Manual;
-                options.Left = options.Top = -20000;
-                options.ShowActivated = false;
+                popupWindow.WindowStartupLocation = WindowStartupLocation.Manual;
+                popupWindow.Left = popupWindow.Top = -20000;
+                popupWindow.ShowActivated = false;
                 ShowOptions(options.Connection);
                 void Capture(System.Windows.Controls.TabItem tab, string name)
                 {
@@ -169,11 +166,11 @@ public partial class MainWindow : Window
                     options.UpdateLayout();
                     if (options.Tabs.SelectedItem != tab || tab.Content is not FrameworkElement { IsVisible: true })
                         throw new InvalidOperationException("Tab failed to open: " + name);
-                    SaveVisual((FrameworkElement)options.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, name + ".png"));
+                    SaveVisual((FrameworkElement)popupWindow.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, name + ".png"));
                 }
                 Capture(options.Connection, "connection");
                 Capture(options.Startup, "startup");
-                Capture(options.Profiles, "profile-options");
+
                 Capture(options.Repair, "repair");
                 Capture(options.Removal, "removal");
                 using (var trayBitmap = icons.Get(SyncIndicator.Current).Tray.ToBitmap())
@@ -312,9 +309,9 @@ public partial class MainWindow : Window
             throw new IOException("Aggregate tray priority failed.");
         var sample = sampleHost.Window(store.List.Profiles[0].Id);
         var popup = sample.options;
-        popup.WindowStartupLocation = WindowStartupLocation.Manual;
-        popup.Left = popup.Top = -20000;
-        popup.ShowActivated = false;
+        sampleHost.Options.WindowStartupLocation = WindowStartupLocation.Manual;
+        sampleHost.Options.Left = sampleHost.Options.Top = -20000;
+        sampleHost.Options.ShowActivated = false;
         sample.ShowOptions(popup.Connection);
         popup.Tabs.SelectedItem = popup.Storage;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
@@ -325,22 +322,56 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (sample.Busy || sample.Running || popup.Safety.Content is not SafetyPage || sample.inspection is not null)
             throw new IOException("Leaving Storage did not restore the paused profile.");
-        popup.Close();
+        sampleHost.Options.Close();
         sample.ShowOptions(popup.Connection);
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (!popup.IsVisible || !popup.RemoteBox.IsVisible)
             throw new IOException($"Options did not reopen (visible {popup.IsVisible}, tab {popup.Tabs.SelectedIndex}, busy {sample.Busy}).");
-        popup.Hide();
-        var manager = new ProfilesWindow(sampleHost, store.List.Profiles[0].Id)
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false
-        };
-        manager.Show();
-        manager.UpdateLayout();
-        if (manager.Rows.Items.Count != 2) throw new IOException("Missing profile row.");
-        SaveVisual((FrameworkElement)manager.Content, Path.Combine(output, "profiles.png"));
-        manager.Close();
         var second = store.List.Profiles[1].Id;
+        if (popup.Profiles.Picker.Items.Count != 2 || popup.Profiles.Picker.SelectedValue is not Guid current || current != sample.ProfileId)
+            throw new IOException("Missing profile selection.");
+        popup.GitUsernameBox.Text = "sample-user";
+        popup.Profiles.Picker.SelectedValue = second;
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var work = sampleHost.Window(second);
+        if (!work.options.IsVisible || popup.IsVisible || work.options.RemoteBox.Text != "https://example.invalid/Work" ||
+            work.options.GitUsernameBox.Text.Length != 0 || !ReferenceEquals(Window.GetWindow(work.options), sampleHost.Options))
+            throw new IOException("Profile selection did not switch connection in place.");
+        sampleHost.Manage(sample);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (!popup.IsVisible || popup.GitUsernameBox.Text != "sample-user" || sample.IsVisible || work.IsVisible)
+            throw new IOException("Tray navigation lost a draft or opened a dashboard.");
+        popup.FolderBox.Text = @"C:\GitDrive\Field notes";
+        popup.RemoteBox.Text = "https://github.com/example/field-notes.git";
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "profiles.png"));
+        static void Click(System.Windows.Controls.Button button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        Click(popup.Profiles.Add);
+        popup.Profiles.NameBox.Text = "Travel";
+        Click(popup.Profiles.Apply);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var travel = sampleHost.Window(store.List.Profiles[^1].Id);
+        if (!travel.options.IsVisible || travel.IsVisible || travel.Connected || travel.options.RemoteBox.Text.Length != 0 ||
+            travel.options.FolderBox.Text == popup.FolderBox.Text || store.Get(travel.ProfileId).Name != "Travel")
+            throw new IOException("New profile did not open a separate draft in Options.");
+        Click(travel.options.Profiles.Rename);
+        travel.options.Profiles.NameBox.Text = "Trips";
+        Click(travel.options.Profiles.Apply);
+        if (store.Get(travel.ProfileId).Name != "Trips" || travel.options.Tabs.Tag as string != "Trips")
+            throw new IOException("Inline rename failed.");
+        sampleHost.Manage(sample);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Click(popup.Profiles.Duplicate);
+        Click(popup.Profiles.Apply);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var copy = sampleHost.Window(store.List.Profiles[^1].Id);
+        if (!copy.options.IsVisible || copy.Connected || copy.IsVisible || copy.options.RemoteBox.Text != store.Get(sample.ProfileId).Connection!.RemoteUrl ||
+            copy.options.FolderBox.Text == sample.saved!.Folder) throw new IOException("Duplicate profile did not open an isolated draft.");
+        copy.options.Hide();
+        await sampleHost.RemoveAsync(copy.ProfileId);
+        await sampleHost.RemoveAsync(travel.ProfileId);
         sampleHost.Rename(second, "Team");
         await sampleHost.RemoveAsync(second);
         var legacy = Path.Combine(root, "legacy");
@@ -397,7 +428,7 @@ public partial class MainWindow : Window
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
         await StartAsync();
-        if (Running) options.Hide();
+        if (Running && options.IsVisible) { options.Hide(); ShowWindow(); }
     }
     private async Task StartAsync()
     {
@@ -467,7 +498,9 @@ public partial class MainWindow : Window
         RepositoryLink.IsEnabled = repositoryUri is not null;
         RepositoryLabel.Text = repositoryUri?.GetLeftPart(UriPartial.Path) ?? "No web link available";
         RepositoryLink.ToolTip = RepositoryLabel.Text;
-        options.ConnectionHint.Text = "Folder and repository are linked to this profile. Large-file archives stay hidden from your folder.";
+        options.ConnectionHint.Text = host is null
+            ? "Folder and repository are linked to this profile. Large-file archives stay hidden from your folder."
+            : "The repository, branch and folder are fixed for this profile. Add a profile to connect a different folder.";
     }
 
     private async void Pause_Click(object sender, RoutedEventArgs e) => await PauseAsync();
@@ -855,6 +888,7 @@ public partial class MainWindow : Window
     private void SetIndicator(SyncIndicator state)
     {
         Indicator = state;
+        options.Profiles.UpdateActions();
         host?.RefreshIcons();
         var (label, color) = DesktopIcons.Describe(state);
         var pair = icons.Get(state);
@@ -981,7 +1015,7 @@ public partial class MainWindow : Window
         if (maintenance is not null) await maintenance;
         await StopAsync();
         tray?.Dispose();
-        options.Release();
+        if (host is null) popupWindow.Release();
         icons.Dispose();
         lifetime.Dispose();
         Close();

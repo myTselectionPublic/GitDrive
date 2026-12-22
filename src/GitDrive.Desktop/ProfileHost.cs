@@ -16,7 +16,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
     private readonly Dictionary<Guid, Forms.NotifyIcon> trays = new();
     private readonly DesktopIcons icons = new();
     private bool exiting;
-    private ProfilesWindow? manager;
+    internal OptionsWindow Options { get; } = new();
     internal static string AppData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitDrive");
     private StartupShortcut Shortcut => new(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Store.Data, Environment.ProcessPath!, true);
 
@@ -59,13 +59,14 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
     }
 
     internal MainWindow Window(Guid id) => windows[id];
-    internal MainWindow Add(string name, SyncProfile? copy = null) => Open(Store.Add(name, copy), true, true);
+    internal MainWindow Add(string name, SyncProfile? copy = null) => Open(Store.Add(name, copy), true, false);
     internal void NewRepository(MainWindow owner)
     {
         try
         {
             var name = "Repository " + Guid.NewGuid().ToString("N")[..6];
             var next = Add(name);
+            next.EditConnection();
             next.CreateInProfile();
         }
         catch (Exception ex) { System.Windows.MessageBox.Show(owner, ex.Message, "New profile"); }
@@ -81,7 +82,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
         {
             throw new IOException("The old profile is still in use. Quit GitDrive from its tray menu before importing.", ex);
         }
-        return Open(imported, true, !preview);
+        return Open(imported, true, false);
     }
 
     internal void Rename(Guid id, string name)
@@ -117,11 +118,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
     internal void Manage(MainWindow owner)
     {
         if (exiting) return;
-        if (manager is not null) { manager.Activate(); return; }
-        manager = new ProfilesWindow(this, owner.ProfileId);
-        manager.ShowInTaskbar = true;
-        manager.Closed += (_, _) => manager = null;
-        manager.Show();
+        owner.EditConnection();
     }
 
     internal void NotifyReview(MainWindow window)
@@ -211,9 +208,9 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
     private async Task QuitAsync()
     {
         if (exiting) return;
-        if (manager?.Working == true) { manager.Activate(); return; }
+        if (Options.Working) { Options.Activate(); return; }
         exiting = true;
-        manager?.Close();
+        Options.Hide();
         await Task.WhenAll(windows.Values.ToArray().Select(w => w.ExitAsync()));
         System.Windows.Application.Current.Shutdown();
     }
@@ -227,6 +224,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
 
     public void Dispose()
     {
+        Options.Release();
         foreach (var tray in trays.Values) DisposeTray(tray);
         icons.Dispose();
         Store.Dispose();

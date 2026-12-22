@@ -8,7 +8,7 @@ namespace GitDrive.Desktop;
 
 public partial class MainWindow
 {
-    private Window DialogOwner => options.IsVisible ? options : this;
+    private Window DialogOwner => options.IsVisible ? popupWindow : this;
     private bool switching;
 
     private void WireOptions(bool smoke)
@@ -20,7 +20,8 @@ public partial class MainWindow
         options.BrowseButton.Click += Browse_Click;
         options.RemoteBox.TextChanged += ConnectionDetails_Changed;
         options.GitUsernameBox.TextChanged += ConnectionDetails_Changed;
-        options.ProfilesButton.Click += Profiles_Click;
+        options.SyncSelected.Click += Sync_Click;
+        options.SyncSelected.SetBinding(ContentControl.ContentProperty, new System.Windows.Data.Binding("Content") { Source = SyncButton });
         options.StartupBox.Click += Startup_Click;
         options.ReinitializeButton.Click += Reinitialize_Click;
         options.RemoveHistoryButton.Click += RemoveHistory_Click;
@@ -52,18 +53,22 @@ public partial class MainWindow
     private void ShowOptions(TabItem tab)
     {
         if (exiting) return;
-        if (Busy || switching)
+        if (popupWindow.Working || (popupWindow.IsVisible && popupWindow.Content is ProfileOptions active &&
+            (!active.Tabs.IsEnabled || active.Storage.IsSelected || active.History.IsSelected)))
         {
-            if (options.IsVisible) options.Activate();
+            popupWindow.Activate();
             return;
         }
-        options.Owner = this;
-        options.Title = Title + " | Options";
+        if (Busy || switching) return;
+        popupWindow.Title = Title + " | Options";
+        popupWindow.Icon = Icon;
+        options.Profiles.Refresh();
         options.Tabs.SelectedItem = tab;
         if (tab == options.Safety) LoadSafety();
-        options.Show();
-        options.WindowState = WindowState.Normal;
-        options.Activate();
+        popupWindow.Content = options;
+        popupWindow.Show();
+        popupWindow.WindowState = WindowState.Normal;
+        popupWindow.Activate();
     }
 
     private void LoadSafety()
