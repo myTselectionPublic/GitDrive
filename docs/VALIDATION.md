@@ -9,6 +9,12 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.13.1
+
+- Windows build passed with zero warnings and errors. The isolated desktop and packaged smoke renders passed. Compared all seven public images against the packaged render. Only the versioned overview changed.
+- Local README, guide, Pages and site link checks passed. Edge exercised each gallery view and checked horizontal overflow at 320, 390, 768, 1024 and 1440 pixels. Release downloads and public deployment require post-tag verification.
+- No sync behavior changed. The previous application regression run passed 44/44.
+
 ## Version 1.13.0
 
 - Built with zero warnings and errors. The isolated suite passed 44/44, including relocation of a PortableApps profile and its visible file, refusal of an incomplete marked layout and rejection of App as a sync root. The final offscreen Windows smoke render passed.
