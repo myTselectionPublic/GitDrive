@@ -252,3 +252,7 @@ Each portable profile stores activity.json (typed counts, categories and timesta
 Application SyncPolicy selects the three-way planner or a directional file map. SyncFilter limits files on both sides and traverses ancestors of selected folders. Excluded branch entries rejoin the manifest immediately before publication. Download skips publication. Backup skips local mutation. Inbound changes stage and verify recovery copies before guarded application. The pending-action list drives preview, space estimation and safety review.
 
 Infrastructure maps source prefixes to existing folders, watches each automatic root and scans them under one lease. Private baseline JSON records active backup prefixes. Ignore entries for newly added or retired prefixes when loading the baseline. Retained destination extras never join the shared baseline. Manual and interval workers wait before their first pass, separately tracking explicit requests and lifecycle wakeups. WPF edits settings per profile and drains a running pass before switching policy.
+
+## PortableApps edition
+
+The desktop shell resolves the profile root before creating the instance mutex. The ZIP uses its application directory. In the marked App/GitDrive layout, require the launcher and AppInfo and use the sibling Data directory. Startup uses the root launcher. The catalog protects the entire package except Data/Files. Native tool discovery remains relative to the application binary.

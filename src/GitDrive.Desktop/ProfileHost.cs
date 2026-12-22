@@ -9,7 +9,7 @@ using Forms = System.Windows.Forms;
 
 namespace GitDrive.Desktop;
 
-internal sealed class ProfileHost(PortableProfiles store, bool preview = false) : IDisposable
+internal sealed class ProfileHost(PortableProfiles store, bool preview = false, string? launcher = null) : IDisposable
 {
     internal PortableProfiles Store { get; } = store;
     private readonly Dictionary<Guid, MainWindow> windows = new();
@@ -18,7 +18,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
     private bool exiting;
     internal OptionsWindow Options { get; } = new();
     internal static string AppData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitDrive");
-    private StartupShortcut Shortcut => new(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Store.Data, Environment.ProcessPath!, true);
+    private StartupShortcut Shortcut => new(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Store.Data, launcher ?? Environment.ProcessPath!, true);
 
     internal void Launch(bool background, bool noStart)
     {

@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.13.0
+
+- Add a Windows x64 PortableApps.com installer alongside the existing ZIP. Include a menu launcher, icons, help, source and the complete tool bundle.
+- Separate profiles and files under Data, restrict sync folders inside the package and target the launcher for optional Windows startup.
+- Add layout, relocation and package checks. See docs/VALIDATION.md for results.
+
 ## 1.12.0
 
 - Add per-profile backup and download without pruning, plus both mirror directions with mandatory destructive-change review and verified local recovery copies.

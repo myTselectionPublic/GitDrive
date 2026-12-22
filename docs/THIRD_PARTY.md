@@ -37,3 +37,7 @@ Public release source delivery/compliance must be checked before distribution.
 The bundled .NET runtime retains its separate `DOTNET-LICENSE.txt` and
 `DOTNET-ThirdPartyNotices.txt`. A locally published package does not imply code
 signing, an installer or an independent licensing audit.
+
+## PortableApps edition
+
+The optional package uses PortableApps.com Installer 3.9.26 and its included NSIS compiler at build time. The PortableApps.com Platform is a separate product. GitDrive Portable is an independent build. See the [installer project](https://portableapps.com/apps/development/portableapps.com_installer) for source and licensing. Keep the launcher and installer source in Other/Source.

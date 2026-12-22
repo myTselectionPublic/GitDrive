@@ -88,3 +88,7 @@ Use a phase journal and fresh three-way reconciliation on interruption. Replayin
 ## 1.12.0 · One-way and mirror semantics
 
 Backup and download retain destination extras. Mirror explicitly prunes within scope and requires approval for replacements and deletions at any threshold. Destination changes outside the shared baseline require review before replacement. Inbound operations retain verified recovery copies. Existing restore and history-reset paths assume two-way reconciliation, so restrict them to that mode. Backup aliases use the source leaf name and refuse collisions. Multiple sources share a single storage branch and portable profile lease. Interval schedules run inside GitDrive and restart with the worker. No scheduler installation, new provider dependency or repository format change is required.
+
+## PortableApps edition
+
+Build the PortableApps edition separately from a clean self-contained publish. Use the official installer compiler and a small NSIS launcher that waits for the desktop process and forwards its exit code. This keeps menu detection active while GitDrive runs in the tray. Reuse the catalog and relative path format under Data without changing storage protocol v2.

@@ -38,7 +38,8 @@ public partial class App : System.Windows.Application
                 }
                 return;
             }
-            var directory = Path.Combine(AppContext.BaseDirectory, "GitDriveData");
+            var root = PortableProfiles.ProfileRoot(AppContext.BaseDirectory);
+            var directory = Path.Combine(root, "GitDriveData");
             var index = Array.IndexOf(e.Args, "--data-dir");
             if (index >= 0)
             {
@@ -52,10 +53,14 @@ public partial class App : System.Windows.Application
             string? smokeOutput = null;
             index = Array.IndexOf(e.Args, "--smoke-test");
             if (index >= 0) smokeOutput = Path.GetFullPath(e.Args[index + 1]);
-            if (index < 0 && smokeOutput is null)
+            if (!e.Args.Contains("--data-dir") && smokeOutput is null)
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
-                host = new ProfileHost(new PortableProfiles(AppContext.BaseDirectory));
+                var package = Path.TrimEndingDirectorySeparator(root).Equals(
+                    Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase)
+                    ? null : Path.GetDirectoryName(root);
+                host = new ProfileHost(new PortableProfiles(root, package),
+                    launcher: package is null ? null : Path.Combine(package, "GitDrivePortable.exe"));
                 host.Launch(e.Args.Contains("--background"), e.Args.Contains("--no-start"));
                 return;
             }

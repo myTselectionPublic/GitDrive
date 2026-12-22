@@ -19,9 +19,23 @@ public sealed class PortableProfiles : IDisposable
     public string DefaultFolder(Guid id) => Path.Combine(Root, "Files", id.ToString("N")[..8]);
     public DriveProfile Get(Guid id) => List.Profiles.Single(p => p.Id == id);
 
-    public PortableProfiles(string root)
+    // The PortableApps installer replaces App on upgrade. Keep every generated file under Data.
+    public static string ProfileRoot(string application)
+    {
+        var bin = new DirectoryInfo(application);
+        if (!File.Exists(Path.Combine(bin.FullName, "GitDrive.PortableApps"))) return bin.FullName;
+        if (bin.Name != "GitDrive" || bin.Parent?.Name != "App" || bin.Parent.Parent is not { } package ||
+            !File.Exists(Path.Combine(package.FullName, "GitDrivePortable.exe")) ||
+            !File.Exists(Path.Combine(bin.Parent.FullName, "AppInfo", "appinfo.ini")))
+            throw new IOException("Incomplete GitDrive Portable package. Reinstall the complete package before starting.");
+        return Path.Combine(package.FullName, "Data");
+    }
+
+    private readonly string packageRoot;
+    public PortableProfiles(string root, string? packageDirectory = null)
     {
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        packageRoot = packageDirectory ?? Root;
         file = Path.Combine(Root, "profiles.json");
         var gate = Path.Combine(Data, "profiles.lock");
         SafeFileSystem.RejectReparsePoints(gate);
@@ -74,7 +88,7 @@ public sealed class PortableProfiles : IDisposable
     {
         if (!Path.IsPathFullyQualified(folder)) throw new IOException("Choose a full folder path.");
         var path = Path.GetFullPath(folder);
-        if (Within(Root, path) || (Within(path, Root) && !InsideFiles(Root, path)))
+        if (Within(packageRoot, path) || (Within(path, packageRoot) && !InsideFiles(Root, path)))
             throw new IOException("Choose a folder inside the portable Files folder or outside the application directory.");
         foreach (var other in List.Profiles)
             if (other.Id != id && other.Connection is { } c && c.Roots().Any(r => Within(r, path) || Within(path, r)))

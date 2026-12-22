@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("PortableApps keeps profile data outside replacement folders", TestPortableApps),
     ("Scheduled passes wait one interval and JSON saves retry brief locks", TestScheduled),
     ("Backup roots, selective preview, inbound protection and both mirrors", TestModes),
     ("Manual mode waits for explicit requests", TestManual),
@@ -371,6 +372,32 @@ static async Task TestStagingLocks()
     }, cancelled.Token));
     await Throws<UnauthorizedAccessException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new UnauthorizedAccessException(), default));
     await Throws<InvalidDataException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new InvalidDataException(), default));
+}
+
+static async Task TestPortableApps()
+{
+    using var box = new TestDirectory();
+    var bin = Directory.CreateDirectory(box.At("Portable/App/GitDrive")).FullName;
+    Check(PortableProfiles.ProfileRoot(bin) == bin);
+    await File.WriteAllTextAsync(Path.Combine(bin, "GitDrive.PortableApps"), "");
+    await Throws<IOException>(() => Task.FromResult(PortableProfiles.ProfileRoot(bin)));
+    Directory.CreateDirectory(box.At("Portable/App/AppInfo"));
+    await File.WriteAllTextAsync(box.At("Portable/App/AppInfo/appinfo.ini"), "");
+    await File.WriteAllTextAsync(box.At("Portable/GitDrivePortable.exe"), "");
+    var root = PortableProfiles.ProfileRoot(bin);
+    Check(root == box.At("Portable/Data"));
+    Guid id;
+    using (var store = new PortableProfiles(root, box.At("Portable")))
+    {
+        id = store.Add("USB").Id;
+        await Throws<IOException>(() => { store.CheckFolder(id, bin); return Task.CompletedTask; });
+        store.Connect(id, new("https://example.invalid/portable.git", "gitdrive", store.DefaultFolder(id)));
+        Directory.CreateDirectory(store.DefaultFolder(id));
+        await File.WriteAllTextAsync(Path.Combine(store.DefaultFolder(id), "example.txt"), "keep");
+    }
+    await SafeFileSystem.RetrySharingViolationAsync(() => Directory.Move(box.At("Portable"), box.At("USB")), default);
+    using var moved = new PortableProfiles(PortableProfiles.ProfileRoot(box.At("USB/App/GitDrive")), box.At("USB"));
+    Check(await File.ReadAllTextAsync(Path.Combine(moved.Get(id).Connection!.Folder, "example.txt")) == "keep");
 }
 
 static async Task TestProfiles()

@@ -9,6 +9,12 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.13.0
+
+- Built with zero warnings and errors. The isolated suite passed 44/44, including relocation of a PortableApps profile and its visible file, refusal of an incomplete marked layout and rejection of App as a sync root. The final offscreen Windows smoke render passed.
+- Built a candidate with PortableApps.com Installer 3.9.26 and its supplied NSIS compiler. Extracted the .paf.exe via its 7-Zip utility into a fresh path with spaces and non-ASCII text. Verified the launcher, metadata and icons, offline files, Data/GitDriveData location, local Git sync, WPF screens and missing-tool rejection with a restricted PATH. Local documentation links passed.
+- The package test checks extracted contents. Interactive installer screens, actual platform menu discovery, an in-place platform upgrade, sign-in on a second PC and physical removable-media behavior remain unverified. No hosted account was used.
+
 ## Version 1.12.0
 
 - Release build passed with zero warnings and errors. Two intermediate test runs passed 40/42 and 41/42. Both exposed transient Windows access denial at the atomic private JSON replacement during different tests. Reused bounded sharing retries, added a brief lock regression and reran scripts/test.ps1 successfully with 43/43 checks passing.

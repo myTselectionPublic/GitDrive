@@ -2,20 +2,29 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 1.12.0 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 1.13.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
 
 [![GitDrive showing the sync status and connection for a sample Windows folder](site/assets/overview.png)](site/assets/overview.png)
 
+## Choose a Windows x64 download
+
+| Package | How to run |
+| --- | --- |
+| [Standalone ZIP](https://github.com/myTselectionPublic/GitDrive/releases) | Extract GitDrive-1.13.0-win-x64.zip and launch GitDrive.Desktop.exe. |
+| [PortableApps package](https://github.com/myTselectionPublic/GitDrive/releases) | Choose GitDrivePortable_1.13.0_English.paf.exe in the platform’s **Apps → Install a New App** menu or run the installer directly. Launch GitDrive Portable. |
+
+Check the release assets for availability. [PortableApps layout, upgrades and local builds](docs/GUIDE.md#portableapps)
+
 ## Get started
 
-1. **Get the portable app.** Look for `GitDrive-1.12.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
+1. **Get the portable app.** Look for `GitDrive-1.13.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
 2. **Choose a repository.** Select **Set up connection**. Create a private personal repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one already using [storage format v2](docs/STORAGE_FORMAT.md).
 3. **Choose a local folder.** Start with test files. GitDrive uploads existing contents and downloads remote files. Close the window to keep syncing in the tray.
 
-**Portable by default.** Keep `profiles.json`, `GitDriveData/` and `Files/` beside the executable when upgrading or moving. Credentials stay in Windows. [Startup and profile options](docs/GUIDE.md#windows-startup-and-portable-profiles)
+**Standalone ZIP.** Keep `profiles.json`, `GitDriveData/` and `Files/` beside the executable when upgrading or moving. Credentials stay in Windows. [Startup and profile options](docs/GUIDE.md#windows-startup-and-portable-profiles)
 
 ## Choose a sync direction
 
@@ -75,10 +84,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v1.12.0/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v1.13.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v1.12.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v1.13.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

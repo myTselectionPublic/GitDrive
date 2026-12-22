@@ -1,19 +1,31 @@
-param([string]$PackageDirectory = 'artifacts/win-x64', [string]$ArchivePath)
+param([string]$PackageDirectory = 'artifacts/win-x64', [string]$ArchivePath,
+    [string]$InstallerDirectory)
 $ErrorActionPreference = 'Stop'
 $packageRoot = [IO.Path]::GetFullPath($PackageDirectory)
 $root = [IO.Path]::GetFullPath("$PSScriptRoot/..")
 $probeRoot = Join-Path $root ('.tools/bundle-probes/GitDrive space-' + [char]0x00E9 + '-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $probeRoot | Out-Null
 # Relocate the entire package; do not rely on the build machine's tool installations.
-if ($ArchivePath) {
+$portableApps = $ArchivePath -like '*.paf.exe'
+if ($portableApps) {
+    if (!$InstallerDirectory) { throw 'Provide the PortableApps.com Installer folder for its 7-Zip extractor.' }
+    & "$InstallerDirectory/App/7zip/7z.exe" x -y "-o$probeRoot" $ArchivePath | Out-Null
+    if ($LASTEXITCODE) { throw 'PortableApps extraction failed.' }
+    foreach ($file in 'App/AppInfo/appinfo.ini','App/AppInfo/appicon.ico','App/AppInfo/appicon_256.png','App/GitDrive/GitDrive.PortableApps','Other/Source/GitDrivePortable.nsi','help.html') {
+        if (!(Test-Path -LiteralPath (Join-Path $probeRoot $file))) { throw "Missing $file" }
+    }
+    if (Test-Path "$probeRoot/Data/profiles.json") { throw 'Installer contains user profiles.' }
+} elseif ($ArchivePath) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory([IO.Path]::GetFullPath($ArchivePath), $probeRoot)
 } else {
     Get-ChildItem -LiteralPath $packageRoot -Force | Copy-Item -Destination $probeRoot -Recurse -Force
 }
-$executable = Join-Path $probeRoot 'GitDrive.Desktop.exe'
+$app = if ($portableApps) { "$probeRoot/App/GitDrive" } else { $probeRoot }
+$state = if ($portableApps) { "$probeRoot/Data" } else { $probeRoot }
+$executable = if ($portableApps) { "$probeRoot/GitDrivePortable.exe" } else { "$app/GitDrive.Desktop.exe" }
 foreach ($relative in @('README.md','CHANGELOG.md','docs/GUIDE.md','site/assets/gitdrive.svg','site/assets/overview.png','site/assets/recovery.png','site/assets/setup.png','site/assets/safety.png','site/assets/storage.png','site/assets/profiles.png','site/assets/sync-options.png')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative) -PathType Leaf)) { throw "Missing portable documentation file $relative" }
+    if (-not (Test-Path -LiteralPath (Join-Path $app $relative) -PathType Leaf)) { throw "Missing portable documentation file $relative" }
 }
 $report = Join-Path $probeRoot 'toolchain-report.json'
 function Invoke-Package([string[]]$Arguments, [int]$TimeoutSeconds, [int]$ExpectedExit = 0) {
@@ -36,19 +48,21 @@ if (-not $result.success -or -not $result.bundled -or -not $result.localSynchron
 foreach ($tool in $result.tools) {
     if (-not $tool.executable.StartsWith($probeRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'A system tool was selected.' }
     Write-Output "$($tool.tool): $($tool.version) (bundled)"
-    $component = (Get-Content -LiteralPath (Join-Path $probeRoot 'tools/toolchain.json') -Raw | ConvertFrom-Json).components | Where-Object { $_.id -eq $tool.tool }
+    $component = (Get-Content -LiteralPath (Join-Path $app 'tools/toolchain.json') -Raw | ConvertFrom-Json).components | Where-Object { $_.id -eq $tool.tool }
     if (-not $tool.version.Contains($component.version)) { throw 'A bundled tool does not match its pinned version.' }
 }
 Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
 Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
 if (Test-Path (Join-Path $probeRoot 'profiles.json')) { throw 'Packaged profile data detected.' }
 Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 45
-foreach ($relative in @('GitDriveData/shortcut-test','profiles.png','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
+if (!(Test-Path "$state/GitDriveData/shortcut-test")) { throw 'Wrong default profile location.' }
+if ($portableApps -and (Test-Path "$app/GitDriveData")) { throw 'State leaked into the replaceable App directory.' }
+foreach ($relative in @('profiles.png','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'
 New-Item -ItemType Directory -Path $incompleteRoot | Out-Null
-Copy-Item -LiteralPath $executable -Destination $incompleteRoot
+Copy-Item -LiteralPath "$app/GitDrive.Desktop.exe" -Destination $incompleteRoot
 $executable = Join-Path $incompleteRoot 'GitDrive.Desktop.exe'
 $negativeReport = Join-Path $incompleteRoot 'missing-tools.json'
 Invoke-Package @('--verify-tools', $negativeReport) 45 1
