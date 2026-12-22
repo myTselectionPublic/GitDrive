@@ -1,5 +1,12 @@
 # Use this repository without GitDrive
 
+[GitDrive](https://github.com/myTselectionPublic/GitDrive) is a portable Windows
+app that syncs a local folder with a Git repository. It automatically commits
+and pushes local changes, pulls updates from other devices and lets you
+restore earlier versions from Git history.
+
+## How files are stored
+
 Files up to and including 80,000,000 bytes are ordinary files at their original
 paths. Clone this branch, download it as a ZIP, or download individual files
 from your Git host. These files can be opened immediately without GitDrive.

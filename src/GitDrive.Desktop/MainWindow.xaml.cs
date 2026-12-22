@@ -661,6 +661,11 @@ public partial class MainWindow : Window
         BeginMaintenance();
         try
         {
+            if (worker is not null)
+            {
+                StatusText.Text = "Finishing sync before opening history...";
+                await worker.FinishCurrentPassAsync(lifetime.Token);
+            }
             await StopAsync();
             if (exiting) return;
             using var operation = new SyncSession(profile, dataDirectory);

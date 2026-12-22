@@ -7,6 +7,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("History drains the active sync, skips queued passes and releases review waits", TestHistoryHandoff),
+    ("Staging retries temporary locks and preserves cancellation and permanent errors", TestStagingLocks),
     ("Portable profiles isolate state, relocate folders and safely import a baseline", TestProfiles),
     ("Two active profile workers sync independently", TestParallelProfiles),
     ("Private index locks survive active use and are archived only after abandonment", TestIndexLock),
@@ -289,6 +291,81 @@ static async Task TestManagedEmpty()
     await Approve(a);
     Check(!File.Exists(box.At("a-visible/note")), "A valid empty manifest must still represent deletions");
 }
+static async Task TestHistoryHandoff()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var source = Device(box, "a", remote);
+    await File.WriteAllTextAsync(box.At("a-visible/notes.txt"), "incoming");
+    await source.Engine.SyncAsync();
+    var head = await Git("--git-dir", remote, "rev-parse", "gitdrive");
+    using (var target = Device(box, "b", remote))
+    {
+        await using var worker = new SyncWorker(target.Engine, box.At("b-visible"), TimeSpan.FromMinutes(10));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed = 0;
+        worker.StatusChanged += status =>
+        {
+            if (status.IsError) started.TrySetException(new IOException(status.Message));
+            else if (status.Result is not null) completed++;
+            else started.TrySetResult();
+        };
+        worker.Start();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        worker.RequestSync();
+        await worker.FinishCurrentPassAsync(default).WaitAsync(TimeSpan.FromMinutes(2));
+        Check(completed == 1 && await File.ReadAllTextAsync(box.At("b-visible/notes.txt")) == "incoming");
+        Check(File.Exists(box.At("b-state/baseline.json")));
+    }
+    using var reopened = Device(box, "b", remote);
+    Check((await reopened.Recovery.OpenAsync(default)).Single().Id == head);
+    File.Delete(box.At("b-visible/notes.txt"));
+    await using var waiting = new SyncWorker(reopened.Engine, box.At("b-visible"), TimeSpan.FromMinutes(10));
+    var review = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    waiting.StatusChanged += status =>
+    {
+        if (status.Review is not null) review.TrySetResult();
+        else if (status.IsError) review.TrySetException(new IOException(status.Message));
+    };
+    waiting.Start();
+    await review.Task.WaitAsync(TimeSpan.FromMinutes(2));
+    await waiting.FinishCurrentPassAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+    Check(await Git("--git-dir", remote, "rev-parse", "gitdrive") == head, "Opening history must not approve a deletion");
+}
+
+static async Task TestStagingLocks()
+{
+    if (!OperatingSystem.IsWindows()) return;
+    using var box = new TestDirectory();
+    var path = box.At("staging/cache-test");
+    Directory.CreateDirectory(path);
+    var file = Path.Combine(path, "part-000000.bin");
+    using (var held = File.Create(file))
+    {
+        var retry = SafeFileSystem.RetrySharingViolationAsync(() => File.Delete(file), default);
+        Check(!retry.IsCompleted, "A sharing violation should be retried");
+        held.Dispose();
+        await retry;
+        Check(!File.Exists(file));
+    }
+    var attempts = 0;
+    await SafeFileSystem.RetrySharingViolationAsync(() =>
+    {
+        if (++attempts == 1) throw new UnauthorizedAccessException("Temporary scanner lock");
+        Directory.Move(path, box.At("staging/installed"));
+    }, default);
+    Check(attempts == 2);
+    using var cancelled = new CancellationTokenSource();
+    await Throws<OperationCanceledException>(() => SafeFileSystem.RetrySharingViolationAsync(() =>
+    {
+        cancelled.Cancel();
+        throw new UnauthorizedAccessException();
+    }, cancelled.Token));
+    await Throws<UnauthorizedAccessException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new UnauthorizedAccessException(), default));
+    await Throws<InvalidDataException>(() => SafeFileSystem.RetrySharingViolationAsync(() => throw new InvalidDataException(), default));
+}
+
 static async Task TestProfiles()
 {
     using var box = new TestDirectory();
@@ -345,7 +422,8 @@ static async Task TestProfiles()
         Check(!Path.IsPathRooted(disk.Profiles.Single().Connection!.Folder));
     }
     var relocated = box.At("moved");
-    Directory.Move(root, relocated);
+    // Windows may briefly retain the just-written profile files after the fixture closes.
+    await SafeFileSystem.RetrySharingViolationAsync(() => Directory.Move(root, relocated), default);
     using var reopened = new PortableProfiles(relocated);
     var entry = reopened.Get(id);
     Check(entry.Name == "Road" && entry.Startup && reopened.List.SeparateIcons);

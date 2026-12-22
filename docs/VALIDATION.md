@@ -9,6 +9,15 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.8.2
+
+- Reproduced a Windows directory-sharing conflict in a disposable profile. A watcher held the cache directory without delete sharing for 220 ms after entry.json appeared. Installation waited and then completed after release. Restoring the 32,000,000-byte file matched its original hash and no cache-* directory remained.
+- The worker handoff test requested History during a real incoming sync, queued another pass, observed one completed pass and its baseline, reopened the same profile in recovery and verified that leaving a safety review pending did not publish a deletion. Tested temporary and persistent sharing errors, cancellation and integrity errors.
+- An initial profile relocation fixture hit transient Windows access denial. Added bounded retries around that test directory move. Stopped the superseded run after it locked build outputs. The subsequent Windows x64 build passed with zero warnings and errors, and the published UI smoke render and documentation link checks passed.
+- One run passed 35/36 with a failure during guarded replacement in the two-device test. The complete unchanged behavioral suite then passed 36/36. The separate replacement failure was not reproduced or attributed to a specific cause. Local mutation safeguards remain unchanged.
+- After the guide edit, rebuilt with no warnings or errors. Synced a disposable bare repository twice and verified the committed .gitdrive/RECOVERY.md matched the embedded source with project link and introduction. The second pass added no commit.
+- The affected 1.8.0 profile's baseline timestamp advanced after the reported error. The original process holding the folder was not identified. No integrity scan, Git command or repair was performed on the user's repository.
+
 ## Version 1.8.1
 
 - Windows x64 Release build passed without warnings or errors. All 34 regression checks passed, including subject matching for sync and restore commits, an empty message and a Unicode subject with a separate body in a disposable repository.

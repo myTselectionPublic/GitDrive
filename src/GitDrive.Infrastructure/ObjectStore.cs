@@ -52,7 +52,7 @@ public sealed class ObjectStore : IContentStore
             await InstallCacheAsync(temporary, entry, cancellationToken);
             return entry;
         }
-        finally { DeleteTemporaryDirectory(temporary); }
+        finally { await CleanupAsync(temporary); }
     }
 
     public async Task RestoreAsync(FileEntry entry, string destination, CancellationToken cancellationToken)
@@ -155,7 +155,7 @@ public sealed class ObjectStore : IContentStore
             }
             await InstallCacheAsync(temporary, entry, cancellationToken);
         }
-        finally { DeleteTemporaryDirectory(temporary); }
+        finally { await CleanupAsync(temporary); }
     }
 
     public async Task CopyToRepositoryAsync(string relative, FileEntry entry, CancellationToken cancellationToken)
@@ -177,8 +177,19 @@ public sealed class ObjectStore : IContentStore
         await JsonFiles.WriteAsync(Path.Combine(temporary, "entry.json"), entry, cancellationToken);
         var destination = ObjectDirectory(entry.Sha256);
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        DeleteTemporaryDirectory(destination);
-        Directory.Move(temporary, destination);
+        cancellationToken.ThrowIfCancellationRequested();
+        // Keep the entire old object intact until the verified replacement is in place.
+        // Removing individual parts first can leave stale metadata pointing at missing data.
+        var previous = Directory.Exists(destination) ? Path.Combine(staging, "retired-" + Guid.NewGuid().ToString("N")) : null;
+        if (previous is not null) await MoveAsync(destination, previous, cancellationToken);
+        try { await MoveAsync(temporary, destination, cancellationToken); }
+        catch
+        {
+            if (previous is not null && !Path.Exists(destination))
+                await MoveAsync(previous, destination, CancellationToken.None);
+            throw;
+        }
+        if (previous is not null) await CleanupAsync(previous);
     }
 
     private static async Task CopyVerifiedAsync(string source, string destination, PartInfo expected, CancellationToken cancellationToken)
@@ -197,6 +208,22 @@ public sealed class ObjectStore : IContentStore
         }
         if (Convert.ToHexStringLower(hash.GetHashAndReset()) != expected.Sha256)
             throw new InvalidDataException("Repository content failed integrity verification.");
+    }
+
+    private static Task MoveAsync(string source, string target, CancellationToken token) =>
+        SafeFileSystem.RetrySharingViolationAsync(() =>
+        {
+            SafeFileSystem.RejectReparsePoints(source);
+            SafeFileSystem.RejectReparsePoints(target);
+            Directory.Move(source, target);
+        }, token);
+
+    private static async Task CleanupAsync(string path)
+    {
+        // Only discarded, unique staging paths reach this method. A scanner can keep
+        // one locked past cancellation. Never replace the original result with that error.
+        try { await SafeFileSystem.RetrySharingViolationAsync(() => DeleteTemporaryDirectory(path), CancellationToken.None); }
+        catch (Exception ex) when (SafeFileSystem.SharingError(ex)) { }
     }
 
     private static void DeleteTemporaryDirectory(string path)

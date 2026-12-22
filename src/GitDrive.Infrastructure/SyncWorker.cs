@@ -11,6 +11,7 @@ public sealed class SyncWorker : IAsyncDisposable
     private readonly FileSystemWatcher watcher;
     private readonly SemaphoreSlim wake = new(0, 1);
     private readonly CancellationTokenSource stop = new();
+    private readonly CancellationTokenSource idle = new();
     private Task? loop;
     private TaskCompletionSource<Guid?>? decision;
     public void Review(Guid? approval) => Volatile.Read(ref decision)?.TrySetResult(approval);
@@ -47,7 +48,7 @@ public sealed class SyncWorker : IAsyncDisposable
         Guid? approval = null;
         try
         {
-            while (!stop.IsCancellationRequested)
+            while (!idle.IsCancellationRequested)
             {
                 StatusChanged?.Invoke(new("Synchronizing…"));
                 try
@@ -77,7 +78,7 @@ public sealed class SyncWorker : IAsyncDisposable
                     var wait = new TaskCompletionSource<Guid?>(TaskCreationOptions.RunContinuationsAsynchronously);
                     Volatile.Write(ref decision, wait);
                     StatusChanged?.Invoke(new(exception.Message, true, Review: exception.Review));
-                    approval = await wait.Task.WaitAsync(stop.Token);
+                    approval = await wait.Task.WaitAsync(idle.Token);
                     Volatile.Write(ref decision, null);
                     continue;
                 }
@@ -87,21 +88,33 @@ public sealed class SyncWorker : IAsyncDisposable
                     StatusChanged?.Invoke(new(exception.Message, IsError: true));
                 }
                 // Bound automatic push frequency and back off errors even during event storms.
-                await Task.Delay(TimeSpan.FromSeconds(failures == 0 ? 10 : Math.Min(300, 5 * Math.Pow(2, failures))), stop.Token);
-                await wake.WaitAsync(interval, stop.Token);
-                await Task.Delay(TimeSpan.FromSeconds(2), stop.Token);
+                await Task.Delay(TimeSpan.FromSeconds(failures == 0 ? 10 : Math.Min(300, 5 * Math.Pow(2, failures))), idle.Token);
+                await wake.WaitAsync(interval, idle.Token);
+                await Task.Delay(TimeSpan.FromSeconds(2), idle.Token);
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (idle.IsCancellationRequested) { }
+    }
+
+    // Stop taking new passes without interrupting Git or local materialization.
+    // Review waits must end immediately because the user is opening a modal dialog.
+    public async Task FinishCurrentPassAsync(CancellationToken shutdown)
+    {
+        await idle.CancelAsync();
+        if (loop is null) return;
+        try { await loop.WaitAsync(shutdown); }
+        catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
     }
 
     public async ValueTask DisposeAsync()
     {
         watcher.EnableRaisingEvents = false;
         watcher.Dispose();
+        await idle.CancelAsync();
         await stop.CancelAsync();
         if (loop is not null) await loop;
         wake.Dispose();
+        idle.Dispose();
         stop.Dispose();
     }
 }
