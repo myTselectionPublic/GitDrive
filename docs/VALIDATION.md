@@ -11,10 +11,12 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 
 ## Version 1.17.0
 
+Publication check using the packaged ZIP and a synthetic profile refreshed the dashboard and matched the other ten public renders byte for byte. All eleven gallery selections, zoom links and page-width checks passed in headless Edge at 320, 390, 768, 1024 and 1440 pixels.
+
 - Release build passed with zero warnings. A first test run exhausted the build volume while package verification and large fixtures overlapped. Cleared disposable test binaries, kept release files and reran separately. All 51 isolated tests passed including concurrent browsing, incremental history refresh, offline snapshot export, author and path filtering, rename classification, multi-file restore with unrelated edits, backup protection, stale review and modified backup rejection.
 - The standalone ZIP and extracted PortableApps installer both passed scripts/test-bundle.ps1 with a restricted PATH, relocated native tools, local synchronization, incomplete tool rejection and desktop smoke renders. Checked the synthetic Recovery, Backups and Diagnostics screens. Smoke assertions cover pagination and comparison selection.
 - Still untested on physical USB removal, sudden power loss, fresh Windows installations and live providers. Real large-history performance, manual image and text comparisons, keyboard navigation and interactive installer upgrades need further testing. Local test disk exhaustion does not establish crash durability.
-- Local SHA-256 digests for the four generated artifacts follow. No GitHub publication was performed for these versions.
+- Local SHA-256 digests for the four generated artifacts follow. These hashes were recorded before publication.
 
 | Local package | SHA-256 |
 | --- | --- |
