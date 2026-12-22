@@ -4,6 +4,7 @@ Each completed change set is summarized here, validated and committed to Git. Ve
 
 ## 2.0.0
 
+- Publish the Windows ZIP and PortableApps installer, refresh the gallery and explain the upgrade from standalone profiles. Checked both download links and package digests.
 - Remove standalone profile launch and the AppData and folder import controls. Existing portable catalogs, exports and repository format v2 remain supported. Old shortcuts stop before starting synchronization. Old data stays untouched.
 - Passed all 60 checks and tested both relocated Windows packages, including rejection of old background shortcuts.
 

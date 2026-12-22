@@ -11,6 +11,8 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 
 ## Version 2.0.0
 
+Published 2.0.0 as the latest Windows release and verified remote tags 1.23.2 and 2.0.0. Both public downloads returned HTTP 200 after redirects. GitHub asset sizes and SHA-256 digests matched the files below. All 19 gallery images matched the packaged ZIP renders. Edge passed image decoding, selection, zoom and layout checks at 320, 390, 768, 1024 and 1440 pixels.
+
 Release build passed with zero warnings. All 60 checks passed, including profile relocation, transfer, restore, missing catalog protection and concurrent workers. Reviewed the rendered Profiles screen. Rebuilt the installer separately after low disk space caused the first archive verification to fail.
 
 Both relocated packages passed scripts/test-bundle.ps1 with restricted PATH. Each launcher rejected the retired background command with exit code 2 without creating the requested directory or a catalog. Verified portable state locations, UI renders, shortcut handling, bundled tools and isolated local synchronization. No live AppData profiles, real sign-in shortcuts or hosted repositories were used.
