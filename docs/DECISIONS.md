@@ -1,5 +1,13 @@
 # Implementation decisions
 
+## 1.21.0 · Reviewed portable replacement
+
+A relocation probe showed bundled Git returning success while skipping a deep path. Enable core.longpaths per private Git invocation without touching user or machine configuration. Retain the exact staged path check.
+
+Use GitHub release asset names constrained to the current edition. Verify size and SHA-256 with a bounded download, restrict redirects to GitHub release storage and ask Windows PowerShell for Authenticode status. Digest agreement with the release API detects corruption. It does not independently establish a trusted publisher. Reject invalid signatures and require explicit consent even for signed builds. There is no pinned signing identity or background execution of downloads.
+
+Allow only application roots from the standalone archive. Stage within GitDriveData, check source overlap, stop all profiles and swap on the same volume. Maintain a rollback stack, an interruption marker and a checksum of the previous program files. Manual recovery may be necessary if Windows locks the executable, power is lost or rollback itself fails. Keep installer replacement with the PortableApps installer after the user exits GitDrive. Only location hints, inventories and verified downloads are added to the existing portable layouts. No new system installation is required.
+
 ## 1.20.0 · File safety
 
 Only defer Windows sharing or lock violations for previously tracked files unchanged on the branch. A deferred failure is surfaced after saving the safe upload result, so automatic workers retry and a final pass cannot report success. Avoid path suppression for deletes, incoming changes and mirror modes. The full journal recovery scan verifies distinct compressed payloads from the checkout. Preserve the original spelling of Unicode names and guard against aliasing. Compare the private index tree with the expected path set and rebuild a mismatched private index once. Only unchanged case-only renames avoid counting as bulk deletion.

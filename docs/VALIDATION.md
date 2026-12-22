@@ -9,7 +9,21 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.21.0
+
+- Release build passed with zero warnings. All 58 isolated checks passed using scripts/test.ps1. Covered release channel and package selection, rejection of tampered and unexpected downloads, restoration of preferences with launch checks disabled, rollback after an injected replacement failure, cleanup refusal for unexpected files and two-device synchronization with a relative path longer than 320 characters. A deep-folder probe found Git silently skipping paths, so the final build and tests were rerun with long paths enabled per command. Inspected Updates in a 41-image WPF smoke run.
+- Staged the actual 1.21.0 ZIP. In separate isolated directories, upgraded unpacked 1.19.0 and 1.20.0 ZIPs with application processes closed, verified 341 tool files, rolled back each version, checked sample files and settings, then removed the verified rollback copy. Windows reported NotSigned for the 1.21.0 standalone executable and PortableApps installer. Release assets require explicit trust and confirmation.
+- Outstanding manual checks include a live update download, replacement of an open running executable, interactive PortableApps installation and downgrade, signed-publisher scenarios, removable-drive changes, power failure during a swap and OS startup repair. No live storage remote was used.
+- Verified both the standalone ZIP and extracted PortableApps installer after relocation with restricted PATH, bundled tool versions, local Git synchronization, incomplete tool rejection and desktop smoke rendering.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-1.21.0-win-x64.zip | DA2315E24489DB1BC4B4CAA72727AD5A052E5F9BBE5A126AA10128DD9751AC0B |
+| GitDrivePortable_1.21.0_English.paf.exe | FC23A632F16BD6439D5C809EBEEBC001D8D6714F80D9E45D683F429D6D7DA18E |
+
 ## Version 1.20.0
+
+The original output directory disappeared after the first validation. The hashes below identify the replacement packages rebuilt from an isolated export of tag 1.20.0. Both replacement packages passed the tagged relocation and tool checks. The original hashes remain in the validation record at that tag.
 
 - Release build passed with zero warnings. All 56 isolated checks passed using scripts/test.ps1. Injected exceptions after each of five persisted sync checkpoints and reopened the session. Checked Windows sharing violations, independent uploads, hard links and normalized filename collisions. The first rename test exposed deletion review and stale index spelling. Fixed both and verified case-only propagation on two devices. Reviewed the Sync issues render.
 - Physical USB removal, sudden power loss, very long native paths and real disk exhaustion still need manual tests. These checks simulate faults in isolated repositories. A writer that closes between writes can still appear stable. No atomic multi-file guarantee.
@@ -17,8 +31,8 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 
 | Local package | SHA-256 |
 | --- | --- |
-| GitDrive-1.20.0-win-x64.zip | B33EF999DDB00877899544A668D47F1FA2344627FA041F588B9774CABE2DD036 |
-| GitDrivePortable_1.20.0_English.paf.exe | 31B686D0272C132FBCC3D8F6B780754B2C0262E17D9566F1054E1262002EF4BF |
+| GitDrive-1.20.0-win-x64.zip | 11024F738BC80F52CB9D8B6112E2CFCF484982EE467262ADAE36880EEE2DD8D3 |
+| GitDrivePortable_1.20.0_English.paf.exe | E18997C3EB39BC8163326189C17239168C2686B6B3C36BCEE2922DF975AC9B94 |
 
 ## Version 1.19.0
 

@@ -24,6 +24,8 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
     internal void Launch(bool background, bool noStart)
     {
         LoadDashboard();
+        CheckInterruptedUpdate();
+        if (!preview) _ = StartupCheckAsync();
         if (Store.List.Profiles.Length == 0) Store.Add("Personal");
         var first = true;
         foreach (var p in Store.List.Profiles.OrderByDescending(p => p.Id == Preferences.Selected).ThenByDescending(p => p.Connection is not null))
@@ -69,6 +71,7 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
         {
             try { if (!preview && Shortcut.Apply()) Shortcut.Apply(false); }
             catch (Exception ex) { System.Windows.MessageBox.Show("Settings restored. Check the Windows Startup shortcut. " + ex.Message, "GitDrive"); }
+            restoringPreferences = true;
             await StopForShutdownAsync();
             System.Windows.Application.Current.Shutdown();
             return;
@@ -239,7 +242,7 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
 
     internal Task StopForShutdownAsync()
     {
-        dashboard?.Remember();
+        if (!restoringPreferences) dashboard?.Remember();
         exiting = true;
         Options.Hide();
         return Task.WhenAll(windows.Values.ToArray().Select(w => w.ExitAsync()));

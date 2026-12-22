@@ -327,6 +327,39 @@
           <TextBlock Style="{StaticResource Description}" Text="Turn this off before moving or deleting GitDrive so the shortcut points to the right location."/>
         </StackPanel>
       </TabItem>
+      <TabItem x:Name="Updates" Header="Updates">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="28,22">
+            <TextBlock Text="Updates and maintenance" Style="{StaticResource Heading}"/>
+            <TextBlock x:Name="Edition" TextWrapping="Wrap" Margin="0,6,0,10"/>
+            <WrapPanel>
+              <CheckBox x:Name="OnLaunch" Content="Check on launch" VerticalAlignment="Center"/>
+              <CheckBox x:Name="PreviewFeed" Content="Include previews" Margin="18,0" VerticalAlignment="Center"/>
+              <Button x:Name="SaveUpdates" Content="Save"/>
+              <Button x:Name="FindRelease" Content="Check now" Margin="8,0"/>
+            </WrapPanel>
+            <ComboBox x:Name="ReleaseList" Margin="0,12,0,6" Padding="8" DisplayMemberPath="FileName" AutomationProperties.Name="Release package"/>
+            <TextBox x:Name="Notes" Height="106" TextWrapping="Wrap" IsReadOnly="True" VerticalScrollBarVisibility="Auto" Text="Check GitHub for updates, repair packages or earlier releases."/>
+            <ProgressBar x:Name="DownloadProgress" Height="5" Margin="0,8"/>
+            <WrapPanel>
+              <Button x:Name="InstallPackage" Content="Download and review…" Margin="0,4,8,4"/>
+              <Button x:Name="StopDownload" Content="Cancel" IsEnabled="False" Margin="0,4,8,4"/>
+              <Button x:Name="SkipVersion" Content="Skip release" Margin="0,4,8,4"/>
+              <Button x:Name="Later" Content="Remind in 7 days" Margin="0,4,8,4"/>
+              <Button x:Name="UndoUpdate" Content="Roll back…" Margin="0,4,8,4"/>
+            </WrapPanel>
+            <TextBlock Text="Portable maintenance" FontWeight="SemiBold" FontSize="{DynamicResource Text18}" Margin="0,14,0,4"/>
+            <WrapPanel>
+              <Button x:Name="VerifyBundle" Content="Check tools" Margin="0,4,8,4"/>
+              <Button x:Name="RenewShortcut" Content="Repair startup shortcut" Margin="0,4,8,4"/>
+              <Button x:Name="ClearDownloads" Content="Review downloads…" Margin="0,4,8,4"/>
+              <Button x:Name="RemoveVersion" Content="Remove backup…" Margin="0,4,8,4"/>
+              <Button x:Name="OpenUpdates" Content="Open update folder" Margin="0,4,8,4"/>
+            </WrapPanel>
+            <TextBlock x:Name="UpdateReport" TextWrapping="Wrap" Margin="0,12,0,6"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem x:Name="Diagnostics" Header="Diagnostics">
         <StackPanel Margin="24">
           <TextBlock FontSize="{DynamicResource Text22}" FontWeight="SemiBold" Text="Connection diagnostics"/>

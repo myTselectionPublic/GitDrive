@@ -321,7 +321,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
                 start.ArgumentList.Add(item);
         }
         var hooks = Path.Combine(Path.GetDirectoryName(root)!, "disabled-hooks");
-        foreach (var argument in new[] { "-c", $"core.hooksPath={hooks}", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never" }.Concat(arguments))
+        foreach (var argument in new[] { "-c", $"core.hooksPath={hooks}", "-c", "core.autocrlf=false", "-c", "core.longpaths=true", "-c", "commit.gpgsign=false", "-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "protocol.ext.allow=never" }.Concat(arguments))
             start.ArgumentList.Add(argument);
         NativeTools.ConfigureEnvironment(start);
         foreach (var variable in new[] { "GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR" })

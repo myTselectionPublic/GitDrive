@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.20.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.21.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## 1.16.0 · Safe removal and diagnostics
 
@@ -21,6 +21,10 @@ Add a shared dashboard with per-profile controls, transfer totals, global and ti
 ## 1.20.0 · Sync issues and restart checks
 
 Verify compressed archives on interrupted sync, validate exact private Git tree spelling and reject ambiguous Unicode names. Guard hard links on Windows, defer eligible busy files and surface actionable issues in Options. Keep storage protocol v2 and both portable layouts.
+
+## 1.21.0 · Portable updates and maintenance
+
+Add opt-in release checks, a stable or preview feed, package selection by portable layout, verified downloads and explicit installation review. Back up ZIP application files for rollback, hand off PortableApps installation to the user and verify tool inventories. Include appearance and alert preferences in full catalog backups.
 
 ## Before using important data
 

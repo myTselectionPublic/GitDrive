@@ -27,6 +27,7 @@ public partial class App : System.Windows.Application
                 {
                     Task.Run(async () =>
                     {
+                        PortableUpgrade.AuditTools(AppContext.BaseDirectory);
                         var result = await NativeToolDiagnostics.RunAsync(Path.GetDirectoryName(report)!);
                         await JsonFiles.WriteAsync(report, result);
                     }).GetAwaiter().GetResult();

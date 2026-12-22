@@ -2,6 +2,14 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.21.0
+
+- Passed 58 isolated checks, both relocation tests and ZIP upgrade and rollback trials from 1.19.0 and 1.20.0. Both packages are unsigned. See VALIDATION for remaining manual checks.
+
+- Enable long paths on private Git commands so deeply nested portable installations can stage and check out longer names.
+
+- Add opt-in release checks, a stable or preview feed, package selection by portable layout, verified downloads and explicit installation review. Back up ZIP application files for rollback, hand off PortableApps installation to the user and verify tool inventories. Include appearance and alert preferences in full catalog backups.
+
 ## 1.20.0
 
 - Verify compressed archives on interrupted sync, validate exact private Git tree spelling and reject ambiguous Unicode names. Guard hard links on Windows, defer eligible busy files and surface actionable issues in Options. Keep storage protocol v2 and both portable layouts.

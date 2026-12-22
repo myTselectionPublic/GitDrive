@@ -4,7 +4,8 @@ public enum Alert { Completed, Failed, Conflict, Review, Authentication, LowSpac
 
 public sealed record DashboardSettings(string Theme = "Windows", int Scale = 100, bool Compact = false,
     double Width = 1080, double Height = 750, double? Left = null, double? Top = null, Guid? Selected = null,
-    string QuietStart = "", string QuietEnd = "", Alert[]? Enabled = null, DateTimeOffset? PausedUntil = null)
+    string QuietStart = "", string QuietEnd = "", Alert[]? Enabled = null, DateTimeOffset? PausedUntil = null,
+    bool CheckOnLaunch = false, bool Previews = false, string? Skipped = null, DateTimeOffset? RemindAfter = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public Alert[] Alerts => Enabled ?? [Alert.Failed, Alert.Conflict, Alert.Review, Alert.Authentication,

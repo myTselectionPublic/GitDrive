@@ -7,6 +7,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Private Git caches preserve long Windows paths", TestLongPaths),
+    ("Portable update selection, digest guards, rollback and preference restore", TestUpdates),
     ("Recovery from all five persisted transaction boundaries", TestAllPhases),
     ("Busy files, Unicode collisions, hard links and case-only renames", TestFileIssues),
     ("Portable dashboard preferences, alert quiet hours and nested pause gates", TestDashboard),
@@ -78,6 +80,110 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestLongPaths()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    var deep = string.Concat(Enumerable.Repeat("folder-with-names-12345/", 14)) + "note.txt";
+    var source = box.At("a-visible/" + deep);
+    Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+    File.WriteAllText(source, "long path");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(File.ReadAllText(box.At("b-visible/" + deep)) == "long path");
+}
+
+static async Task TestUpdates()
+{
+    using var box = new TestDirectory();
+    var root = box.At("client");
+    var data = box.At("client/GitDriveData");
+    Directory.CreateDirectory(data);
+    var digest = Convert.ToHexStringLower(SHA256.HashData("zip"u8));
+    object Asset(string name) => new { name, size = 3, digest = "sha256:" + digest,
+        browser_download_url = "https://github.com/myTselectionPublic/GitDrive/releases/download/1.21.0/" + name };
+    var json = JsonSerializer.Serialize(new[] { new { tag_name = "1.21.0", draft = false, prerelease = false, body = "News",
+        assets = new[] { Asset("GitDrive-1.21.0-win-x64.zip"), Asset("GitDrivePortable_1.21.0_English.paf.exe") } } });
+    var zip = UpdatePackage.Parse(json, false, false).Single();
+    Check(!zip.Installer && UpdatePackage.Parse(json, true, false).Single().Installer);
+    Check(UpdatePackage.Parse(json.Replace("github.com", "wrong.invalid"), false, false).Length == 0);
+    var preview = json.Replace("prerelease\":false", "prerelease\":true");
+    Check(UpdatePackage.Parse(preview, false, false).Length == 0 && UpdatePackage.Parse(preview, false, true).Length == 1);
+    var progress = new Progress<double>();
+    await Throws<InvalidDataException>(() => zip.StoreAsync(data, new MemoryStream("bad"u8.ToArray()), progress, default));
+    Check(!UpdatePackage.Downloads(data).Any());
+    var file = await zip.StoreAsync(data, new MemoryStream("zip"u8.ToArray()), progress, default);
+    File.WriteAllText(file, "bad");
+    await Throws<InvalidDataException>(() => zip.OpenVerifiedAsync(file, default));
+
+    using var catalog = new PortableProfiles(root);
+    catalog.Add("Home");
+    var settings = Path.Combine(data, "dashboard.json");
+    await JsonFiles.WriteAsync(settings, new DashboardSettings(Theme: "Dark", CheckOnLaunch: true));
+    catalog.Backup(box.At("transfer.json"));
+    await JsonFiles.WriteAsync(settings, new DashboardSettings());
+    catalog.ImportSettings(box.At("transfer.json"), true);
+    var view = await JsonFiles.ReadAsync<DashboardSettings>(settings);
+    Check(view.Theme == "Dark" && !view.CheckOnLaunch && view.PausedUntil == DateTimeOffset.MaxValue);
+    var profiles = File.ReadAllText(Path.Combine(root, "profiles.json"));
+    Directory.CreateDirectory(box.At("client/Files"));
+    File.WriteAllText(box.At("client/Files/keep.txt"), "mine");
+    MemoryStream Bundle(string version, string? extra = null)
+    {
+        var stream = new MemoryStream();
+        using (var bundle = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create, true))
+        {
+            void Add(string name, string content)
+            {
+                using var output = new StreamWriter(bundle.CreateEntry(name).Open());
+                output.Write(content);
+            }
+            Add("GitDrive.Desktop.exe", version);
+            Add("tools/toolchain.json", """{"format":"gitdrive-toolchain","version":1,"platform":"win-x64"}""");
+            foreach (var name in new[] { "git/cmd/git.exe", "gh/bin/gh.exe", "glab/bin/glab.exe" }) Add("tools/" + name, version);
+            if (extra != null) Add(extra, "wrong");
+        }
+        stream.Position = 0;
+        return stream;
+    }
+    await Throws<InvalidDataException>(() => Task.Run(() => PortableUpgrade.Stage(root, Bundle("bad", "profiles.json"))));
+    await Throws<InvalidDataException>(() => Task.Run(() => PortableUpgrade.Stage(root, Bundle("bad", "tools/../Files/keep.txt"))));
+    var old = PortableUpgrade.Stage(root, Bundle("old"));
+    var exe = Path.Combine(root, "GitDrive.Desktop.exe");
+    File.Move(Path.Combine(old, "GitDrive.Desktop.exe"), exe);
+    Directory.Move(Path.Combine(old, "tools"), Path.Combine(root, "tools"));
+    var stage = PortableUpgrade.Stage(root, Bundle("new"));
+    if (Environment.GetEnvironmentVariable("GITDRIVE_TEST_UPGRADE_ZIP") is { Length: > 0 } path)
+    {
+        using var actual = File.OpenRead(path);
+        var extracted = PortableUpgrade.Stage(root, actual);
+        Check(File.Exists(Path.Combine(extracted, "tools.sha256.json")));
+        PortableUpgrade.DiscardStage(root, extracted);
+    }
+    var seal = PortableUpgrade.Seal(stage);
+    await Throws<IOException>(() => Task.Run(() => PortableUpgrade.Swap(root, stage, seal, "1.20.0", [],
+        name => { if (name == "GitDrive.Desktop.exe") throw new IOException("injected replacement failure"); })));
+    Check(File.ReadAllText(exe) == "old");
+    PortableUpgrade.Swap(root, stage, seal, "1.20.0", []);
+    Check(File.ReadAllText(exe) == "new");
+    var backup = PortableUpgrade.Previous(root)!.Value;
+    PortableUpgrade.Swap(root, backup.Path, backup.Record.Digest, "1.21.0", []);
+    Check(File.ReadAllText(exe) == "old" && File.ReadAllText(Path.Combine(root, "profiles.json")) == profiles);
+    var previous = PortableUpgrade.Previous(root)!.Value;
+    var reviewed = PortableUpgrade.ReviewBackup(root, previous.Path);
+    var extra = Path.Combine(previous.Path, "unrelated");
+    File.WriteAllText(extra, "retain");
+    await Throws<IOException>(() => Task.Run(() => PortableUpgrade.RemoveBackup(root, previous.Path, reviewed)));
+    Check(File.Exists(extra));
+    File.Delete(extra);
+    PortableUpgrade.RemoveBackup(root, previous.Path, reviewed);
+    Check(!Directory.Exists(previous.Path));
+    Check(File.ReadAllText(box.At("client/Files/keep.txt")) == "mine");
+}
 
 static async Task TestAllPhases()
 {

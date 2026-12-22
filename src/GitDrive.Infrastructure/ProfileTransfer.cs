@@ -83,6 +83,14 @@ public sealed partial class PortableProfiles
     public void Backup(string destination, Guid? id = null)
     {
         var selected = id.HasValue ? List with { Profiles = [Get(id.Value)] } : List;
+        var preferences = Path.Combine(Data, "dashboard.json");
+        if (!id.HasValue && File.Exists(preferences))
+        {
+            SafeFileSystem.RejectReparsePoints(preferences);
+            var view = JsonSerializer.Deserialize<DashboardSettings>(File.ReadAllText(preferences), JsonFiles.Options)?.Validate();
+            selected = selected with { Appearance = view is null ? null : view with
+                { PausedUntil = null, Selected = null, Left = null, Top = null, CheckOnLaunch = false, RemindAfter = null, Skipped = null } };
+        }
         foreach (var profile in selected.Profiles)
         {
             profile.Connection?.Validate(Data, offline: true);
@@ -116,7 +124,8 @@ public sealed partial class PortableProfiles
         if (new FileInfo(source).Length > 8_000_000) throw new IOException("Profile file too large.");
         var stored = JsonSerializer.Deserialize<ProfileList>(File.ReadAllBytes(source), JsonFiles.Options);
         if (stored is not { Version: 1, Profiles.Length: > 0 and <= 200 }) throw new IOException("Invalid or empty profile file.");
-        var incoming = Expand(stored);
+        var view = restore ? stored.Appearance?.Validate() : null;
+        var incoming = Expand(stored with { Appearance = null });
         Check(incoming);
         var profiles = restore ? new List<DriveProfile>() : List.Profiles.ToList();
         var result = new List<DriveProfile>();
@@ -138,6 +147,10 @@ public sealed partial class PortableProfiles
         Check(next);
         BackupNow();
         Save(next);
+        if (view != null)
+            Task.Run(() => JsonFiles.WriteAsync(Path.Combine(Data, "dashboard.json"), view with
+                { CheckOnLaunch = false, PausedUntil = DateTimeOffset.MaxValue, Selected = null, Left = null, Top = null,
+                  RemindAfter = null, Skipped = null })).GetAwaiter().GetResult();
         return result.ToArray();
     }
 }

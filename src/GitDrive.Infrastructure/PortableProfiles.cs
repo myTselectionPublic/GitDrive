@@ -6,7 +6,7 @@ namespace GitDrive.Infrastructure;
 
 public sealed record DriveProfile(Guid Id, string Name, SyncProfile? Connection = null, bool Startup = false, bool AwaitingReview = false, SyncProfile? Draft = null,
     bool Disabled = false, string Symbol = "", string Color = "#195ACA", DateTimeOffset? PausedUntil = null);
-public sealed record ProfileList(DriveProfile[] Profiles, bool SeparateIcons = false, int Version = 1, int Parallel = 4);
+public sealed record ProfileList(DriveProfile[] Profiles, bool SeparateIcons = false, int Version = 1, int Parallel = 4, DashboardSettings? Appearance = null);
 
 // The desktop dispatcher owns mutations. Each worker receives an immutable connection snapshot.
 public sealed partial class PortableProfiles : IDisposable

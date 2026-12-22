@@ -10,6 +10,11 @@ try {
     & $sdkExecutable publish src/GitDrive.Desktop --configuration Release --runtime win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:RequireBundledTools=true' '-p:DebugType=None' --output $OutputDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
     & "$PSScriptRoot/bundle-tools.ps1" -OutputDirectory $OutputDirectory
+    $toolFolder = (Resolve-Path (Join-Path $OutputDirectory 'tools')).Path
+    $inventory = foreach ($binary in Get-ChildItem -LiteralPath $toolFolder -File -Recurse) {
+        [ordered]@{ path = $binary.FullName.Substring($toolFolder.Length + 1).Replace('\','/'); sha256 = (Get-FileHash -LiteralPath $binary.FullName -Algorithm SHA256).Hash }
+    }
+    $inventory | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $OutputDirectory 'tools.sha256.json') -Encoding utf8
     Copy-Item -LiteralPath LICENSE -Destination (Join-Path $OutputDirectory 'LICENSE.txt')
     # Keep the illustrated README and its user guide usable offline. Source-only links point to GitHub.
     $source = 'https://github.com/myTselectionPublic/GitDrive/blob/main/'
