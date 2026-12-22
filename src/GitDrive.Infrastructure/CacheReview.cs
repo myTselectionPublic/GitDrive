@@ -113,7 +113,7 @@ public sealed partial class StorageInspector
         }
     }
 
-    private static void RemoveTree(string root)
+    internal static void RemoveTree(string root)
     {
         // Never follow directory links or use recursive deletion on an unchecked path.
         var stack = new Stack<(string Path, bool Visited)>();

@@ -7,7 +7,7 @@ namespace GitDrive.Infrastructure;
 
 public sealed record BackupFolder(string Alias, string Folder, string? Volume = null);
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null, bool TrustedBare = false)
 {
     public IEnumerable<string> Roots() => (Sources ?? []).Select(s => s.Folder).Prepend(Folder);
 
@@ -44,7 +44,20 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
             uri.Scheme is "https" or "ssh" && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
             (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
         var scp = Regex.IsMatch(RemoteUrl, @"^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+:[a-zA-Z0-9_./-]+$");
-        if ((!httpsOrSsh && !scp) || RemoteUrl.Any(char.IsControl)) throw new ArgumentException("Enter an HTTPS or SSH Git URL without embedded passwords or tokens.");
+        if (TrustedBare)
+        {
+            if (!Path.IsPathFullyQualified(RemoteUrl) || RemoteUrl.Replace('/', '\\').StartsWith(@"\\?") ||
+                RemoteUrl.Replace('/', '\\').StartsWith(@"\\.") || RemoteUrl.Any(char.IsControl) ||
+                !string.IsNullOrEmpty(GitUsername) || CredentialProvider != null)
+                throw new ArgumentException("Choose a trusted, existing bare Git repository.");
+            var bare = Path.TrimEndingDirectorySeparator(Path.GetFullPath(RemoteUrl));
+            if (bare != RemoteUrl || bare == Path.GetPathRoot(bare) ||
+                Roots().Append(dataDirectory).Select(r => Path.TrimEndingDirectorySeparator(Path.GetFullPath(r)))
+                    .Any(r => Nested(r, bare) || Nested(bare, r)))
+                throw new ArgumentException("Keep the bare repository separate from application data and visible files.");
+            if (!offline) CheckBare(bare);
+        }
+        else if ((!httpsOrSsh && !scp) || RemoteUrl.Any(char.IsControl)) throw new ArgumentException("Enter an HTTPS or SSH Git URL without embedded passwords or tokens.");
         if (CredentialProvider is not null && (!httpsOrSsh || uri!.Scheme != "https" || !uri.IsDefaultPort || uri.Host != ProviderCli.Host(CredentialProvider)))
             throw new ArgumentException("The selected browser account must use its matching HTTPS provider host.");
         if (!string.IsNullOrEmpty(GitUsername) && !Regex.IsMatch(GitUsername, @"\A[A-Za-z0-9][A-Za-z0-9._@-]{0,253}\z"))
@@ -61,6 +74,16 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
         if (Nested(folder, data) || Nested(data, folder)) throw new ArgumentException("The sync folder and application data folder must be separate, without either containing the other.");
         if (!offline) SafeFileSystem.RejectReparsePoints(folder);
         SafeFileSystem.RejectReparsePoints(data);
+    }
+
+    internal static void CheckBare(string path)
+    {
+        foreach (var child in new[] { "HEAD", "config", "refs", "objects" })
+            SafeFileSystem.RejectReparsePoints(Path.Combine(path, child));
+        if (!File.Exists(Path.Combine(path, "HEAD")) || !Directory.Exists(Path.Combine(path, "objects")) ||
+            !Directory.Exists(Path.Combine(path, "refs")) || Directory.Exists(Path.Combine(path, ".git")) ||
+            !File.ReadLines(Path.Combine(path, "config")).Any(l => Regex.IsMatch(l, @"^\s*bare\s*=\s*true\s*$", RegexOptions.IgnoreCase)))
+            throw new IOException("The trusted bare Git repository is unavailable or invalid.");
     }
 
     private static bool Nested(string path, string parent) => path.Equals(parent, StringComparison.OrdinalIgnoreCase) || path.StartsWith(parent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);

@@ -303,6 +303,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
 
     private async Task<(int Code, string Output, string Error)> RunAsync(string[] arguments, CancellationToken cancellationToken, bool allowFailure = false)
     {
+        if (Path.IsPathFullyQualified(remoteUrl) && arguments[0] is "fetch" or "push" or "ls-remote") SyncProfile.CheckBare(remoteUrl);
         var start = new ProcessStartInfo(NativeTools.Executable("git"))
         {
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,

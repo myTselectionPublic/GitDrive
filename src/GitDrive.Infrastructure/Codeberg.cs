@@ -37,7 +37,7 @@ public static class Codeberg
         }
     }
 
-    private static async Task<string> CredentialAsync(string directory, bool interactive, bool erase, CancellationToken token)
+    internal static async Task<string> CredentialAsync(string directory, bool interactive, bool erase, CancellationToken token)
     {
         var root = Path.Combine(Path.GetFullPath(directory), "provider-auth", "codeberg");
         SafeFileSystem.RejectReparsePoints(root);

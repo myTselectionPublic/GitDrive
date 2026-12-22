@@ -84,6 +84,47 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+      <TabItem x:Name="Browser" Header="Repository browser">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="24,18" MaxWidth="840">
+            <TextBlock Text="Find a repository" FontSize="{DynamicResource Text21}" FontWeight="SemiBold"/>
+            <TextBlock Margin="0,6,0,10" TextWrapping="Wrap" Text="Verify an account to browse, or enter an HTTPS or SSH address below. Pause this profile before changing its connection."/>
+            <StackPanel x:Name="BrowserForm">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="CatalogLogin" Content="Sign in again" Margin="8,0,0,0"/>
+                <Button DockPanel.Dock="Right" x:Name="CatalogLoad" Content="Verify and list" Margin="8,0,0,0"/>
+                <ComboBox x:Name="CatalogService" AutomationProperties.Name="Service"/>
+              </DockPanel>
+              <DockPanel x:Name="ServerPanel" Margin="0,8,0,0">
+                <TextBox DockPanel.Dock="Right" x:Name="ServerUser" Width="155" ToolTip="Server username" AutomationProperties.Name="Server username"/>
+                <TextBox x:Name="ServerHost" Margin="0,0,8,0" ToolTip="HTTPS server origin" Text="https://" AutomationProperties.Name="Server URL"/>
+              </DockPanel>
+              <TextBlock x:Name="CatalogAccount" Margin="0,10,0,6" TextWrapping="Wrap"/>
+              <TextBox x:Name="CatalogFilter" ToolTip="Search by name, owner, visibility or permission" AutomationProperties.Name="Search repositories"/>
+              <ListBox x:Name="CatalogResults" Height="128" Margin="0,6,0,10" AutomationProperties.Name="Repositories"/>
+              <TextBlock Text="Create in a namespace" FontWeight="SemiBold" Margin="0,0,0,6"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="CatalogCreate" Content="Create" Margin="8,0,0,0"/>
+                <CheckBox DockPanel.Dock="Right" x:Name="CatalogPrivate" Content="Private" IsChecked="True" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                <ComboBox DockPanel.Dock="Left" x:Name="CatalogOwner" Width="175" Margin="0,0,8,0" AutomationProperties.Name="Namespace"/>
+                <TextBox x:Name="CatalogName" AutomationProperties.Name="New repository name" ToolTip="New repository name"/>
+              </DockPanel>
+              <TextBlock Text="Repository and storage branch" FontWeight="SemiBold" Margin="0,16,0,6"/>
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="CatalogBare" Content="Bare folder…" Margin="8,0,0,0"/>
+                <TextBox x:Name="CatalogUrl" AutomationProperties.Name="Remote address"/>
+              </DockPanel>
+              <DockPanel Margin="0,8,0,10">
+                <Button DockPanel.Dock="Right" x:Name="CatalogUse" Content="Check and use" Margin="8,0,0,0"/>
+                <Button DockPanel.Dock="Right" x:Name="CatalogList" Content="List branches" Margin="8,0,0,0"/>
+                <ComboBox IsEditable="True" x:Name="CatalogBranch" Text="gitdrive" AutomationProperties.Name="Storage branch"/>
+              </DockPanel>
+              <Button Content="Clear account selection" HorizontalAlignment="Left" x:Name="CatalogClear"/>
+            </StackPanel>
+            <TextBlock x:Name="CatalogStatus" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Link}" Text="Use a dedicated branch. Check and use downloads the selected snapshot for review."/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem x:Name="SyncOptions" Header="Sync &amp; backup">
         <DockPanel Margin="28,20">
           <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="Sync &amp; backup"/>

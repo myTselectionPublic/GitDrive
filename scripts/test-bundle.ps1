@@ -42,7 +42,7 @@ function Invoke-Package([string[]]$Arguments, [int]$TimeoutSeconds, [int]$Expect
     if ($process.ExitCode -ne $ExpectedExit) { throw "Bundled package check failed ($($process.ExitCode)). Report: $report" }
     $process.Dispose()
 }
-Invoke-Package @('--verify-tools', $report) 240
+Invoke-Package @('--verify-tools', $report) 480
 $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
 if (-not $result.success -or -not $result.bundled -or -not $result.localSynchronization -or -not $result.shellToolResolution) { throw 'Incomplete toolchain verification.' }
 foreach ($tool in $result.tools) {
@@ -54,10 +54,10 @@ foreach ($tool in $result.tools) {
 Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
 Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
 if (Test-Path (Join-Path $probeRoot 'profiles.json')) { throw 'Packaged profile data detected.' }
-Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 45
+Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 180
 if (!(Test-Path "$state/GitDriveData/shortcut-test")) { throw 'Wrong default profile location.' }
 if ($portableApps -and (Test-Path "$app/GitDriveData")) { throw 'State leaked into the replaceable App directory.' }
-foreach ($relative in @('profiles.png','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','dashboard.png','dashboard-dark.png','timeline.png','issues.png','updates.png','preferences.png','capacity.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','diagnostics.png','backups.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
+foreach ($relative in @('profiles.png','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','dashboard.png','dashboard-dark.png','timeline.png','issues.png','browser.png','updates.png','preferences.png','capacity.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','diagnostics.png','backups.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'
@@ -65,7 +65,7 @@ New-Item -ItemType Directory -Path $incompleteRoot | Out-Null
 Copy-Item -LiteralPath "$app/GitDrive.Desktop.exe" -Destination $incompleteRoot
 $executable = Join-Path $incompleteRoot 'GitDrive.Desktop.exe'
 $negativeReport = Join-Path $incompleteRoot 'missing-tools.json'
-Invoke-Package @('--verify-tools', $negativeReport) 45 1
+Invoke-Package @('--verify-tools', $negativeReport) 120 1
 $rejected = Get-Content -LiteralPath $negativeReport -Raw | ConvertFrom-Json
 if ($rejected.success -ne $false -or $rejected.error -notlike '*bundled tools are incomplete*') { throw 'A published executable without its tools did not fail closed.' }
 Write-Output "Relocated no-system-tools package/UI checks passed: $probeRoot"

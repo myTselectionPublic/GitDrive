@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Repository browser verifies namespaces, accounts and branch layout", TestCatalog),
     ("Private Git caches preserve long Windows paths", TestLongPaths),
     ("Portable update selection, digest guards, rollback and preference restore", TestUpdates),
     ("Recovery from all five persisted transaction boundaries", TestAllPhases),
@@ -80,6 +81,35 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestCatalog()
+{
+    using var box = new TestDirectory();
+    var data = box.At("data");
+    var mock = new ScriptedProviderCommands();
+    var api = new RepositoryCatalog(data, "gitlab", "", runner: mock);
+    const string user = """{"username":"alice","id":7}""";
+    const string groups = """[{"full_path":"team/sub","id":8}]""";
+    const string project = """{"path_with_namespace":"team/sub/docs","http_url_to_repo":"https://gitlab.com/team/sub/docs.git","namespace":{"id":8},"visibility":"private","permissions":{"group_access":{"access_level":30}}}""";
+    foreach (var json in new[] { user, groups, user, groups, project, user, "[" + project + "]", user.Replace("alice","bob") })
+        mock.Responses.Enqueue(new(0, json));
+    await api.ConnectAsync(false, null, default);
+    var result = await api.CreateAsync((await api.OwnersAsync(default))[1], "docs", true, default);
+    Check(result.Permission == "write" && mock.Calls.Last().Input!.Contains("namespace_id"));
+    Check((await api.BrowseAsync(default)).Single() == result);
+    await Throws<IOException>(() => api.BrowseAsync(default));
+    var bare = box.At("test.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", bare);
+    var profile = new SyncProfile(bare, "gitdrive", box.At("visible"), TrustedBare: true);
+    await Throws<ArgumentException>(() => GitRepository.InspectAsync(data, profile with { Folder = bare }, true, default));
+    Check((await GitRepository.InspectAsync(data, profile, true, default)).Initialized == false);
+    using var session = new SyncSession(profile, data);
+    Directory.CreateDirectory(profile.Folder);
+    File.WriteAllText(box.At("visible/test.txt"), "test");
+    await session.Engine.SyncAsync();
+    Check((await GitRepository.InspectAsync(data, profile, true, default)).Initialized == true);
+    Check(!Directory.EnumerateFileSystemEntries(data, "probe-*").Any());
+}
 
 static async Task TestLongPaths()
 {

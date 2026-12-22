@@ -1,5 +1,9 @@
 # Implementation decisions
 
+## 1.22.0 · Provider and branch review
+
+Provider APIs belong to Infrastructure. Use the existing profile CLI or GCM, restrict returned clone URLs to the selected HTTPS origin, recheck identity and namespace before creation and verify the response. Persist only the latest service name for browser preferences. Credentials remain computer-specific. List heads separately from an isolated shallow inspection. Require explicit trust for bare folders, validate separation and recheck availability before Git transport. No automatic server initialization or change to v2.
+
 ## 1.21.0 · Reviewed portable replacement
 
 A relocation probe showed bundled Git returning success while skipping a deep path. Enable core.longpaths per private Git invocation without touching user or machine configuration. Retain the exact staged path check.

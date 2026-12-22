@@ -2,6 +2,10 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.22.0
+
+- Add a profile-local repository browser with verified accounts, filtered repositories, private-by-default namespace creation, and an isolated branch check. Support GitHub, GitLab, Codeberg, self-hosted GitLab, Gitea and Forgejo, plus explicitly trusted bare Git folders. Keep protocol v2 and both portable layouts.
+
 ## 1.21.0
 
 - Passed 58 isolated checks, both relocation tests and ZIP upgrade and rollback trials from 1.19.0 and 1.20.0. Both packages are unsigned. See VALIDATION for remaining manual checks.

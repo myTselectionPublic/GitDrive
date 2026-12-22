@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.21.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.22.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## 1.16.0 · Safe removal and diagnostics
 
@@ -26,6 +26,10 @@ Verify compressed archives on interrupted sync, validate exact private Git tree 
 
 Add opt-in release checks, a stable or preview feed, package selection by portable layout, verified downloads and explicit installation review. Back up ZIP application files for rollback, hand off PortableApps installation to the user and verify tool inventories. Include appearance and alert preferences in full catalog backups.
 
+## 1.22.0 · Repository browser
+
+Add a profile-local repository browser with verified accounts, filtered repositories, private-by-default namespace creation, and an isolated branch check. Support GitHub, GitLab, Codeberg, self-hosted GitLab, Gitea and Forgejo, plus explicitly trusted bare Git folders. Keep protocol v2 and both portable layouts.
+
 ## Before using important data
 
 - Manually validate GitHub, GitLab, Codeberg and self-hosted HTTPS/SSH authentication, including expired credentials, proxy/VPN behavior and protected branches.
@@ -43,7 +47,7 @@ Windows 1.10 adds transfer visibility and conflict review. Windows 1.11 adds inc
 
 - Test the optional Startup shortcut across actual Windows sign-outs, removable drive changes and Windows startup policies. Keep any future signed updater compatible with the portable package.
 - The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.
-- Manually validate the implemented gh/glab and Codeberg GCM browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Extend onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
+- Manually validate the implemented gh/glab and Codeberg GCM browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Validate onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
 - Extend structured diagnostic events with more actionable remediation and validate notifications on clean Windows installations.
 - Exercise the 1.14 profile transfer and volume checks on removable disks. Validate 1.15 cancellation, shared scheduling, time zones, Windows network cost and HTTPS pacing across providers.
 - Measure hash-cache hit rates, private Git staging costs and memory use with large collections and frequent renames.
@@ -72,5 +76,5 @@ Do not assume native Git executable availability or unrestricted continuous back
 
 - Measure large selective sync workloads and evaluate history indexing before redesigning the backend.
 - Consider content-defined chunking or compression variants only with a versioned protocol and documented breaking changes; backwards compatibility/migration tooling is only added if requested.
-- A separate encrypted format could use an established audited construction/library, but encryption is not part of v2 and must not be added through custom primitives.
+- Plan opt-in client-side encryption separately after 1.23. Keep readable v2 as the default. Evaluate an established format such as [age](https://github.com/FiloSottile/age) for encrypted files and manifests with opaque paths. Require independent recovery, key backup and restore checks, safe locked startup and authenticated decryption before writing. Document visible sizes, commit times and local plaintext. Migrate by explicit copy to a fresh repository. [Existing Git history and clones](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository) may retain plaintext. Never rewrite shared history automatically.
 - Large logical uploads may need a staging protocol across multiple commits to respect host push limits. Define reader visibility and cleanup before implementing it.

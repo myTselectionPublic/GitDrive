@@ -80,7 +80,8 @@ public sealed partial class PortableProfiles : IDisposable
         if (Within(packageRoot, path) || (Within(path, packageRoot) && !InsideFiles(Root, path)))
             throw new IOException("Choose a folder inside the portable Files folder or outside the application directory.");
         foreach (var other in (catalog ?? List).Profiles)
-            if (other.Id != id && other.Connection is { } c && c.Roots().Any(r => Within(r, path) || Within(path, r)))
+            if (other.Connection is { } c && ((other.Id != id && c.Roots().Any(r => Within(r, path) || Within(path, r))) ||
+                c.TrustedBare && (Within(c.RemoteUrl, path) || Within(path, c.RemoteUrl))))
                 throw new IOException($"Choose a separate folder. This one overlaps {other.Name}.");
     }
 

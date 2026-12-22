@@ -80,7 +80,8 @@ public partial class App : System.Windows.Application
         }
         catch (Exception exception)
         {
-            if (!e.Args.Contains("--verify-tools")) System.Windows.MessageBox.Show(exception.Message, "GitDrive", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (e.Args.Contains("--smoke-test")) Console.Error.WriteLine(exception);
+            else if (!e.Args.Contains("--verify-tools")) System.Windows.MessageBox.Show(exception.Message, "GitDrive", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }

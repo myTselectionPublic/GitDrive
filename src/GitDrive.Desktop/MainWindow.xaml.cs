@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
+        WireBrowser();
         WirePortability();
         InitializeActivity(smokeOutput is null ? dataDirectory : Path.Combine(dataDirectory, "activity-test-" + Guid.NewGuid().ToString("N")));
         options.FolderBox.Text = smokeOutput is null
@@ -421,6 +422,9 @@ External folders    0";
         popup.Tabs.SelectedItem = popup.Issues;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "issues.png"));
+        popup.Tabs.SelectedItem = popup.Browser;
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "browser.png"));
         popup.Tabs.SelectedItem = popup.Updates;
         popup.UpdateReport.Text = "Bundled tools available. Profile settings and files stay on the portable drive.";
         popup.UpdateLayout();
@@ -630,7 +634,7 @@ External folders    0";
                 }
             });
             SetIndicator(SyncIndicator.Syncing);
-            if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) worker.SetConnectivity(false);
+            if (!profile.TrustedBare && !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) worker.SetConnectivity(false);
             worker.Start();
             options.IntervalBox.IsEnabled = false;
             LockIdentity();
@@ -728,7 +732,8 @@ External folders    0";
     private SyncProfile ReadProfile()
     {
         if (!int.TryParse(options.IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-        var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources);
+        var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources,
+            TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
         if (host != null)
         {
             var raw = options.FolderBox.Text.Trim();
@@ -1191,7 +1196,7 @@ External folders    0";
     }
     internal void ShowWindow() { Show(); WindowState = WindowState.Normal; Activate(); }
     private void NetworkChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e) =>
-        Dispatcher.BeginInvoke(() => { if (!exiting) worker?.SetConnectivity(e.IsAvailable); });
+        Dispatcher.BeginInvoke(() => { if (!exiting) worker?.SetConnectivity(saved?.TrustedBare == true || e.IsAvailable); });
 
     private void PowerChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e) =>
         Dispatcher.BeginInvoke(() =>
@@ -1200,7 +1205,7 @@ External folders    0";
             if (e.Mode == Microsoft.Win32.PowerModes.Suspend) worker?.SetSuspended(true);
             if (e.Mode == Microsoft.Win32.PowerModes.Resume)
             {
-                worker?.SetConnectivity(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable());
+                worker?.SetConnectivity(saved?.TrustedBare == true || System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable());
                 worker?.SetSuspended(false);
             }
         });

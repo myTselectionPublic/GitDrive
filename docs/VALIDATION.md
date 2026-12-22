@@ -9,6 +9,16 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.22.0
+
+- Release build passed with zero warnings. All 59 isolated checks passed using scripts/test.ps1. Scripted GitLab subgroup creation, identity switching, branch inspection and trusted bare Git sync passed. Repeated the PortableApps test in isolation after a timeout and disk pressure, with longer smoke time limits. Live provider sign-in, self-hosted services, network shares and physical USB migration remain unverified.
+- Verified both the standalone ZIP and extracted PortableApps installer after relocation with restricted PATH, bundled tool versions, local Git synchronization, incomplete tool rejection and desktop smoke rendering.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-1.22.0-win-x64.zip | 7C21388B025DCC77914F33CED3B6F7F711E6993094FF6665A991085B1242C708 |
+| GitDrivePortable_1.22.0_English.paf.exe | 3EB8BEA3D6128D8D596C056E0DCFFF69AA4FF99CFB3B869B3414E02ED1D1F3A1 |
+
 ## Version 1.21.0
 
 Published 1.21.0 as the latest GitHub release. Both uploaded asset digests matched the local SHA-256 values and both public download links returned HTTP 200 after redirects. Verified the remote tags for 1.20.0 and 1.21.0. All 17 gallery images matched the final smoke renders. Gallery switching, image decoding, zoom targets and page width passed in headless Edge at 320, 390, 768, 1024 and 1440 pixels.
