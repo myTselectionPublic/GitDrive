@@ -9,6 +9,10 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.23.1
+
+Verified the README link against the macOS project's GitHub page and checked the Windows threshold and split gzip description against protocol v2. No cross-app synchronization test or package rebuild was performed for this documentation patch.
+
 ## Version 1.23.0
 
 - Release build passed with zero warnings. All 60 isolated checks passed using scripts/test.ps1. The first suite ran out of disk while packaging. Repeated the entire suite in isolation, rebuilt the truncated installer and added 7-Zip verification. Checked a 1,000-file scan (3.15 s cold, 0.36 s warm, 900 hits after 100 renames), a 10,000-file scan (32.18 s cold, 4.59 s warm, all files rechecked after 10,000 renames), five concurrent 1,000-file scans and an 81 MB two-part round trip. Timings reflect local load, excluding Git transport. Larger 50k–200k datasets, 1–5 GB archives, ten profiles, battery transitions and physical removable drives remain untested.

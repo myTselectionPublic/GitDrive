@@ -61,6 +61,7 @@ Interpret `max` as macOS. Initial architecture and prototype decisions below are
 | R47 | 1.21.0 · Portable updates and maintenance | Add opt-in release checks, a stable or preview feed, package selection by portable layout, verified downloads and explicit installation review. Back up ZIP application files for rollback, hand off PortableApps installation to the user and verify tool inventories. Include appearance and alert preferences in full catalog backups. See GUIDE and VALIDATION. |
 | R48 | 1.22.0 · Repository browser | Add a profile-local repository browser with verified accounts, filtered repositories, private-by-default namespace creation, and an isolated branch check. Support GitHub, GitLab, Codeberg, self-hosted GitLab, Gitea and Forgejo, plus explicitly trusted bare Git folders. Keep protocol v2 and both portable layouts. See GUIDE and VALIDATION. |
 | R49 | 1.23.0 · Performance | Add profile-specific bounded parallel file hashing, incremental file rename invalidation, verified checkout reuse, configurable full verification and gzip effort, and scan statistics. Keep protocol v2, the strict 80 MB threshold, the 50 MB part cap and both portable layouts. See GUIDE and VALIDATION. |
+| R50 | 1.23.1 · macOS alternative | Link to https://github.com/deeeeone/gitdrive in the main README as an unaffiliated alternative. Warn that handling of files over 80 MB may be incompatible. |
 
 ## Rebuild prompt
 
