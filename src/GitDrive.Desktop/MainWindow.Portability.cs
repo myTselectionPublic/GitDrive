@@ -29,7 +29,7 @@ public partial class MainWindow
 {
     internal bool Transferring => Busy || (worker != null && review == null && worker.Monitor.Current.Stage.Length > 0);
     internal static bool ConfirmQuit() => System.Windows.MessageBox.Show(
-        "GitDrive is working. Quitting may interrupt a transfer. Quit anyway?", "Quit GitDrive",
+        "Unsynced files may remain on this device. Quit now and cancel any active transfers?", "Quit GitDrive",
         MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
 
     private void WirePortability()

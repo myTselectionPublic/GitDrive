@@ -175,6 +175,8 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
             item.DropDownItems.Add(w.Running ? "Pause" : "Resume", null, async (_, _) => await w.ToggleAsync()).Enabled = w.Connected && !w.Busy;
             menu.Items.Add(item);
         }
+        menu.Items.Add("Prepare for safe removal…", null, async (_, _) => await PrepareAsync(false));
+        menu.Items.Add("Sync all and exit", null, async (_, _) => await PrepareAsync(true));
         menu.Items.Add("Quit all profiles", null, async (_, _) => await QuitAsync());
     }
 
@@ -189,7 +191,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
             foreach (var (id, tray) in trays)
             {
                 PopulateMenu(tray.ContextMenuStrip!, id);
-                if (tray.ContextMenuStrip!.Items.Count != (separate ? 3 : windows.Count + 2))
+                if (tray.ContextMenuStrip!.Items.Count != (separate ? 5 : windows.Count + 4))
                     throw new IOException("Wrong number of tray controls.");
             }
         }
@@ -238,11 +240,18 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
         return Task.WhenAll(windows.Values.ToArray().Select(w => w.ExitAsync()));
     }
 
+    private Task PrepareAsync(bool sync) => exiting || Options.Working ? Task.CompletedTask :
+        MainWindow.PrepareExitAsync(windows.Values.ToArray(), sync, async () =>
+        {
+            await StopForShutdownAsync();
+            System.Windows.Application.Current.Shutdown();
+        });
+
     private async Task QuitAsync()
     {
         if (exiting) return;
         if (Options.Working) { Options.Activate(); return; }
-        if (windows.Values.Any(w => w.Transferring) && !MainWindow.ConfirmQuit()) return;
+        if (windows.Values.Any(w => w.Preparing) || !MainWindow.ConfirmQuit()) return;
         await StopForShutdownAsync();
         System.Windows.Application.Current.Shutdown();
     }

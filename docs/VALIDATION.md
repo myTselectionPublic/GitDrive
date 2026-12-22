@@ -9,6 +9,10 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.16.0
+
+Windows build passed with no warnings. The isolated final suite passed 49/49 including a final pass in manual mode, pause gates, missing storage, sanitized diagnostic output, recovery of private moves and blocked restore/reset restart. The published ZIP passed relocated native tool checks and both WPF smoke modes including Diagnostics. The PortableApps build uses the same desktop and includes a separate relocation check. Physical device ejection, power cuts, live provider access and manual tray dialogs still need testing.
+
 ## Version 1.15.0
 
 The full isolated suite passed 48/48 using a separate output directory after an earlier test process held a build file open. The Windows build, calendar UI persistence, isolated trigger tests, priority queue, timed pause, relay endpoint checks, pacing and nine-image gallery passed. Physical drive swaps, actual metered-network and battery transitions, hosted transfer speeds and multi-day runs remain unverified.

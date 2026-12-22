@@ -1,5 +1,9 @@
 # Architecture
 
+## 1.16.0 · Safe removal and diagnostics
+
+Drain or cancel workers before exit. Offer a guarded final pass for active profiles. Journal restores and history removal separately, require review after interruption and roll back interrupted private re-initialization moves. Keep diagnostic exports free of identifiers and preserve both portable layouts and protocol v2.
+
 ## Product boundary
 
 GitDrive 1.3.0 is a Windows x64 preview that synchronizes complete local files with a dedicated Git branch. Protocol v2 keeps ordinary files directly readable at their original Git paths and archives only files over 80 MB. A local materialized folder provides the transparent file view; metadata and archive fragments never appear there. There is no filesystem driver, drive-letter mount or placeholder hydration. Previous storage formats are unsupported; compatibility and migration tooling were explicitly excluded by the user.

@@ -271,6 +271,29 @@ public sealed class SyncWorker : IAsyncDisposable
         catch (OperationCanceledException) when (idle.IsCancellationRequested) { }
     }
 
+    // Do one full manual pass after closing admission. Never approve a pending review.
+    public async Task FinalPassAsync(CancellationToken token)
+    {
+        await FinishCurrentPassAsync(token);
+        token.ThrowIfCancellationRequested();
+        var rules = engine.Policy.Rules ?? new RunRules();
+        void Check()
+        {
+            if (offline || suspended) throw new IOException("Network or device unavailable.");
+            if (Blocked(rules) is string reason) throw new IOException(reason);
+            if (Volatile.Read(ref decision) != null) throw new IOException("Changes need review.");
+        }
+        Check();
+        using var slot = Queue == null ? null : await Queue.EnterAsync(rules.Priority, token);
+        Check();
+        if (storage != null && (await storage.SettingsAsync(token)).Due(DateTimeOffset.UtcNow))
+        {
+            try { await storage.VerifyAsync(token); }
+            catch (UninitializedStorageException) { }
+        }
+        await engine.SyncAsync(token);
+    }
+
     // Stop taking new passes without interrupting Git or local materialization.
     // Review waits must end immediately because the user is opening a modal dialog.
     public async Task FinishCurrentPassAsync(CancellationToken shutdown)

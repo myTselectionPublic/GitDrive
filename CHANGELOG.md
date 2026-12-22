@@ -2,6 +2,10 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.16.0
+
+- Drain or cancel workers before exit. Offer a guarded final pass for active profiles. Journal restores and history removal separately, require review after interruption and roll back interrupted private re-initialization moves. Keep diagnostic exports free of identifiers and preserve both portable layouts and protocol v2.
+
 ## 1.15.0
 
 - Scheduling and transfer controls. Store per-profile calendar and event rules, optional catch-up, quiet hours, power and cost gates, pause deadlines, retry delays and priority. Share a bounded priority queue in the desktop host. Pace direct Git HTTPS through an endpoint-restricted loopback relay only when explicitly enabled. Keep scheduling in process and the repository format unchanged.

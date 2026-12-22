@@ -88,8 +88,11 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
     internal string? BackupRoot { get; init; }
     public async Task<string?> BackupAsync(IEnumerable<string> paths, IReadOnlyDictionary<string, Fingerprint> expected, CancellationToken token)
     {
+        var requested = paths.ToArray();
+        if (requested.Length > 0 && BackupRoot != null)
+            new SyncJournal(BackupRoot, Root).CheckSpace(requested.Select(p => new PendingChange("Download", p, expected[p].Length)).ToArray());
         string? backup = null;
-        foreach (var path in paths)
+        foreach (var path in requested)
         {
             backup ??= Path.Combine(BackupRoot ?? throw new IOException("Missing recovery backup root."), Guid.NewGuid().ToString("N"));
             var source = PathRules.Resolve(Root, path);

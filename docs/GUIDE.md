@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.15.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.15.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.16.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.16.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -12,7 +12,7 @@ Earlier hashed-only repositories and baselines remain unsupported. Use a current
 
 ### PortableApps
 
-In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.15.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
+In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.16.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
 
 | Inside GitDrivePortable | Contents |
 | --- | --- |
@@ -31,7 +31,7 @@ To build, install [PortableApps.com Installer](https://portableapps.com/apps/dev
 
     .\scripts\publish-portableapps.ps1 -InstallerDirectory C:\BuildTools\PortableApps.comInstaller
 
-This publishes into a fresh artifacts/v1.15.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
+This publishes into a fresh artifacts/v1.16.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
 
 ### Portable profiles and removable drives
 
@@ -42,6 +42,14 @@ Use Options → Portability to view paths, free space and external folders, set 
 Import adds paused profiles with new IDs. Review the destination, direction and account before resuming. Use an empty target or non-overlapping folders. Restore replaces the catalog after making a backup, requires paused profiles and exits. Reopen to review. It preserves compatible bindings and files. Windows startup must be enabled again. Move the entire data set for a migration that needs existing history and baselines.
 
 For the primary folder, use Files/Name or %APPDIR%/Files/Name relative to the portable settings root (Data in PortableApps), %DRIVE%/Name for a sibling on the same drive, or %USERPROFILE%/Name. Add path also resolves these variables for existing backup sources. Paths under Files travel with the package. External sources retain resolved paths with a Windows volume serial when available on non-system disks. Reopening checks changed drive letters. Always review external folders after moving and keep independent backups. A missing source blocks the pass. Quit from the tray before unplugging the drive.
+
+### Safe removal and diagnostics
+
+Use **Prepare for safe removal** in the tray to finish active work or cancel it. This stops all profiles in the current instance. Pending changes can remain. Wait for the process to exit and use Windows Eject. **Sync all and exit** runs one full pass for each running profile, respecting safety reviews and restrictions. It warns about inactive connections or errors. Close editors first so later writes are not missed.
+
+**Options → Diagnostics** finishes any active pass, checks local access, the 16 MB minimum space margin, bundled executables, private cache ownership and Git read access, then resumes previously active sync. Public access does not prove a specific login or write permission. Export saves only fixed messages. The storage verification tool remains the full integrity check.
+
+After an interrupted restore or branch reset, inspect both sides and recovery-backups before acknowledging the interruption in Diagnostics. Resume manually for a new scan. An interrupted re-initialization reverses known private moves under the profile lease and stops on ambiguous state. No journal can trigger a push.
 
 ### Scheduling and transfer controls
 
@@ -274,9 +282,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.15.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.15.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.16.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.16.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.15.0/GitDrive-1.15.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.15.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.16.0/GitDrive-1.16.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.16.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

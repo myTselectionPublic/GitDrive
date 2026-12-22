@@ -4,6 +4,32 @@ public sealed record ReinitializeResult(string BackupDirectory, int ArchivedItem
 
 public static class ProfileMaintenance
 {
+    private static readonly string[] Items = ["repository", "repository.owner", "baseline.json", "staging", "hash-cache.json", "operation.json", "conflicts.json"];
+    private sealed record Moves(Guid Id, string[] Names);
+
+    // Caller holds the profile lease. Only roll back named moves, never replay a remote action.
+    internal static void RecoverMoves(string data)
+    {
+        var marker = Path.Combine(data, "reinitialize.json");
+        SafeFileSystem.RejectReparsePoints(marker);
+        if (!File.Exists(marker)) return;
+        var plan = System.Text.Json.JsonSerializer.Deserialize<Moves>(File.ReadAllText(marker), JsonFiles.Options);
+        if (plan?.Names == null || plan.Id == Guid.Empty || plan.Names.Any(n => !Items.Contains(n)))
+            throw new IOException("Invalid re-initialization record. Check maintenance-backups before resuming.");
+        foreach (var name in plan.Names.Reverse())
+        {
+            var original = Path.Combine(data, name);
+            var saved = Path.Combine(data, "maintenance-backups", plan.Id.ToString("N"), name);
+            SafeFileSystem.RejectReparsePoints(original);
+            SafeFileSystem.RejectReparsePoints(saved);
+            if (Path.Exists(original) == Path.Exists(saved))
+                throw new IOException("Cannot safely roll back re-initialization. Check maintenance-backups for missing or duplicate items.");
+            if (Directory.Exists(saved)) Directory.Move(saved, original);
+            else if (File.Exists(saved)) File.Move(saved, original);
+        }
+        File.Delete(marker);
+    }
+
     public static async Task<ReinitializeResult> ReinitializeAsync(SyncProfile profile, string dataDirectory,
         CancellationToken cancellationToken = default, bool allowLocalRemoteForTests = false)
     {
@@ -14,6 +40,8 @@ public static class ProfileMaintenance
         Directory.CreateDirectory(dataDirectory);
         using var lease = new FileStream(Path.Combine(dataDirectory, "sync.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         ProfileIdentity.Bind(profile, dataDirectory);
+        RecoverMoves(dataDirectory);
+        if (ProfileDiagnostics.Pending(dataDirectory)) throw new IOException("Review the interruption in Diagnostics first.");
         var owner = Path.Combine(dataDirectory, "repository.owner");
         var repository = Path.Combine(dataDirectory, "repository");
         if (File.Exists(owner))
@@ -27,7 +55,7 @@ public static class ProfileMaintenance
 
         var backup = Path.Combine(dataDirectory, "maintenance-backups", Guid.NewGuid().ToString("N"));
         var moves = new List<(string Source, string Target, bool Directory)>();
-        foreach (var name in new[] { "repository", "repository.owner", "baseline.json", "staging", "hash-cache.json", "operation.json", "conflicts.json" })
+        foreach (var name in Items)
         {
             var source = Path.Combine(dataDirectory, name);
             var target = Path.Combine(backup, name);
@@ -44,6 +72,8 @@ public static class ProfileMaintenance
         }
         cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(backup);
+        var marker = Path.Combine(dataDirectory, "reinitialize.json");
+        await JsonFiles.WriteAsync(marker, new Moves(Guid.Parse(Path.GetFileName(backup)), moves.Select(m => Path.GetFileName(m.Source)).ToArray()), cancellationToken);
         var completed = new List<(string Source, string Target, bool Directory)>();
         try
         {
@@ -53,6 +83,7 @@ public static class ProfileMaintenance
                 else File.Move(move.Source, move.Target);
                 completed.Add(move);
             }
+            File.Delete(marker);
         }
         catch (Exception exception)
         {
@@ -65,6 +96,7 @@ public static class ProfileMaintenance
                     if (move.Directory) await MoveDirectoryAsync(move.Target, move.Source);
                     else File.Move(move.Target, move.Source);
                 }
+                File.Delete(marker);
             }
             catch (Exception rollback) { throw new IOException($"Re-initialization was interrupted. Recovery files are at {backup}. {rollback.Message}", exception); }
             throw new IOException("Could not rebuild local sync state. The original state was restored.", exception);

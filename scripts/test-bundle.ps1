@@ -57,7 +57,7 @@ if (Test-Path (Join-Path $probeRoot 'profiles.json')) { throw 'Packaged profile 
 Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 45
 if (!(Test-Path "$state/GitDriveData/shortcut-test")) { throw 'Wrong default profile location.' }
 if ($portableApps -and (Test-Path "$app/GitDriveData")) { throw 'State leaked into the replaceable App directory.' }
-foreach ($relative in @('profiles.png','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
+foreach ($relative in @('profiles.png','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','diagnostics.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'

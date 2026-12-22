@@ -89,6 +89,9 @@ public sealed class SyncSession : IDisposable
         try
         {
             ProfileIdentity.Bind(profile, dataDirectory);
+            ProfileMaintenance.RecoverMoves(dataDirectory);
+            if (ProfileDiagnostics.Pending(dataDirectory))
+                throw new IOException("Restore or history removal may have stopped mid-operation. Check the branch, folder and backups in Options → Diagnostics before resuming.");
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
             var options = profile.Safety ?? new SafetyOptions();
             var policy = profile.Policy ?? new();
@@ -103,10 +106,10 @@ public sealed class SyncSession : IDisposable
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease, Limits = policy.Rules };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"), profile.Sources);
             Storage = new(dataDirectory, workspace, repository, content, state, filter);
-            Recovery = new(repository, content, workspace, state, filter) { AllowRestore = policy.Mode == SyncMode.TwoWay };
+            Recovery = new(repository, content, workspace, state, filter) { Journal = new SyncJournal(dataDirectory, profile.Folder, "restore.json"), AllowRestore = policy.Mode == SyncMode.TwoWay };
             Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory)
                 { Monitor = monitor, Policy = policy, Resolve = workspace.ResolveSource })
-                { Policy = policy, Monitor = monitor, ConflictLog = Conflicts, Journal = new SyncJournal(dataDirectory, profile.Folder) };
+                { Policy = policy, Monitor = monitor, ConflictLog = Conflicts, Journal = new SyncJournal(dataDirectory, profile.Folder), MaintenanceJournal = new SyncJournal(dataDirectory, profile.Folder, "reset.json") };
         }
         catch { lease.Dispose(); throw; }
     }

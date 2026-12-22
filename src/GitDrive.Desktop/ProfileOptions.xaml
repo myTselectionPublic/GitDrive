@@ -290,6 +290,19 @@
           <TextBlock Style="{StaticResource Description}" Text="Turn this off before moving or deleting GitDrive so the shortcut points to the right location."/>
         </StackPanel>
       </TabItem>
+      <TabItem x:Name="Diagnostics" Header="Diagnostics">
+        <StackPanel Margin="24">
+          <TextBlock FontSize="22" FontWeight="SemiBold" Text="Connection diagnostics"/>
+          <TextBlock Margin="0,8,0,14" TextWrapping="Wrap" Text="Check the saved profile and read access. An active sync finishes first. Reports omit paths, accounts, repository addresses and Git output."/>
+          <WrapPanel>
+            <Button x:Name="RunChecks" Content="Run checks"/>
+            <Button x:Name="SaveChecks" Content="Export report…" Margin="8,0" IsEnabled="False"/>
+          </WrapPanel>
+          <TextBlock x:Name="CheckResults" Margin="0,15" LineHeight="24" TextWrapping="Wrap"/>
+          <TextBlock TextWrapping="Wrap" Text="After an interrupted restore or history removal, compare the remote branch, local folder and private recovery-backups. Save independent copies before resuming."/>
+          <Button x:Name="ReviewInterruption" HorizontalAlignment="Left" Margin="0,12" Content="Acknowledge interruption…"/>
+        </StackPanel>
+      </TabItem>
       <TabItem x:Name="Repair" Header="Re-initialize" IsEnabled="False">
         <StackPanel Margin="28" MaxWidth="620" HorizontalAlignment="Left">
           <TextBlock Text="Re-initialize" Style="{StaticResource Heading}"/>

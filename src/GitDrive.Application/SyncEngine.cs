@@ -9,6 +9,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
     public Action? CheckAvailability { get; set; }
     public SyncPolicy Policy { get; init; } = new();
     public SyncMonitor Monitor { get; init; } = new();
+    public ISyncJournal? MaintenanceJournal { get; init; }
     public ISyncJournal? Journal { get; init; }
     public void Invalidate(string? name = null) => (workspace as IIncrementalWorkspace)?.Invalidate(name);
     public IConflictLog? ConflictLog { get; init; }
@@ -97,6 +98,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                     foreach (var path in desired.Files.Keys.Where(p => !local.ContainsKey(p)).ToArray()) desired.Files.Remove(path);
                 if (ConflictLog is not null && plan.Reviews.Count > 0) await ConflictLog.RecordAsync(plan.Reviews, cancellationToken);
                 if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Baseline, cancellationToken);
+                CheckAvailability?.Invoke();
                 await state.SaveAsync(desired, cancellationToken);
                 if (safety is not null) await safety.CompletedAsync(cancellationToken);
                 Journal?.Complete();
@@ -161,11 +163,22 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
             var current = await workspace.ScanAsync(cancellationToken);
             if (current.Count != prepared.Local.Count || current.Any(pair => prepared.Local.GetValueOrDefault(pair.Key) != pair.Value))
                 throw new IOException("Local files changed during the preview. Review a new snapshot before removing history.");
+            CheckAvailability?.Invoke();
+            if (MaintenanceJournal != null)
+            {
+                await MaintenanceJournal.BeginAsync(cancellationToken);
+                await MaintenanceJournal.CheckpointAsync(SyncPhase.Publish, cancellationToken);
+            }
             await ((IRepositoryMaintenance)repository).ApplyHistoryResetAsync(prepared.Commit, cancellationToken);
             try
             {
+                if (MaintenanceJournal != null) await MaintenanceJournal.CheckpointAsync(SyncPhase.Apply, cancellationToken);
+                CheckAvailability?.Invoke();
                 await workspace.ApplyAsync(prepared.Desired, prepared.Local, content, cancellationToken);
+                if (MaintenanceJournal != null) await MaintenanceJournal.CheckpointAsync(SyncPhase.Baseline, cancellationToken);
+                CheckAvailability?.Invoke();
                 await state.SaveAsync(prepared.Desired, cancellationToken);
+                MaintenanceJournal?.Complete();
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             { throw new IOException("Branch history was reset, but local synchronization needs a retry. Your local edits are retained. " + exception.Message, exception); }

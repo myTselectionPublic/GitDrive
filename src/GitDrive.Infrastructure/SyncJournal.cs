@@ -4,9 +4,9 @@ namespace GitDrive.Infrastructure;
 
 public sealed class SpaceException(string message) : IOException(message);
 
-internal sealed class SyncJournal(string data, string folder) : ISyncJournal
+internal sealed class SyncJournal(string data, string folder, string file = "operation.json") : ISyncJournal
 {
-    private readonly string path = Path.Combine(data, "operation.json");
+    private readonly string path = Path.Combine(data, file);
     internal Func<string, long> Available { get; init; } = root => new DriveInfo(root).AvailableFreeSpace;
     public bool Interrupted => File.Exists(path);
     private sealed record Step(int Version, Guid Operation, SyncPhase Phase, DateTimeOffset Time);

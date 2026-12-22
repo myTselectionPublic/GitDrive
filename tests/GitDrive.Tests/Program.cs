@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Final pass, profile diagnostics, interrupted maintenance and drive loss", TestSafeRemoval),
     ("Event-only scheduling, missed interval and power gate", TestTriggers),
     ("Direct HTTPS limiter restricts the endpoint and relays both directions", TestRelay),
     ("Calendar slots, quiet hours, launch triggers, queue priority and throttling", TestRunRules),
@@ -65,6 +66,43 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestSafeRemoval()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("sensitive-name.git");
+    var data = box.At("private");
+    var profile = new SyncProfile(remote, "gitdrive", box.At("visible"), Policy: new(Timing: SyncTiming.Manual));
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using (var s = new SyncSession(profile, data, true))
+    {
+        await using var worker = new SyncWorker(s.Engine, profile.Folder, TimeSpan.FromMinutes(5));
+        worker.Start();
+        await File.WriteAllTextAsync(box.At("visible/item"), "pending");
+        await worker.FinalPassAsync(default);
+        Check((await Git("--git-dir", remote, "show", "gitdrive:item")).Trim() == "pending");
+        worker.PauseUntil(DateTimeOffset.Now.AddMinutes(5));
+        await Throws<IOException>(() => worker.FinalPassAsync(default));
+        File.Delete(box.At("visible/item"));
+        s.Engine.CheckAvailability = () => throw new DirectoryNotFoundException();
+        await Throws<DirectoryNotFoundException>(() => s.Engine.SyncAsync());
+        Check((await Git("--git-dir", remote, "show", "gitdrive:item")).Trim() == "pending");
+    }
+    var report = await ProfileDiagnostics.RunAsync(profile, data, default, true);
+    Check(report.Contains("Reachable") && !report.Contains("sensitive-name") && !report.Contains(data));
+    var id = Guid.NewGuid();
+    var backup = Directory.CreateDirectory(Path.Combine(data, "maintenance-backups", id.ToString("N")));
+    await JsonFiles.WriteAsync(box.At("private/reinitialize.json"), new { id, names = new[] { "baseline.json" } });
+    File.Move(box.At("private/baseline.json"), Path.Combine(backup.FullName, "baseline.json"));
+    using (var reopened = new SyncSession(profile, data, true)) Check(File.Exists(box.At("private/baseline.json")));
+    foreach (var name in new[] { "restore.json", "reset.json" })
+    {
+        await new SyncJournal(data, profile.Folder, name).BeginAsync(default);
+        await Throws<IOException>(() => { using var blocked = new SyncSession(profile, data, true); return Task.CompletedTask; });
+        ProfileDiagnostics.Acknowledge(profile, data);
+        Check(!ProfileDiagnostics.Pending(data));
+    }
+}
 
 static async Task TestBundledToolResolution()
 {

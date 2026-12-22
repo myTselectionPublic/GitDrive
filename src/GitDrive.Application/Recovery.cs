@@ -25,6 +25,8 @@ public interface IRecoveryWorkspace : IWorkspace
 // One maintenance session owns the private checkout. The normal worker is stopped for its lifetime.
 public sealed class Recovery(IHistoryRepository repository, IContentStore store, IRecoveryWorkspace workspace, ISyncState state, SyncFilter filter)
 {
+    public ISyncJournal? Journal { get; init; }
+    public Action? CheckAvailability { get; set; }
     public bool AllowRestore { get; init; } = true;
     private IReadOnlyList<Revision> revisions = [];
     private Prepared? pending;
@@ -137,6 +139,10 @@ public sealed class Recovery(IHistoryRepository repository, IContentStore store,
             if (before is not null && before != target) backup.Add(name);
             changes.Add((target is null ? "Remove   " : "Restore   ") + name);
         }
+        CheckAvailability?.Invoke();
+        Journal?.CheckSpace(backup.Select(p => new PendingChange("Download", p, local[p].Length))
+            .Concat(desired.Files.Where(p => (path == null || p.Key == path) && local.GetValueOrDefault(p.Key) != p.Value.Fingerprint)
+                .Select(p => new PendingChange("Download", p.Key, p.Value.Length))).ToArray());
         var backupDirectory = await workspace.BackupAsync(backup, local, token);
         var preview = new RestorePreview(Guid.NewGuid(), source, path, changes.ToArray(), backupDirectory);
         pending = new(preview, published, next, local);
@@ -151,11 +157,22 @@ public sealed class Recovery(IHistoryRepository repository, IContentStore store,
         var current = await workspace.ScanAsync(token);
         if (current.Count != item.Local.Count || current.Any(pair => item.Local.GetValueOrDefault(pair.Key) != pair.Value))
             throw new IOException("Local files changed during the preview. Review again.");
+        CheckAvailability?.Invoke();
+        if (Journal != null)
+        {
+            await Journal.BeginAsync(token);
+            await Journal.CheckpointAsync(SyncPhase.Publish, token);
+        }
         await repository.PublishRestoreAsync(item.Desired, item.Preview.Source.Id, token);
         try
         {
+            if (Journal != null) await Journal.CheckpointAsync(SyncPhase.Apply, token);
+            CheckAvailability?.Invoke();
             await workspace.ApplySelectedAsync(filter.Included(item.Desired), current, store, item.Preview.Path, token);
+            if (Journal != null) await Journal.CheckpointAsync(SyncPhase.Baseline, token);
+            CheckAvailability?.Invoke();
             await state.SaveAsync(item.Baseline, token);
+            Journal?.Complete();
         }
         catch (Exception ex)
         {
