@@ -5,7 +5,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed class ObjectStore : IContentStore
+public sealed class ObjectStore : IContentStore, IInterruptedArchiveCheck
 {
     internal SyncMonitor? Monitor { get; init; }
 
@@ -106,7 +106,7 @@ public sealed class ObjectStore : IContentStore
     }
 
     // Always use the checked-out fragments. A healthy staging cache must never mask damaged repository data.
-    internal async Task VerifyArchiveAsync(FileEntry entry, CancellationToken token)
+    public async Task VerifyArchiveAsync(FileEntry entry, CancellationToken token)
     {
         var path = Path.Combine(staging, "audit-" + Guid.NewGuid().ToString("N"));
         SafeFileSystem.RejectReparsePoints(path);

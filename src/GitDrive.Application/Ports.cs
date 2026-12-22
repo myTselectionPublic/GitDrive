@@ -44,4 +44,4 @@ public sealed record SyncResult(int Files, int Conflicts, DateTimeOffset Complet
     public long LogicalBytes { get; init; }
     public PendingChange[] Changes { get; init; } = [];
 }
-public sealed record SyncStatus(string Message, bool IsError = false, SyncResult? Result = null, SafetyReview? Review = null, DateTimeOffset? RetryAt = null, bool Offline = false, string? Category = null);
+public sealed record SyncStatus(string Message, bool IsError = false, SyncResult? Result = null, SafetyReview? Review = null, DateTimeOffset? RetryAt = null, bool Offline = false, string? Category = null, FileIssueException[]? Issues = null);

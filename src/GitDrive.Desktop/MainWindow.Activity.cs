@@ -61,6 +61,7 @@ public partial class MainWindow
     private void Track(SyncStatus status)
     {
         retryAt = status.RetryAt;
+        ShowIssues(status);
         var category = CaptureActivity(status);
         var conflict = status.Result?.Conflicts > 0;
         var failed = status.IsError && status.Review is null;

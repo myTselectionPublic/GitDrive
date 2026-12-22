@@ -85,6 +85,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         AllProfilesButton.Visibility = host == null ? Visibility.Collapsed : Visibility.Visible;
         WireOptions(smokeOutput is not null);
+        WireIssues();
         if (host is not null) UpdateName(host.Store.Get(id).Name);
         if (host is not null) options.Profiles.Attach(host, this, options);
         if (smokeOutput is not null) UpdateName("Personal");
@@ -413,6 +414,11 @@ External folders    0";
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "portability.png"));
         Click(popup.BackupSettings);
+        sample.ShowIssues(new("File busy", true, Category: "Locked", Issues:
+            [new FileIssueException("Documents/Report.xlsx", "File busy", "Close the editor and try again")]));
+        popup.Tabs.SelectedItem = popup.Issues;
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "issues.png"));
         popup.Tabs.SelectedItem = popup.Diagnostics;
         popup.CheckResults.Text = "Network    ✓  Interface available\nBundled tools    ✓  OK\nRepository    ✓  Reachable\nBranch    ✓  Found";
         popup.UpdateLayout();

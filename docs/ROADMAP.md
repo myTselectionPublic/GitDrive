@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.19.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.20.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## 1.16.0 · Safe removal and diagnostics
 
@@ -17,6 +17,10 @@ Account for the history cache and profile footprint, sample growth, estimate out
 ## 1.19.0 · All profiles, activity and appearance
 
 Add a shared dashboard with per-profile controls, transfer totals, global and timed pauses, searchable activity, filtered exports, quiet hours, appearance preferences and manual release checks. Keep individual sync policies intact and store settings under the portable data root.
+
+## 1.20.0 · Sync issues and restart checks
+
+Verify compressed archives on interrupted sync, validate exact private Git tree spelling and reject ambiguous Unicode names. Guard hard links on Windows, defer eligible busy files and surface actionable issues in Options. Keep storage protocol v2 and both portable layouts.
 
 ## Before using important data
 

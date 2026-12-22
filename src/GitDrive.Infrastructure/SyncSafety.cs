@@ -34,6 +34,9 @@ public sealed class SyncSafety(SafetyOptions options, string folder, string data
             token.ThrowIfCancellationRequested();
             if (!plan.Files.TryGetValue(name, out var updated))
             {
+                // An unchanged file with different casing still exists in the resulting tree.
+                if (added.TryGetValue(name, out var renamed) && plan.Files[renamed].Fingerprint == old.Fingerprint)
+                    continue;
                 deleted++;
                 if (newStems.Contains(Path.ChangeExtension(name, null)) || newStems.Contains(name)) extensions++;
                 changes.Add((local.ContainsKey(name) ? "Remove locally   " : "Delete from branch   ") + name);

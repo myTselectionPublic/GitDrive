@@ -1,5 +1,9 @@
 # Implementation decisions
 
+## 1.20.0 · File safety
+
+Only defer Windows sharing or lock violations for previously tracked files unchanged on the branch. A deferred failure is surfaced after saving the safe upload result, so automatic workers retry and a final pass cannot report success. Avoid path suppression for deletes, incoming changes and mirror modes. The full journal recovery scan verifies distinct compressed payloads from the checkout. Preserve the original spelling of Unicode names and guard against aliasing. Compare the private index tree with the expected path set and rebuild a mismatched private index once. Only unchanged case-only renames avoid counting as bulk deletion.
+
 ## 1.19.0 · Shared controls and privacy
 
 Use one modeless dashboard per catalog and keep the individual windows and Options host. Save catalog preferences atomically under the same portable data root as the catalog. An unreadable preference file starts the group on hold. Each worker checks a shared pause deadline independently of its own pause and other policy gates. Manual update checks only read the public release endpoint. No updater, service or additional runtime dependency is installed.

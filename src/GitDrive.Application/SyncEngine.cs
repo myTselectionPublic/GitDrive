@@ -15,6 +15,21 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
     public IConflictLog? ConflictLog { get; init; }
     private PreparedReset? preparedReset;
 
+    internal static void ValidateNames(IEnumerable<string> paths)
+    {
+        var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths)
+        {
+            var key = path.Normalize();
+            if (!seen.TryAdd(key, path))
+                throw new FileIssueException(path, $"Name collides with {seen[key]}", "Rename one copy before syncing");
+        }
+        foreach (var (key, path) in seen)
+            for (int i = key.IndexOf('/'); i >= 0; i = key.IndexOf('/', i + 1))
+                if (seen.ContainsKey(key[..i]))
+                    throw new FileIssueException(path, "File blocks a folder", "Resolve the file and folder names before retrying");
+    }
+
     public async Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default, Guid? approval = null, bool incremental = false)
     {
         await gate.WaitAsync(cancellationToken);
@@ -33,6 +48,15 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 // A missing/uninitialized remote has no deletion history. Upload current local
                 // files rather than applying a stale baseline's files as remote deletions.
                 var baseline = remote.IsUninitialized ? new Manifest() : await state.LoadAsync(cancellationToken);
+                if (recovering && content is IInterruptedArchiveCheck audit)
+                {
+                    Monitor.Report(new("Verifying archives after interruption"));
+                    foreach (var (name, entry) in remote.Files.Where(p => p.Value.Encoding == "gzip").DistinctBy(p => p.Value.Fingerprint))
+                    {
+                        try { await audit.VerifyArchiveAsync(entry, cancellationToken); }
+                        catch (InvalidDataException ex) { throw new FileIssueException(name, "Archive verification failed", "Check Storage → Integrity before retrying", ex); }
+                    }
+                }
                 Monitor.Report(new("Scanning local files"));
                 baseline = filter.Included(baseline);
                 var local = workspace is IIncrementalWorkspace cached
@@ -42,7 +66,12 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                     throw new IOException("No initialized source branch. Download cancelled.");
                 var included = filter.Included(remote);
                 var plan = Policy.Plan(baseline, local, included);
+                ValidateNames(plan.Files.Keys);
                 Monitor.Plan(plan, local, included, Policy.Mode);
+                var deferred = (workspace as IDeferredScan)?.Deferred ?? [];
+                if (deferred.Count > 0 && (Policy.Mode != SyncMode.TwoWay || Monitor.Pending.Any(c => c.Action != "Upload") ||
+                    deferred.Any(d => !plan.Files.TryGetValue(d.Relative, out var item) || item.Fingerprint != local[d.Relative])))
+                    throw deferred[0];
                 Monitor.Report(new("Checking changes"));
                 if (safety is not null) await safety.CheckAsync(baseline, local, remote, plan, approval, cancellationToken);
                 approval = null;
@@ -103,6 +132,11 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 await state.SaveAsync(desired, cancellationToken);
                 if (safety is not null) await safety.CompletedAsync(cancellationToken);
                 Journal?.Complete();
+                if (deferred.Count > 0)
+                {
+                    Monitor.Reset();
+                    throw new DeferredFilesException(deferred.ToArray());
+                }
                 var applied = Monitor.Pending;
                 Monitor.Reset();
                 return new(desired.Files.Count, plan.Conflicts, DateTimeOffset.Now)

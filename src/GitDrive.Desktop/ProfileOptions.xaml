@@ -36,11 +36,11 @@
         <ControlTemplate TargetType="TabControl">
           <DockPanel>
             <Border DockPanel.Dock="Left" Background="#142B46" Padding="0,22,0,0">
-              <StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
                 <TextBlock Text="Options" FontSize="{DynamicResource Text22}" FontWeight="SemiBold" Foreground="White" Margin="24,0,0,3"/>
                 <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#C3D7EE" Margin="24,0,18,14" MaxWidth="166" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"/>
                 <TabPanel IsItemsHost="True"/>
-              </StackPanel>
+              </StackPanel></ScrollViewer>
             </Border>
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
               <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" MinWidth="855" MinHeight="580"
@@ -208,6 +208,24 @@
               </WrapPanel>
             </StackPanel>
           </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="Issues" Header="Sync issues">
+        <DockPanel Margin="28,24">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Sync issues" Style="{StaticResource Heading}"/>
+            <TextBlock Style="{StaticResource Description}" Text="Resolve the cause, then retry. Each retry checks the entire profile before publishing. Reports omit names, paths and error text."/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="IssueAdvice" TextWrapping="Wrap" Margin="0,14" Text="No unresolved issues in this session."/>
+            <WrapPanel>
+              <Button x:Name="RetryIssue" Content="Retry selected" Margin="0,4,8,4"/>
+              <Button x:Name="RetryIssues" Content="Retry all" Margin="0,4,8,4"/>
+              <Button x:Name="IssueFolder" Content="Open folder" Margin="0,4,8,4"/>
+              <Button x:Name="IssueExport" Content="Export report…" Margin="0,4"/>
+            </WrapPanel>
+          </StackPanel>
+          <ListBox x:Name="IssueList" AutomationProperties.Name="Current sync issues" Padding="8"/>
         </DockPanel>
       </TabItem>
       <TabItem x:Name="Activity" Header="Sync activity">

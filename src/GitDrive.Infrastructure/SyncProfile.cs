@@ -99,7 +99,7 @@ public sealed class SyncSession : IDisposable
             var monitor = new SyncMonitor();
             Conflicts = new(dataDirectory);
             workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
-                { Sources = profile.Sources ?? [], PreserveExtras = policy.Mode == SyncMode.Download,
+                { AllowDeferral = policy.Mode == SyncMode.TwoWay, Sources = profile.Sources ?? [], PreserveExtras = policy.Mode == SyncMode.Download,
                   Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
             if (!reviewSpools) SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor };

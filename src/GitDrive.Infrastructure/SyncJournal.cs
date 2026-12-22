@@ -22,8 +22,12 @@ internal sealed class SyncJournal(string data, string folder, string file = "ope
         return CheckpointAsync(SyncPhase.Refresh, token);
     }
 
-    public Task CheckpointAsync(SyncPhase phase, CancellationToken token) =>
-        JsonFiles.WriteAsync(path, new Step(1, operation, phase, DateTimeOffset.UtcNow), token);
+    internal Action<SyncPhase>? AfterCheckpoint { get; set; }
+    public async Task CheckpointAsync(SyncPhase phase, CancellationToken token)
+    {
+        await JsonFiles.WriteAsync(path, new Step(1, operation, phase, DateTimeOffset.UtcNow), token);
+        AfterCheckpoint?.Invoke(phase);
+    }
 
     public void Complete()
     {

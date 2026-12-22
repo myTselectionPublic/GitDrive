@@ -244,11 +244,18 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         await JsonFiles.WriteAsync(Path.Combine(root, RepositoryLayout.ReadableManifest), manifest, cancellationToken);
         await WriteRecoveryResourceAsync("RECOVERY.md", RepositoryLayout.RecoveryGuide, cancellationToken);
         await WriteRecoveryResourceAsync("restore.ps1", RepositoryLayout.RecoveryScript, cancellationToken);
-        await RunAsync(["add", "--force", "--all", "--", "."], cancellationToken);
-        var indexTree = await RunAsync(["write-tree"], cancellationToken);
-        if (RepositoryLayout.ValidateTree((await RunAsync(["ls-tree", "-r", "-z", indexTree.Output.Trim()], cancellationToken)).Output) != manifest.Version)
-            throw new InvalidDataException("Staged storage layout does not match its manifest.");
-        return indexTree.Output.Trim();
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            // On case-insensitive volumes Git may retain the prior index spelling.
+            if (attempt != 0) await RunAsync(["read-tree", "--empty"], cancellationToken);
+            await RunAsync(["add", "--force", "--all", "--", "."], cancellationToken);
+            var tree = (await RunAsync(["write-tree"], cancellationToken)).Output.Trim();
+            var listing = (await RunAsync(["ls-tree", "-r", "-z", tree], cancellationToken)).Output;
+            if (RepositoryLayout.ValidateTree(listing) != manifest.Version) break;
+            if (keep.SetEquals(listing.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => line[(line.IndexOf('\t') + 1)..]))) return tree;
+        }
+        throw new InvalidDataException("Staged paths do not match the manifest. Check case and directory names.");
     }
 
     public async Task<HistoryCommit> PrepareHistoryResetAsync(Manifest manifest, CancellationToken cancellationToken)

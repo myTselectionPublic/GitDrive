@@ -3,7 +3,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
+public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace, IDeferredScan
 {
     private readonly SyncFilter? filter;
     internal SyncMonitor? Monitor { get; init; }
@@ -30,6 +30,9 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
         }
     }
 
+    internal bool AllowDeferral { get; init; }
+    private readonly List<FileIssueException> deferred = [];
+    public IReadOnlyList<FileIssueException> Deferred => deferred;
     internal HashCache? Cache { get; init; }
     public void Invalidate(string? relative) => Cache?.Invalidate(relative);
 
@@ -38,6 +41,7 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
 
     public async Task<IReadOnlyDictionary<string, Fingerprint>> ScanForSyncAsync(Manifest baseline, Manifest remote, bool full, CancellationToken token)
     {
+        deferred.Clear();
         if (Cache is not null) await Cache.BeginAsync(full, token);
         return await ScanCoreAsync(baseline, remote, token);
     }
@@ -62,23 +66,50 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var attributes = File.GetAttributes(path);
-                if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException($"Unsupported link or placeholder: {path}");
+                if ((attributes & FileAttributes.ReparsePoint) != 0) throw new FileIssueException(item.Prefix + Path.GetFileName(path), "Unsupported link or placeholder", "Use a regular file or folder");
                 if ((attributes & FileAttributes.Directory) == 0 && Path.GetFileName(path).StartsWith(PathRules.TemporaryPrefix, StringComparison.OrdinalIgnoreCase)) continue;
                 var relative = item.Prefix + Path.GetFileName(path);
                 if (item.Prefix.Length == 0 && Sources.Any(s => s.Alias.Equals(relative, StringComparison.OrdinalIgnoreCase)))
                     throw new IOException($"Backup name conflicts with the primary folder: {relative}");
                 if ((attributes & FileAttributes.Directory) != 0 ? filter?.SkipDirectory(relative) == true : filter?.Excludes(relative) == true) continue;
-                PathRules.Validate(relative);
+                try { PathRules.Validate(relative); }
+                catch (InvalidDataException ex) { throw new FileIssueException(relative, "Unsupported path", "Shorten or rename the file for Windows", ex); }
                 if ((attributes & FileAttributes.Directory) != 0) directories.Push((path, relative + "/"));
-                else if (baseline is not null && Cache is not null)
+                else try
                 {
-                    var previous = baseline.Files.GetValueOrDefault(relative)?.Fingerprint;
-                    var agreed = remote!.Files.GetValueOrDefault(relative)?.Fingerprint == previous ? previous : null;
-                    var stamp = await Cache.ReadAsync(path, relative, agreed, cancellationToken);
-                    stamps.Add(relative, stamp);
-                    result.Add(relative, stamp.Hash);
+                    var before = new FileInfo(path);
+                    var length = before.Length;
+                    var write = before.LastWriteTimeUtc;
+                    if (OperatingSystem.IsWindows())
+                    {
+                        await SafeFileSystem.RetrySharingViolationAsync(() =>
+                        {
+                            using var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                            VisibleFile.Check(handle, relative);
+                        }, cancellationToken);
+                    }
+                    if (baseline is not null && Cache is not null)
+                    {
+                        var previous = baseline.Files.GetValueOrDefault(relative)?.Fingerprint;
+                        var agreed = remote!.Files.GetValueOrDefault(relative)?.Fingerprint == previous ? previous : null;
+                        var stamp = await Cache.ReadAsync(path, relative, agreed, cancellationToken);
+                        stamps.Add(relative, stamp);
+                        result.Add(relative, stamp.Hash);
+                    }
+                    else result.Add(relative, await Hashing.FileAsync(path, cancellationToken));
+                    before.Refresh();
+                    if (!before.Exists || before.Length != length || before.LastWriteTimeUtc != write)
+                        throw new FileIssueException(relative, "File still changing", "Wait for the copy to finish");
                 }
-                else result.Add(relative, await Hashing.FileAsync(path, cancellationToken));
+                catch (Exception ex) when (SafeFileSystem.SharingError(ex))
+                {
+                    var issue = new FileIssueException(relative, "File busy or inaccessible", "Close the editor or check permissions", ex);
+                    if (!AllowDeferral || (ex.HResult & 65535) is not (32 or 33) || baseline == null ||
+                        !baseline.Files.TryGetValue(relative, out var old) || remote!.Files.GetValueOrDefault(relative)?.Fingerprint != old.Fingerprint)
+                        throw issue;
+                    result.Add(relative, old.Fingerprint);
+                    deferred.Add(issue);
+                }
             }
         }
         if (baseline is not null && Cache is not null) await Cache.SaveAsync(stamps, cancellationToken);
@@ -185,6 +216,7 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
             {
                 // Deny writes during the final compare/rename; permit atomic replacement on Windows.
                 held = new(destination, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 128 * 1024, FileOptions.Asynchronous);
+                VisibleFile.Check(held, relative);
                 if (await Hashing.StreamAsync(held, cancellationToken) != expected)
                     throw new IOException($"A file changed before replacement: {relative}");
             }

@@ -7,6 +7,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Recovery from all five persisted transaction boundaries", TestAllPhases),
+    ("Busy files, Unicode collisions, hard links and case-only renames", TestFileIssues),
     ("Portable dashboard preferences, alert quiet hours and nested pause gates", TestDashboard),
     ("Space reservations, provider sizes and quota thresholds", TestCapacity),
     ("History footprint, stale cleanup, disabling and private optimization", TestCacheReview),
@@ -62,6 +64,11 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Git accounts are isolated per cache and can change without rebinding", TestGitAccounts),
     ("Private-repository errors explain account access and sign-in", TestGitAccessErrors)
 };
+if (args.Length == 1)
+{
+    tests = tests.Where(test => test.Name.Contains(args[0], StringComparison.OrdinalIgnoreCase)).ToArray();
+    if (tests.Length == 0) throw new ArgumentException("No matching checks.");
+}
 var failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -71,6 +78,65 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestAllPhases()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    foreach (var phase in Enum.GetValues<SyncPhase>())
+    {
+        using (var a = Device(box, "a", remote))
+        {
+            File.WriteAllText(box.At("a-visible/note"), phase.ToString());
+            ((SyncJournal)a.Engine.Journal!).AfterCheckpoint = p =>
+            {
+                if (p == phase) throw new IOException("Simulated interruption");
+            };
+            await Throws<IOException>(() => a.Engine.SyncAsync());
+            Check(a.Engine.Journal.Interrupted);
+        }
+        using var restarted = Device(box, "a", remote);
+        await restarted.Engine.SyncAsync();
+        Check(!restarted.Engine.Journal!.Interrupted && File.ReadAllText(box.At("a-state/repository/note")) == phase.ToString());
+    }
+}
+
+static async Task TestFileIssues()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var a = Device(box, "a", remote);
+    using var b = Device(box, "b", remote);
+    var file = box.At("a-visible/Note.txt");
+    File.WriteAllText(file, "base");
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    if (OperatingSystem.IsWindows())
+    {
+        using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            File.WriteAllText(box.At("a-visible/other"), "available");
+            await Throws<DeferredFilesException>(() => a.Engine.SyncAsync());
+            Check(File.ReadAllText(box.At("a-state/repository/other")) == "available");
+            Check(File.ReadAllText(box.At("a-state/repository/Note.txt")) == "base");
+        }
+        var link = box.At("a-visible/linked");
+        using var tool = Process.Start(new ProcessStartInfo("fsutil.exe") { UseShellExecute = false, ArgumentList = { "hardlink", "create", link, file } })!;
+        await tool.WaitForExitAsync();
+        Check(tool.ExitCode == 0);
+        await Throws<FileIssueException>(() => a.Engine.SyncAsync());
+        File.Delete(link);
+    }
+    File.Move(file, box.At("a-visible/note.txt"));
+    await a.Engine.SyncAsync();
+    await b.Engine.SyncAsync();
+    Check(Directory.GetFiles(box.At("b-visible")).Any(f => Path.GetFileName(f) == "note.txt" && File.ReadAllText(f) == "base"));
+    File.WriteAllText(box.At("a-visible/café"), "one");
+    File.WriteAllText(box.At("a-visible/cafe\u0301"), "two");
+    await Throws<FileIssueException>(() => a.Engine.SyncAsync());
+}
 
 static async Task TestDashboard()
 {

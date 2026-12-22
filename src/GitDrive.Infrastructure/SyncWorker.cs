@@ -260,10 +260,16 @@ public sealed class SyncWorker : IAsyncDisposable
                         new[] { "could not resolve", "network is unreachable", "failed to connect", "could not connect" }
                             .Any(part => exception.Message.Contains(part, StringComparison.OrdinalIgnoreCase));
                     Monitor.Report(new(""));
-                    var locked = SafeFileSystem.SharingError(exception);
+                    var issues = exception switch
+                    {
+                        DeferredFilesException files => files.Issues,
+                        FileIssueException file => new[] { file },
+                        _ => null
+                    };
+                    var locked = exception is DeferredFilesException || SafeFileSystem.SharingError(exception);
                     var reason = locked ? "File busy or inaccessible. Close other editors or check permissions. " : "";
                     StatusChanged?.Invoke(new(reason + exception.Message, IsError: true, RetryAt: !manual ? DateTimeOffset.UtcNow + retry : null,
-                        Offline: disconnected, Category: exception is SpaceException ? "LowSpace" : locked ? "Locked" : null));
+                        Offline: disconnected, Category: exception is SpaceException || (exception.HResult & 65535) is 112 or 39 ? "LowSpace" : locked ? "Locked" : null, Issues: issues));
                     if (!manual)
                     {
                         await urgent.WaitAsync(retry, idle.Token);
