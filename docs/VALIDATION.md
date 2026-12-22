@@ -9,6 +9,11 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.8.1
+
+- Windows x64 Release build passed without warnings or errors. All 34 regression checks passed, including subject matching for sync and restore commits, an empty message and a Unicode subject with a separate body in a disposable repository.
+- Published UI smoke checks exercised the time lookup, file-version layout and snapshot list. Inspected the rendered Git log column. Source links and six-image gallery checks passed at five widths from 320 to 1440 pixels. Native tooltip interaction and unusually long subjects remain manual checks.
+
 ## Version 1.8.0
 
 - Built the Windows x64 Release solution without warnings or errors. Two simultaneous workers wrote different contents to the same relative filename in separate disposable Git repositories. The profile test moved an entire package, reopened its relative binding, checked draft duplication and startup flags, rejected overlapping folders and a busy legacy source, imported a baseline and integrity preferences and confirmed that removing a profile retained state.

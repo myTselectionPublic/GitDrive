@@ -13,15 +13,16 @@ public sealed partial class GitRepository
     {
         history.Clear();
         if (remoteHead is null) return [];
-        var log = await RunAsync(["log", "--first-parent", "--format=%H %ct", remoteHead, "--"], token);
+        var log = await RunAsync(["log", "--first-parent", "-z", "--encoding=UTF-8", "--format=%H %ct %s", remoteHead, "--"], token);
         var revisions = new List<Revision>();
-        foreach (var row in log.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var row in log.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
-            var fields = row.Trim().Split(' ');
-            if (fields.Length != 2 || fields[0].Length is not (40 or 64) || !fields[0].All(Uri.IsHexDigit))
+            // Preserve spaces and empty subjects. Git separates records with NUL.
+            var fields = row.Split(' ', 3);
+            if (fields.Length != 3 || fields[0].Length is not (40 or 64) || !fields[0].All(Uri.IsHexDigit))
                 throw new InvalidDataException("Invalid Git revision.");
             history.Add(fields[0]);
-            revisions.Add(new(fields[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[1]))));
+            revisions.Add(new(fields[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[1])), fields[2]));
         }
         return revisions;
     }

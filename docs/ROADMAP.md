@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.8.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.8.1 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 

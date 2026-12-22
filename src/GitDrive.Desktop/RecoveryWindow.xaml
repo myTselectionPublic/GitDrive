@@ -1,5 +1,15 @@
 <Window x:Class="GitDrive.Desktop.RecoveryWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="History and recovery" Icon="Assets/GitDrive.ico" Width="950" Height="720" MinWidth="870" MinHeight="570" WindowStartupLocation="CenterOwner" Background="#F4F7FB" Foreground="{StaticResource Ink}" FontFamily="Segoe UI" FontSize="14" Closing="Window_Closing">
+ <Window.Resources>
+  <DataTemplate x:Key="SnapshotRow">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <TextBlock Text="{Binding Timestamp}" VerticalAlignment="Center"/>
+    <TextBlock Grid.Column="1" Text="{Binding ShortId}" FontFamily="Consolas" Foreground="#2059AD" VerticalAlignment="Center" ToolTip="{Binding Source.Id}"/>
+    <TextBlock Grid.Column="2" Text="{Binding Subject}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+   </Grid>
+  </DataTemplate>
+ </Window.Resources>
  <Grid Background="#F4F7FB">
  <DockPanel Margin="26">
   <StackPanel DockPanel.Dock="Top">
@@ -33,7 +43,16 @@
      <Button x:Name="Export" Content="Save a copy…" Click="Export_Click"/>
      <Button x:Name="Restore" Content="Review snapshot restore…" Click="Restore_Click" Margin="8,0" Background="#286FE3" Foreground="White"/>
     </StackPanel>
-    <ListBox x:Name="Rows" SelectionChanged="Row_Changed" Padding="8" BorderThickness="0" Background="White" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+    <Grid x:Name="SnapshotHeader" DockPanel.Dock="Top" Background="#E5EFFF" Visibility="Collapsed">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+     <Grid.Resources>
+      <Style TargetType="TextBlock"><Setter Property="Margin" Value="18,9,0,9"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#355376"/></Style>
+     </Grid.Resources>
+     <TextBlock Text="Snapshot (local time)"/>
+     <TextBlock Grid.Column="1" Text="Commit"/>
+     <TextBlock Grid.Column="2" Text="Git log"/>
+    </Grid>
+    <ListBox x:Name="Rows" HorizontalContentAlignment="Stretch" SelectionChanged="Row_Changed" Padding="8" BorderThickness="0" Background="White" ScrollViewer.HorizontalScrollBarVisibility="Auto">
      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="10,8"/></Style></ListBox.ItemContainerStyle>
     </ListBox>
    </DockPanel>

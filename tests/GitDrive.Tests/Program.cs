@@ -857,6 +857,8 @@ static async Task TestRecoveryHistory()
     var service = device.Recovery;
     var snapshots = await service.OpenAsync(default);
     Check(snapshots.Count == 2);
+    Check(snapshots[0].Subject == "GitDrive: synchronize 1 file(s)" &&
+        snapshots[1].Subject == "GitDrive: synchronize 2 file(s)", "Each snapshot needs its own Git subject");
     Check((await service.VersionsAsync("note.txt", default)).Count == 2);
     var deleted = (await service.DeletedAsync(DateTimeOffset.Now.AddDays(-30), default)).Single();
     Check(deleted.Path == "big.bin" && deleted.Source == snapshots[1]);
@@ -882,6 +884,16 @@ static async Task TestRecoveryHistory()
     await Throws<InvalidOperationException>(() => service.ApplyAsync(preview.Id, default));
     await device.Engine.SyncAsync();
     Check(await Git("--git-dir", remote, "rev-list", "--count", "gitdrive") == "4");
+    var clone = box.At("manual-history");
+    await Git("clone", remote, clone);
+    const string subject = "Revise field notes: caf\u00e9 & maps";
+    foreach (var message in new[] { subject + "\n\nBody on another line.", "" })
+        await Git("-C", clone, "-c", "user.name=Tests", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false",
+            "commit", "--allow-empty", "--allow-empty-message", "-m", message);
+    await Git("-C", clone, "push", "origin", "gitdrive");
+    snapshots = await service.OpenAsync(default);
+    Check(snapshots.Count == 6 && snapshots[0].Subject == "" && snapshots[1].Subject == subject &&
+        snapshots[2].Subject.StartsWith("GitDrive: restore from ", StringComparison.Ordinal), "Empty, Unicode and restore subjects");
 }
 
 static async Task TestSafety()

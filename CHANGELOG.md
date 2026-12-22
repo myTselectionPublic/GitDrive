@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.8.1
+
+- Show Git commit subjects alongside snapshot dates and IDs in History and recovery, including date searches. Wrap long subjects, show a fallback for empty messages and reveal the full hash on hover.
+- Keep file version and deleted-file lists separate from the snapshot columns. Refresh the recovery screenshot and guide. The Windows build, 34 regression tests and UI smoke checks passed.
+
 ## 1.8.0
 
 - Store all managed connections beside the executable in profiles.json by default. Keep per-profile state and portable folders separate. Preserve explicit standalone --data-dir launches.

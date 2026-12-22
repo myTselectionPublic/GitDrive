@@ -25,6 +25,9 @@ public partial class RecoveryWindow : Window
     public string? Result { get; private set; }
     private sealed record Row(Revision Source, string? Path = null, long? Length = null, DateTimeOffset? Deleted = null)
     {
+        public string Timestamp => Source.Time.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
+        public string ShortId => Source.Id[..10];
+        public string Subject => string.IsNullOrWhiteSpace(Source.Subject) ? "(No commit message)" : Source.Subject;
         public override string ToString() =>
             $"{(Deleted ?? Source.Time).LocalDateTime:yyyy-MM-dd HH:mm:ss}     {Source.Id[..10]}     {Path}  {(Length is null ? "" : $"{Length:N0} bytes")}";
     }
@@ -43,20 +46,23 @@ public partial class RecoveryWindow : Window
         if (smoke)
         {
             var day = new DateTimeOffset(new DateTime(2026, 6, 15, 10, 0, 0));
-            revisions = [new(new string('a', 40), day)];
+            revisions = [
+                new("f318e7009b", day, "Update trail map and field notes"),
+                new("a37c5281b6", day.AddHours(-2), "GitDrive: synchronize 128 file(s)"),
+                new("07d331f9c2", day.AddDays(-1), "Restore the original campsite photos"),
+                new("779da50edf", day.AddDays(-4), "GitDrive: synchronize 115 file(s)")
+            ];
             Day.SelectedDate = revisions[0].Time.LocalDateTime.Date;
             Clock.Text = "23:59:59";
             Find_Click(this, new RoutedEventArgs());
             if (Rows.Items.Count != 1 || !Restore.IsEnabled || Preview.IsEnabled)
                 throw new InvalidOperationException("Snapshot lookup did not select a reviewable revision.");
-            const string sample = "Notes/field-guide.md";
-            ShowRows("File versions", new[]
-            {
-                new Row(new("f318e7009b", day), sample, 4872),
-                new Row(new("a37c5281b6", day.AddHours(-2)), sample, 4610),
-                new Row(new("07d331f9c2", day.AddDays(-1)), sample, 3142),
-                new Row(new("779da50edf", day.AddDays(-4)), sample, 1832)
-            });
+            if (Rows.SelectedItem is not Row current || current.Subject != revisions[0].Subject ||
+                SnapshotHeader.Visibility != Visibility.Visible) throw new InvalidOperationException("Missing snapshot log.");
+            ShowRows("File versions", [new Row(revisions[0], "Notes/field-guide.md", 4872)]);
+            if (Rows.ItemTemplate is not null || SnapshotHeader.Visibility != Visibility.Collapsed)
+                throw new InvalidOperationException("Snapshot columns leaked into file browsing.");
+            Snapshots();
         }
         else Loaded += async (_, _) => await RunAsync(async token =>
         {
@@ -87,7 +93,14 @@ public partial class RecoveryWindow : Window
     private void ShowRows(string title, IEnumerable<Row> items)
     {
         Heading.Text = title;
-        Rows.ItemsSource = items.ToArray();
+        var rows = items.ToArray();
+        var snapshots = rows.FirstOrDefault() is { Path: null };
+        SnapshotHeader.Visibility = snapshots ? Visibility.Visible : Visibility.Collapsed;
+        Rows.ItemsSource = null;
+        Rows.ItemTemplate = snapshots ? (System.Windows.DataTemplate)FindResource("SnapshotRow") : null;
+        System.Windows.Controls.ScrollViewer.SetHorizontalScrollBarVisibility(Rows, snapshots
+            ? System.Windows.Controls.ScrollBarVisibility.Disabled : System.Windows.Controls.ScrollBarVisibility.Auto);
+        Rows.ItemsSource = rows;
         Rows.SelectedIndex = Rows.Items.Count == 0 ? -1 : 0;
         UpdateActions();
         Status.Text = Rows.Items.Count == 0 ? "No matching entries in available branch history." :

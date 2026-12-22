@@ -2,7 +2,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Application;
 
-public sealed record Revision(string Id, DateTimeOffset Time);
+public sealed record Revision(string Id, DateTimeOffset Time, string Subject = "");
 public sealed record HistoricalFile(string Identity, long Length);
 public sealed record FileVersion(Revision Source, string Path, long Length, DateTimeOffset? Deleted = null);
 public sealed record RestorePreview(Guid Id, Revision Source, string? Path, string[] Changes, string? Backup);
