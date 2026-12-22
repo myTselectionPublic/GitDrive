@@ -20,6 +20,7 @@ public sealed class SyncMonitor
 {
     private volatile Transfer transfer = new("");
     private volatile PendingChange[] changes = [];
+    public bool Incremental { get; internal set; }
     public Transfer Current => transfer;
     public PendingChange[] Pending => changes;
     public void Report(Transfer value) => transfer = value;

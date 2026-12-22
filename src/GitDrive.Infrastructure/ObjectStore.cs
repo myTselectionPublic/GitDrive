@@ -48,7 +48,7 @@ public sealed class ObjectStore : IContentStore
     public async Task<FileEntry> CaptureAsync(string sourcePath, Fingerprint expected, CancellationToken cancellationToken)
     {
         SafeFileSystem.RejectReparsePoints(sourcePath);
-        var temporary = Path.Combine(staging, "capture-" + Guid.NewGuid().ToString("N"));
+        var temporary = SpoolCleanup.Create(staging, "capture-");
         Directory.CreateDirectory(temporary);
         try
         {
@@ -69,7 +69,7 @@ public sealed class ObjectStore : IContentStore
             await InstallCacheAsync(temporary, entry, cancellationToken);
             return entry;
         }
-        finally { await CleanupAsync(temporary); }
+        finally { await CleanupAsync(temporary); SpoolCleanup.Forget(temporary); }
     }
 
     public async Task RestoreAsync(FileEntry entry, string destination, CancellationToken cancellationToken)
@@ -79,7 +79,7 @@ public sealed class ObjectStore : IContentStore
         validation.Validate();
         await EnsureCachedAsync(entry, cancellationToken);
         SafeFileSystem.RejectReparsePoints(destination);
-        var joined = Path.Combine(staging, "restore-" + Guid.NewGuid().ToString("N"));
+        var joined = SpoolCleanup.Create(staging, "restore-");
         try
         {
             await using (var combined = new FileStream(joined, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -102,7 +102,7 @@ public sealed class ObjectStore : IContentStore
             await output.FlushAsync(cancellationToken);
             output.Flush(flushToDisk: true);
         }
-        finally { if (File.Exists(joined)) File.Delete(joined); }
+        finally { if (File.Exists(joined)) File.Delete(joined); SpoolCleanup.Forget(joined); }
     }
 
     // Always use the checked-out fragments. A healthy staging cache must never mask damaged repository data.
@@ -165,7 +165,7 @@ public sealed class ObjectStore : IContentStore
             relative = manifest.Files.FirstOrDefault(pair => pair.Value.Fingerprint == entry.Fingerprint && pair.Value.Encoding == "raw").Key
                 ?? throw new InvalidDataException("Cannot locate a readable file in the repository.");
         }
-        var temporary = Path.Combine(staging, "cache-" + Guid.NewGuid().ToString("N"));
+        var temporary = SpoolCleanup.Create(staging, "cache-");
         Directory.CreateDirectory(temporary);
         try
         {
@@ -176,7 +176,7 @@ public sealed class ObjectStore : IContentStore
             }
             await InstallCacheAsync(temporary, entry, cancellationToken);
         }
-        finally { await CleanupAsync(temporary); }
+        finally { await CleanupAsync(temporary); SpoolCleanup.Forget(temporary); }
     }
 
     public async Task CopyToRepositoryAsync(string relative, FileEntry entry, CancellationToken cancellationToken)

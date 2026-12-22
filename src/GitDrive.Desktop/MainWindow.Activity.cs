@@ -12,14 +12,16 @@ namespace GitDrive.Desktop;
 public partial class MainWindow
 {
     private readonly DispatcherTimer progressTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private string activityDirectory = null!;
     private ActivityHistory history = null!;
     private DateTimeOffset? retryAt;
     private bool notifiedFailure;
     private int reviewGeneration;
 
-    private void InitializeActivity()
+    private void InitializeActivity(string directory)
     {
-        history = new ActivityHistory(dataDirectory);
+        activityDirectory = directory;
+        history = new ActivityHistory(directory);
         try { history.Load(); }
         catch (Exception) { options.Feedback.Text = "Could not read activity history."; }
         options.Search.TextChanged += (_, _) => RefreshHistory();
@@ -60,9 +62,15 @@ public partial class MainWindow
         retryAt = status.RetryAt;
         var conflict = status.Result?.Conflicts > 0;
         var failed = status.IsError && status.Review is null;
-        Record(status.Review is not null ? SyncEventKind.Review : status.Offline ? SyncEventKind.Offline :
+        Record(status.Category switch
+        {
+            "Recovery" => SyncEventKind.Recovery,
+            "LowSpace" => SyncEventKind.LowSpace,
+            "Locked" => SyncEventKind.Locked,
+            _ => status.Review is not null ? SyncEventKind.Review : status.Offline ? SyncEventKind.Offline :
             failed ? SyncEventKind.Failed : conflict ? SyncEventKind.Conflict :
-            status.Result is null ? SyncEventKind.Started : SyncEventKind.Completed, status.Result);
+            status.Result is null ? SyncEventKind.Started : SyncEventKind.Completed
+        }, status.Result);
         if (conflict || (failed && !notifiedFailure))
         {
             var title = conflict ? "GitDrive preserved conflicting edits" : "GitDrive needs attention";
@@ -109,7 +117,7 @@ public partial class MainWindow
         var generation = ++reviewGeneration;
         try
         {
-            var list = await new ConflictLog(dataDirectory).ReadAsync();
+            var list = await new ConflictLog(activityDirectory).ReadAsync();
             if (generation != reviewGeneration || exiting) return;
             options.Reviews.ItemsSource = list;
             options.Conflicts.Header = list.Count == 0 ? "Conflicts" : $"Conflicts ({list.Count})";

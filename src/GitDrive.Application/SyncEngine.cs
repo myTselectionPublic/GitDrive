@@ -7,30 +7,42 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
     private readonly SyncFilter filter = exclusions ?? new(new());
     private readonly SemaphoreSlim gate = new(1, 1);
     public SyncMonitor Monitor { get; init; } = new();
+    public ISyncJournal? Journal { get; init; }
+    public void Invalidate(string? name = null) => (workspace as IIncrementalWorkspace)?.Invalidate(name);
     public IConflictLog? ConflictLog { get; init; }
     private PreparedReset? preparedReset;
 
-    public async Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default, Guid? approval = null)
+    public async Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default, Guid? approval = null, bool incremental = false)
     {
         await gate.WaitAsync(cancellationToken);
         try
         {
+            var recovering = Journal?.Interrupted == true;
+            if (Journal is not null) await Journal.BeginAsync(cancellationToken);
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 Monitor.Reset();
+                Monitor.Incremental = incremental && !recovering && attempt == 0 && !approval.HasValue;
                 Monitor.Report(new("Checking repository"));
                 var remote = await repository.RefreshAsync(cancellationToken);
                 // A missing/uninitialized remote has no deletion history. Upload current local
                 // files rather than applying a stale baseline's files as remote deletions.
                 var baseline = remote.IsUninitialized ? new Manifest() : await state.LoadAsync(cancellationToken);
                 Monitor.Report(new("Scanning local files"));
-                var local = await workspace.ScanAsync(cancellationToken);
                 baseline = filter.Included(baseline);
+                var local = workspace is IIncrementalWorkspace cached
+                    ? await cached.ScanForSyncAsync(baseline, remote, recovering || !incremental || attempt != 0 || approval.HasValue, cancellationToken)
+                    : await workspace.ScanAsync(cancellationToken);
                 var plan = MergePlanner.Plan(baseline, local, filter.Included(remote));
                 Monitor.Plan(plan, local, filter.Included(remote));
                 Monitor.Report(new("Checking changes"));
                 if (safety is not null) await safety.CheckAsync(baseline, local, remote, plan, approval, cancellationToken);
                 approval = null;
+                if (Journal is not null)
+                {
+                    Journal.CheckSpace(Monitor.Pending);
+                    await Journal.CheckpointAsync(SyncPhase.Capture, cancellationToken);
+                }
                 var desired = new Manifest { Version = remote.Version };
                 var captured = new Dictionary<Fingerprint, FileEntry>();
                 foreach (var existing in remote.Files.Values) captured.TryAdd(existing.Fingerprint, existing);
@@ -50,20 +62,24 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 }
                 desired.Validate();
                 Monitor.Report(new("Preparing Git snapshot"));
+                if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Publish, cancellationToken);
                 if (!await repository.PublishAsync(filter.PreserveExcluded(desired, remote), cancellationToken)) continue;
                 // The baseline advances only after publication AND guarded materialization.
                 // If interrupted, the previous baseline makes the next pass reconcile again.
                 Monitor.Report(new("Applying downloads"));
+                if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Apply, cancellationToken);
                 await workspace.ApplyAsync(desired, local, content, cancellationToken);
                 if (ConflictLog is not null && plan.Reviews.Count > 0) await ConflictLog.RecordAsync(plan.Reviews, cancellationToken);
+                if (Journal is not null) await Journal.CheckpointAsync(SyncPhase.Baseline, cancellationToken);
                 await state.SaveAsync(desired, cancellationToken);
                 if (safety is not null) await safety.CompletedAsync(cancellationToken);
+                Journal?.Complete();
                 Monitor.Reset();
                 return new(desired.Files.Count, plan.Conflicts, DateTimeOffset.Now);
             }
             throw new IOException("The remote changed repeatedly. Your files are safe; synchronization will retry.");
         }
-        finally { gate.Release(); }
+        finally { Monitor.Incremental = false; gate.Release(); }
     }
 
     public async Task<HistoryResetPreview> PrepareHistoryResetAsync(CancellationToken cancellationToken = default)

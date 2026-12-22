@@ -7,6 +7,9 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Persistent cache, invalidation, full scans and locked files", TestIncremental),
+    ("Journal restart, disk budgets and owned spool cleanup", TestJournal),
+    ("Suspension and network reconnect gate background sync", TestLifecycle),
     ("Conflict choices, stale edits, progress planning and private diagnostics", TestVisibility),
     ("History drains the active sync, skips queued passes and releases review waits", TestHistoryHandoff),
     ("Staging retries temporary locks and preserves cancellation and permanent errors", TestStagingLocks),
@@ -517,7 +520,9 @@ static async Task TestReinitialize()
         await Throws<IOException>(() => ProfileMaintenance.ReinitializeAsync(profile, box.At("state"), allowLocalRemoteForTests: true));
     Check(Directory.Exists(box.At("state/repository/.git")) && File.Exists(box.At("state/repository.owner")), "A failed move must restore prior state");
     var reset = await ProfileMaintenance.ReinitializeAsync(profile, box.At("state"), allowLocalRemoteForTests: true);
-    Check(reset.ArchivedItems == 4 && Directory.Exists(Path.Combine(reset.BackupDirectory, "repository", ".git")));
+    Check(reset.ArchivedItems == 5 && Directory.Exists(Path.Combine(reset.BackupDirectory, "repository", ".git")));
+    Check(File.Exists(Path.Combine(reset.BackupDirectory, "hash-cache.json")) && !File.Exists(box.At("state/hash-cache.json")),
+        "Re-initialization must archive the old hash cache with the baseline");
     Check(File.Exists(Path.Combine(reset.BackupDirectory, "baseline.json")) && !File.Exists(box.At("state/baseline.json")));
     Check(await Hashing.FileAsync(box.At("visible/keep.txt")) == original);
     Check(await File.ReadAllTextAsync(box.At("state/binding.json")) == binding && await File.ReadAllTextAsync(box.At("state/settings.json")) == settings);
@@ -745,6 +750,106 @@ static async Task Throws<T>(Func<Task> run) where T : Exception
     try { await run(); } catch (T) { return; }
     throw new Exception($"Expected {typeof(T).Name}");
 }
+static async Task TestIncremental()
+{
+    using var box = new TestDirectory();
+    var root = box.At("visible");
+    var cache = new HashCache(box.At("hash-cache.json"));
+    var files = new LocalWorkspace(root, true) { Cache = cache };
+    var path = box.At("visible/doc");
+    File.WriteAllText(path, "old");
+    var baseTree = ManifestOf(("doc", "old"));
+    await files.ScanForSyncAsync(baseTree, baseTree, true, default);
+    cache = new HashCache(box.At("hash-cache.json"));
+    files = new LocalWorkspace(root) { Cache = cache };
+    await files.ScanForSyncAsync(baseTree, baseTree, false, default);
+    Check(cache.Hits == 1);
+    var modified = File.GetLastWriteTimeUtc(path);
+    File.WriteAllText(path, "new");
+    File.SetLastWriteTimeUtc(path, modified);
+    var results = await files.ScanForSyncAsync(baseTree, new(), false, default);
+    Check(cache.Hits == 0 && results["doc"] == Finger("new"), "Remote deletion must force fresh hash");
+    await files.ScanForSyncAsync(baseTree, baseTree, false, default);
+    Check(cache.Hits == 0);
+    files.Invalidate("doc");
+    var newer = ManifestOf(("doc", "new"));
+    await files.ScanForSyncAsync(newer, newer, false, default);
+    Check(cache.Hits == 0);
+    await files.ScanForSyncAsync(newer, newer, true, default);
+    Check(cache.Hits == 0);
+    if (OperatingSystem.IsWindows())
+    {
+        using var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var read = Hashing.FileAsync(path);
+        await Task.Delay(120);
+        held.Dispose();
+        Check(await read == Finger("new"));
+    }
+}
+
+static async Task TestJournal()
+{
+    using var box = new TestDirectory();
+    var dir = box.At("a-state");
+    Directory.CreateDirectory(dir);
+    var budget = new SyncJournal(dir, box.At("a-visible")) { Available = _ => 18_000_000 };
+    await Throws<SpaceException>(() => Task.Run(() => budget.CheckSpace([new("Upload", "doc", 2_000_000)])));
+    var staging = box.At("a-state/staging");
+    Directory.CreateDirectory(staging);
+    var spool = SpoolCleanup.Create(staging, "capture-");
+    Directory.CreateDirectory(spool);
+    File.WriteAllText(Path.Combine(spool, "part-000001.bin"), "stale");
+    var other = Path.Combine(staging, "restore-" + Guid.NewGuid().ToString("N"));
+    File.WriteAllText(other, "unowned");
+    var unexpected = SpoolCleanup.Create(staging, "cache-");
+    Directory.CreateDirectory(unexpected);
+    File.WriteAllText(Path.Combine(unexpected, "personal"), "keep");
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using (var first = Device(box, "a", remote))
+    {
+        Check(!Directory.Exists(spool) && File.Exists(other) && File.Exists(Path.Combine(unexpected, "personal")));
+        File.WriteAllText(box.At("a-visible/note"), "before");
+        await first.Engine.SyncAsync();
+        var journal = first.Engine.Journal!;
+        Check(!journal.Interrupted);
+        await journal.BeginAsync(default);
+        await journal.CheckpointAsync(SyncPhase.Apply, default);
+    }
+    File.WriteAllText(box.At("a-visible/note"), "after");
+    using var next = Device(box, "a", remote);
+    Check(next.Engine.Journal!.Interrupted);
+    await next.Engine.SyncAsync(incremental: true);
+    Check(!next.Engine.Journal.Interrupted && await Git("--git-dir", remote, "show", "gitdrive:note") == "after");
+}
+
+static async Task TestLifecycle()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var session = Device(box, "a", remote);
+    await using var worker = new SyncWorker(session.Engine, box.At("a-visible"), TimeSpan.FromMinutes(5));
+    var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var offline = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var synced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    worker.StatusChanged += value =>
+    {
+        if (value.Message.Contains("Waiting for resume")) paused.TrySetResult();
+        if (value.Offline) offline.TrySetResult();
+        if (value.Result is not null) synced.TrySetResult();
+    };
+    worker.SetSuspended(true);
+    worker.Start();
+    await paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    worker.SetConnectivity(false);
+    worker.SetSuspended(false);
+    await offline.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    Check(!synced.Task.IsCompleted);
+    worker.SetConnectivity(true);
+    await synced.Task.WaitAsync(TimeSpan.FromSeconds(90));
+}
+
 static async Task TestVisibility()
 {
     using var box = new TestDirectory();

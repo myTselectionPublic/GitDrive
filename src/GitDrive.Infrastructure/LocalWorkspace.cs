@@ -3,7 +3,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed class LocalWorkspace : IRecoveryWorkspace
+public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
 {
     private readonly SyncFilter? filter;
     internal SyncMonitor? Monitor { get; init; }
@@ -20,8 +20,21 @@ public sealed class LocalWorkspace : IRecoveryWorkspace
         }
     }
 
-    public async Task<IReadOnlyDictionary<string, Fingerprint>> ScanAsync(CancellationToken cancellationToken)
+    internal HashCache? Cache { get; init; }
+    public void Invalidate(string? relative) => Cache?.Invalidate(relative);
+
+    public Task<IReadOnlyDictionary<string, Fingerprint>> ScanAsync(CancellationToken cancellationToken) =>
+        ScanCoreAsync(null, null, cancellationToken);
+
+    public async Task<IReadOnlyDictionary<string, Fingerprint>> ScanForSyncAsync(Manifest baseline, Manifest remote, bool full, CancellationToken token)
     {
+        if (Cache is not null) await Cache.BeginAsync(full, token);
+        return await ScanCoreAsync(baseline, remote, token);
+    }
+
+    private async Task<IReadOnlyDictionary<string, Fingerprint>> ScanCoreAsync(Manifest? baseline, Manifest? remote, CancellationToken cancellationToken)
+    {
+        var stamps = new Dictionary<string, HashCache.Stamp>(StringComparer.Ordinal);
         if (!Directory.Exists(Root)) throw new DirectoryNotFoundException("The sync folder is unavailable. Restore its location before retrying.");
         SafeFileSystem.RejectReparsePoints(Root);
         var result = new SortedDictionary<string, Fingerprint>(StringComparer.Ordinal);
@@ -40,9 +53,18 @@ public sealed class LocalWorkspace : IRecoveryWorkspace
                 if (filter?.Excludes(relative) == true) continue;
                 PathRules.Validate(relative);
                 if ((attributes & FileAttributes.Directory) != 0) directories.Push(path);
+                else if (baseline is not null && Cache is not null)
+                {
+                    var previous = baseline.Files.GetValueOrDefault(relative)?.Fingerprint;
+                    var agreed = remote!.Files.GetValueOrDefault(relative)?.Fingerprint == previous ? previous : null;
+                    var stamp = await Cache.ReadAsync(path, relative, agreed, cancellationToken);
+                    stamps.Add(relative, stamp);
+                    result.Add(relative, stamp.Hash);
+                }
                 else result.Add(relative, await Hashing.FileAsync(path, cancellationToken));
             }
         }
+        if (baseline is not null && Cache is not null) await Cache.SaveAsync(stamps, cancellationToken);
         return result;
     }
 
@@ -89,6 +111,8 @@ public sealed class LocalWorkspace : IRecoveryWorkspace
                 Monitor?.Report(new("Restoring download", relative, 0, entry.Length));
                 await content.RestoreAsync(entry, temporary, cancellationToken);
             }
+            if (Cache is not null && selected is null && staged.Count == 0 && expected.Count == desired.Files.Count)
+                return; // No user file mutation. Watcher events and periodic full scans catch edits during publication.
             var current = await ScanAsync(cancellationToken);
             if (current.Count != expected.Count || current.Any(pair => expected.GetValueOrDefault(pair.Key) != pair.Value))
                 throw new IOException("Local files changed during synchronization. Retrying will preserve those edits.");
@@ -112,6 +136,23 @@ public sealed class LocalWorkspace : IRecoveryWorkspace
 
     internal async Task GuardedMutationAsync(string relative, Fingerprint? expected, string? replacement, CancellationToken cancellationToken)
     {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await TryMutationAsync(relative, expected, replacement, cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (attempt < 4 && SafeFileSystem.SharingError(ex))
+            {
+                await Task.Delay(100 << attempt, cancellationToken);
+            }
+        }
+    }
+
+    private async Task TryMutationAsync(string relative, Fingerprint? expected, string? replacement, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var destination = PathRules.Resolve(Root, relative);
         SafeFileSystem.RejectReparsePoints(destination);
         FileStream? held = null;

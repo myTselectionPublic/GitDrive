@@ -78,6 +78,19 @@ public partial class App : System.Windows.Application
         }
     }
 
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        if (e.Cancel) return;
+        // Bound the Windows shutdown delay. A cancelled operation retains its journal.
+        var stop = host?.StopForShutdownAsync() ?? (MainWindow as MainWindow)?.ExitAsync();
+        if (stop is null || stop.IsCompleted) return;
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        _ = Task.WhenAny(stop, Task.Delay(TimeSpan.FromSeconds(3))).ContinueWith(_ =>
+            Dispatcher.BeginInvoke(() => frame.Continue = false), TaskScheduler.Default);
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         host?.Dispose();

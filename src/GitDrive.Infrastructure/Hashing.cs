@@ -8,8 +8,15 @@ public static class Hashing
     public static async Task<Fingerprint> FileAsync(string path, CancellationToken cancellationToken = default)
     {
         SafeFileSystem.RejectReparsePoints(path);
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        return await StreamAsync(stream, cancellationToken);
+        FileStream? stream = null;
+        await SafeFileSystem.RetrySharingViolationAsync(() =>
+        {
+            SafeFileSystem.RejectReparsePoints(path);
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }, cancellationToken);
+        await using var input = stream!;
+        return await StreamAsync(input, cancellationToken);
     }
 
     public static async Task<Fingerprint> StreamAsync(Stream stream, CancellationToken cancellationToken)

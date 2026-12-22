@@ -63,13 +63,14 @@ public sealed class SyncSession : IDisposable
             var monitor = new SyncMonitor();
             Conflicts = new(dataDirectory);
             workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter)
-                { Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
+                { Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
+            SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor };
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"));
             Storage = new(dataDirectory, workspace, repository, content, state, filter);
             Recovery = new(repository, content, workspace, state, filter);
-            Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory)) { Monitor = monitor, ConflictLog = Conflicts };
+            Engine = new(repository, content, workspace, state, filter, new SyncSafety(options, profile.Folder, dataDirectory)) { Monitor = monitor, ConflictLog = Conflicts, Journal = new SyncJournal(dataDirectory, profile.Folder) };
         }
         catch { lease.Dispose(); throw; }
     }

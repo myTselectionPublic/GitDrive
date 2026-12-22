@@ -32,6 +32,8 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
 
     internal FileStream? ProfileLease { get; init; }
     private string OwnerIdentity => $"gitdrive-cache-v1\n{remoteUrl}\n{branch}\n";
+    // A verified, immutable Git blob can recur under multiple paths on event passes.
+    private Dictionary<string, Fingerprint> verifiedBlobs = new(StringComparer.Ordinal);
     private bool initialized;
     private bool refreshed;
     private string? remoteHead;
@@ -177,14 +179,23 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
             actual.Files[path] = entry;
         }
         // Ordinary Git edits/adds/deletes are authoritative for readable files. Never trust stale raw hashes.
-        foreach (var path in paths.Where(path => !path.StartsWith(".gitdrive/", StringComparison.Ordinal)))
+        var verified = new Dictionary<string, Fingerprint>(StringComparer.Ordinal);
+        foreach (var line in treeOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
-            var fingerprint = await Hashing.FileAsync(PathRules.Resolve(root, path), cancellationToken);
+            var tab = line.IndexOf('\t');
+            var path = line[(tab + 1)..];
+            if (path.StartsWith(".gitdrive/", StringComparison.Ordinal)) continue;
+            var info = new FileInfo(PathRules.Resolve(root, path));
+            var blob = $"{line[..tab]}:{info.Length}:{info.LastWriteTimeUtc.Ticks}:{path}";
+            var fingerprint = Monitor?.Incremental == true && verifiedBlobs.TryGetValue(blob, out var known)
+                ? known : await Hashing.FileAsync(PathRules.Resolve(root, path), cancellationToken);
+            verified[blob] = fingerprint;
             if (fingerprint.Length > StorageFormat.CompressionThreshold)
                 throw new InvalidDataException($"Raw file exceeds 80 MB: {path}. Add large files through GitDrive so they can be archived.");
             actual.Files[path] = new(fingerprint.Sha256, fingerprint.Length, "raw", [new(fingerprint.Length, fingerprint.Sha256)]) { RepositoryPath = path };
         }
         actual.Validate();
+        verifiedBlobs = verified;
         return actual;
     }
 

@@ -88,7 +88,7 @@ public partial class MainWindow : Window
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
-        InitializeActivity();
+        InitializeActivity(smokeOutput is null ? dataDirectory : Path.Combine(dataDirectory, "activity-test-" + Guid.NewGuid().ToString("N")));
         options.FolderBox.Text = smokeOutput is null
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive")
             : @"C:\GitDrive\Field notes";
@@ -122,6 +122,11 @@ public partial class MainWindow : Window
             SetIndicator(SyncIndicator.Ready);
             tray.Visible = true;
             tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowWindow);
+        }
+        if (smokeOutput is null)
+        {
+            System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
+            Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
         }
         Closing += OnClosing;
         var loaded = false;
@@ -170,8 +175,28 @@ public partial class MainWindow : Window
                     SaveVisual((FrameworkElement)popupWindow.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, name + ".png"));
                 }
                 Capture(options.Connection, "connection");
+                progressTimer.Stop();
                 Record(SyncEventKind.Completed, new(128, 0, DateTimeOffset.UtcNow));
+                Record(SyncEventKind.Started);
+                options.CurrentTransfer.Text = "Preparing upload   42%   6.40 MB/s   ~11s left   Maps/trail-map.tif";
+                options.QueueTitle.Text = "Current plan • 3 changes";
+                options.Queue.ItemsSource = new PendingChange[] {
+                    new("Upload", "Maps/trail-map.tif", 120_000_000),
+                    new("Download", "Notes/field-guide.md", 4872),
+                    new("Remove locally", "Notes/draft.txt", 0) };
                 Capture(options.Activity, "activity");
+                if (options.Queue.Items.Count != 3 || options.Events.Items.Count < 2)
+                    throw new InvalidOperationException("Missing sync activity.");
+                options.Search.Text = "Completed";
+                if (options.Events.Items.Count == 0) throw new InvalidOperationException("Activity search failed.");
+                var example = new GitDrive.Core.FileConflict("Notes/field-guide.md",
+                    "Notes/field-guide (GitDrive conflict aaaaaaaaaaaa).md",
+                    new(new string('a', 64), 4521), new(new string('b', 64), 4872));
+                await new ConflictLog(activityDirectory).RecordAsync([example], lifetime.Token);
+                options.Tabs.SelectedItem = options.Conflicts;
+                await LoadReviewsAsync();
+                if (options.Reviews.SelectedItem is not GitDrive.Core.FileConflict || options.Choices.IsEnabled)
+                    throw new InvalidOperationException("Conflict choices require a connected profile.");
                 Capture(options.Conflicts, "conflicts");
                 Capture(options.Startup, "startup");
 
@@ -472,6 +497,7 @@ public partial class MainWindow : Window
                 }
             });
             SetIndicator(SyncIndicator.Syncing);
+            if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) worker.SetConnectivity(false);
             worker.Start();
             options.IntervalBox.IsEnabled = false;
             LockIdentity();
@@ -943,7 +969,8 @@ public partial class MainWindow : Window
         // An unrelated action such as creating another profile does not change this worker's badge.
         if (running.HasValue || worker is null)
             SetIndicator(DesktopIcons.ForStatus(status, running == true, saved is not null));
-        if (status.IsError) SummaryText.Text = worker is null ? "Your local files are retained. Update the connection and resume syncing." : "Your local files are retained. GitDrive will retry automatically.";
+        if (status.Offline && !status.RetryAt.HasValue) SummaryText.Text = "Sync will resume when the network returns.";
+        else if (status.IsError) SummaryText.Text = worker is null ? "Your local files are retained. Update the connection and resume syncing." : "Your local files are retained. GitDrive will retry automatically.";
         else if (worker is null && saved is not null && status.Result is null)
             SummaryText.Text = "Resume syncing to exchange changes with the repository.";
         else if (status.Result is { } result)
@@ -1000,6 +1027,21 @@ public partial class MainWindow : Window
         if (Directory.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = true });
     }
     internal void ShowWindow() { Show(); WindowState = WindowState.Normal; Activate(); }
+    private void NetworkChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e) =>
+        Dispatcher.BeginInvoke(() => { if (!exiting) worker?.SetConnectivity(e.IsAvailable); });
+
+    private void PowerChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (exiting) return;
+            if (e.Mode == Microsoft.Win32.PowerModes.Suspend) worker?.SetSuspended(true);
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+            {
+                worker?.SetConnectivity(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable());
+                worker?.SetSuspended(false);
+            }
+        });
+
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (exiting) return;
@@ -1012,6 +1054,8 @@ public partial class MainWindow : Window
         if (exiting) return;
         exiting = true;
         progressTimer.Stop();
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
         IsEnabled = false;
         await lifetime.CancelAsync();
         options.Hide();

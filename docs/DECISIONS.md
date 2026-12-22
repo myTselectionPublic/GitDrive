@@ -80,3 +80,7 @@ Count logical included bytes separately from local cache and history. Group dupl
 ## 1.10 portable diagnostics and review
 
 Use a typed event allowlist for persistent diagnostics instead of logging arbitrary process output. Keep auto-preservation independent of interactive review so unattended clients can finish. Resolution is a local edit with backups, subject to normal publication and safety checks. No change to protocol v2.
+
+## 1.11 portable recovery policy
+
+Use a phase journal and fresh three-way reconciliation on interruption. Replaying a previously prepared file list could destroy edits made after a crash. Keep metadata caching advisory and preserve a separate uncached verification path. The Windows host owns lifecycle event subscriptions. All durable additions reside beside the private baseline and no new service, scheduled task, machine-wide installation or repository format is required.

@@ -12,6 +12,10 @@ public sealed class SyncWorker : IAsyncDisposable
     private readonly SemaphoreSlim wake = new(0, 1);
     private readonly CancellationTokenSource stop = new();
     private readonly CancellationTokenSource idle = new();
+    private readonly SemaphoreSlim urgent = new(0, 1);
+    private volatile bool suspended;
+    private volatile bool offline;
+    private int forceFull;
     private Task? loop;
     private TaskCompletionSource<Guid?>? decision;
     public void Review(Guid? approval) => Volatile.Read(ref decision)?.TrySetResult(approval);
@@ -24,9 +28,9 @@ public sealed class SyncWorker : IAsyncDisposable
         this.interval = interval;
         this.storage = storage;
         watcher = new(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
-        watcher.Changed += (_, _) => RequestSync();
-        watcher.Created += (_, _) => RequestSync();
-        watcher.Deleted += (_, _) => RequestSync();
+        watcher.Changed += Changed;
+        watcher.Created += Changed;
+        watcher.Deleted += Changed;
         watcher.Renamed += (_, _) => RequestSync();
         watcher.Error += (_, _) => RequestSync();
     }
@@ -38,20 +42,63 @@ public sealed class SyncWorker : IAsyncDisposable
         loop = Task.Run(RunAsync);
     }
 
+    private void Changed(object sender, FileSystemEventArgs e)
+    {
+        engine.Invalidate(e.Name);
+        Signal(wake);
+    }
+
+    private static void Signal(SemaphoreSlim semaphore)
+    {
+        try { semaphore.Release(); }
+        catch (SemaphoreFullException) { }
+        catch (ObjectDisposedException) { }
+    }
+
     public void RequestSync()
     {
-        try { wake.Release(); } catch (SemaphoreFullException) { }
+        Interlocked.Exchange(ref forceFull, 1);
+        engine.Invalidate();
+        Signal(wake);
+        Signal(urgent);
+    }
+
+    public void SetConnectivity(bool available)
+    {
+        offline = !available;
+        RequestSync();
+    }
+
+    public void SetSuspended(bool value)
+    {
+        suspended = value;
+        RequestSync();
     }
 
     private async Task RunAsync()
     {
         var failures = 0;
         Guid? approval = null;
+        var lastFull = System.Diagnostics.Stopwatch.StartNew();
+        var recovering = engine.Journal?.Interrupted == true;
         try
         {
             while (!idle.IsCancellationRequested)
             {
+                while (urgent.Wait(0)) { }
                 Monitor.Reset();
+                if (offline || suspended)
+                {
+                    StatusChanged?.Invoke(new(suspended ? "Waiting for resume" : "Offline • waiting for network",
+                        IsError: !suspended, Offline: !suspended));
+                    await urgent.WaitAsync(idle.Token);
+                    continue;
+                }
+                if (recovering)
+                {
+                    StatusChanged?.Invoke(new("Recovering interrupted sync with a fresh scan", Category: "Recovery"));
+                    recovering = false;
+                }
                 StatusChanged?.Invoke(new("Synchronizing…"));
                 try
                 {
@@ -70,7 +117,9 @@ public sealed class SyncWorker : IAsyncDisposable
                     }
                     var once = approval;
                     approval = null;
-                    var result = await engine.SyncAsync(stop.Token, once);
+                    var full = Interlocked.Exchange(ref forceFull, 0) != 0 || lastFull.Elapsed >= interval || failures != 0;
+                    var result = await engine.SyncAsync(stop.Token, once, incremental: !full);
+                    if (full) lastFull.Restart();
                     failures = 0;
                     StatusChanged?.Invoke(new(result.Conflicts > 0 ? $"Synced · {result.Conflicts} conflict(s) preserved" : "Everything is up to date", Result: result));
                 }
@@ -88,12 +137,15 @@ public sealed class SyncWorker : IAsyncDisposable
                 {
                     failures = Math.Min(failures + 1, 6);
                     var retry = TimeSpan.FromSeconds(Math.Min(300, 5 * Math.Pow(2, failures)));
-                    var offline = !System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable() ||
+                    var disconnected = offline ||
                         new[] { "could not resolve", "network is unreachable", "failed to connect", "could not connect" }
                             .Any(part => exception.Message.Contains(part, StringComparison.OrdinalIgnoreCase));
                     Monitor.Report(new(""));
-                    StatusChanged?.Invoke(new(exception.Message, IsError: true, RetryAt: DateTimeOffset.UtcNow + retry, Offline: offline));
-                    await Task.Delay(retry, idle.Token);
+                    var locked = SafeFileSystem.SharingError(exception);
+                    var reason = locked ? "File busy or inaccessible. Close other editors or check permissions. " : "";
+                    StatusChanged?.Invoke(new(reason + exception.Message, IsError: true, RetryAt: DateTimeOffset.UtcNow + retry,
+                        Offline: disconnected, Category: exception is SpaceException ? "LowSpace" : locked ? "Locked" : null));
+                    await urgent.WaitAsync(retry, idle.Token);
                     continue;
                 }
                 // Bound automatic push frequency and back off errors even during event storms.
@@ -122,6 +174,7 @@ public sealed class SyncWorker : IAsyncDisposable
         await idle.CancelAsync();
         await stop.CancelAsync();
         if (loop is not null) await loop;
+        urgent.Dispose();
         wake.Dispose();
         idle.Dispose();
         stop.Dispose();

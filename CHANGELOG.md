@@ -2,6 +2,13 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.11.0
+
+- Added per-profile hash caching with periodic full scans, file event invalidation and fresh checks before mutations.
+- Checkpoint normal sync, reconcile interruptions from current files, check disk budgets, retry Windows sharing violations and clean recognized private spools under the profile lease.
+- Handle network transitions, sleep, resume and shutdown in the Windows shell. No additional installation, service or storage protocol change.
+- Verified 40/40 isolated tests, Release build, offscreen Windows UI, documentation links and the screenshot gallery. Physical power, network and low-disk conditions still need field validation.
+
 ## 1.10.0
 
 - Added dashboard transfer progress, rate and time estimates, a pending plan, offline retry countdown and Windows tray warnings.

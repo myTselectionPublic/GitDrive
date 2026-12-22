@@ -211,13 +211,18 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
         }
     }
 
+    internal Task StopForShutdownAsync()
+    {
+        exiting = true;
+        Options.Hide();
+        return Task.WhenAll(windows.Values.ToArray().Select(w => w.ExitAsync()));
+    }
+
     private async Task QuitAsync()
     {
         if (exiting) return;
         if (Options.Working) { Options.Activate(); return; }
-        exiting = true;
-        Options.Hide();
-        await Task.WhenAll(windows.Values.ToArray().Select(w => w.ExitAsync()));
+        await StopForShutdownAsync();
         System.Windows.Application.Current.Shutdown();
     }
 

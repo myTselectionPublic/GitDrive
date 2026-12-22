@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.10.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.10.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.11.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.11.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -25,6 +25,16 @@ Open **Options → Sync activity** for the current plan. Uploads, downloads and 
 Search up to 1,000 per-profile events by date, status or count. **Export diagnostics** writes matching summaries to a new text file you choose. This history omits names, paths, command output and credentials. Detailed errors remain in the current dashboard session.
 
 Open **Options → Conflicts** on the device that preserved the conflict. **Keep both** dismisses the review without changing the files. **Keep local** or **Keep remote** applies the selected side, including a deletion if explicitly confirmed. GitDrive checks the recorded contents and saves verified copies under recovery-backups before changing files. If either version has changed, inspect it manually and use **Keep both** to dismiss the old review. The next sync publishes your edits through normal safety checks. Other devices receive the preserved files through Git. Reviews are private to the originating profile.
+
+### Interrupted sync and slow disks
+
+GitDrive records normal sync checkpoints beside the profile baseline. If the application exits during sync, let the same profile reconnect. GitDrive fetches the branch again and scans local files before reconciling changes. It never blindly repeats a saved deletion or push. Each file replacement is guarded, but a group of changes can still be partially applied. Keep independent backups.
+
+The local hash cache speeds up repeated scans of unchanged files. **Sync now** requests a fresh scan. Periodic full checks, watcher overflow, resume and reconnection also bypass cached fingerprints. If an editor restores the original file timestamps and Windows misses its event, detection can wait for a full scan.
+
+Windows sleep or loss of network availability holds new passes. When Windows reports a connection again GitDrive schedules a fresh pass. A connected network may still lack access to your provider. Close an editor holding a locked file or check permissions if the warning persists. Temporary sharing violations are retried automatically.
+
+GitDrive checks free space on the profile and folder volumes before contacting the remote, then estimates additional space from incoming and outgoing changes. Compression, Git history and concurrent disk use can change actual needs. If a warning appears, free space and select **Sync now**. Avoid manually removing private staging files. Opening a profile clears recognized disposable spools with ownership markers. Unmarked files, unusual contents, backups and visible-folder temporary files are left for inspection.
 
 ### Storage and integrity
 
@@ -195,9 +205,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.10.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.10.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.11.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.11.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.10.0/GitDrive-1.10.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.10.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.11.0/GitDrive-1.11.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.11.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

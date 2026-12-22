@@ -27,7 +27,7 @@ public static class ProfileMaintenance
 
         var backup = Path.Combine(dataDirectory, "maintenance-backups", Guid.NewGuid().ToString("N"));
         var moves = new List<(string Source, string Target, bool Directory)>();
-        foreach (var name in new[] { "repository", "repository.owner", "baseline.json", "staging" })
+        foreach (var name in new[] { "repository", "repository.owner", "baseline.json", "staging", "hash-cache.json", "operation.json", "conflicts.json" })
         {
             var source = Path.Combine(dataDirectory, name);
             var target = Path.Combine(backup, name);

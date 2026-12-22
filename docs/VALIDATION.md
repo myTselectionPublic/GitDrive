@@ -9,6 +9,14 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.11.0
+
+- Release build passed with zero warnings and errors. The isolated suite initially passed 39/40. Re-initialization now archives a fifth item, the hash cache. Updated the assertion to verify five items, the archived cache and its absence from active state. A complete rerun passed 40/40.
+- Persistent cache reload, invalidation, remote deletion with matching local metadata, full scan and a temporary Windows file lock passed. A synthetic interrupted Apply checkpoint followed by a local edit and reopened session published the edited bytes and cleared the journal. A simulated low-space budget was rejected. Marked capture debris was removed while unmarked and unexpected contents survived.
+- Worker tests simulated suspend, network loss and reconnection using a local bare repository. Actual hardware sleep, session ending, VPN and provider availability, disk exhaustion during Git operations, physical power loss and large-library performance remain unverified.
+- Offscreen UI smoke checked a synthetic pending plan, activity search and conflict selection without authorizing edits on a disconnected profile. Inspected both renders. Local documentation links and the gallery at five widths passed.
+- The previous 1.10.0 ZIP also passed the relocated bundle, UI and packaged link checks with the tagged executable version.
+
 ## Version 1.10.0
 
 - Release build passed with no warnings or errors. All 37 local regression checks passed. Added checks for each conflict choice, stale-copy rejection, backup contents, both plan directions and searchable typed diagnostic records. Existing two-device sync and safety tests passed with Git progress enabled.

@@ -1,13 +1,13 @@
 # Roadmap and remaining scope
 
-The v1.10.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.11.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## Before using important data
 
 - Manually validate GitHub, GitLab, Codeberg and self-hosted HTTPS/SSH authentication, including expired credentials, proxy/VPN behavior and protected branches.
 - Test on a clean Windows x64 machine without an installed .NET runtime. Validate the portable bundle, tray behavior, sleep/wake, logout/shutdown, antivirus interactions and accessibility.
 - Add crash/fault injection at every transaction boundary, disk-full handling, interrupted archive capture, cancelled Git processes and file/directory replacement races.
-- Add a durable operation journal if stronger crash/rename guarantees are required. The baseline-last design is retryable, but multi-file application is not transactional.
+- Stress-test the normal sync journal with real power loss and concurrent edits. Evaluate separate journaling for operation-specific restore and maintenance workflows.
 - Define provider quota/retention budgets and measure provider-side usage. Explicit reviewed storage-branch history removal is implemented; hosted-provider/protection/retention behavior and multi-device coordination need further manual validation. Never schedule automatic pruning.
 - Exercise large-deletion review, safety heuristics and the recovery UI on very large histories. Consider incremental history indexing and retention controls for verified local backups.
 - Review namespace compatibility, Unicode equivalence and case-only rename handling on each target filesystem.
@@ -15,15 +15,15 @@ The v1.10.0 implementation is an evaluable Windows preview. Priorities below pre
 
 ## Windows product work
 
-Windows 1.10 adds transfer progress, conflict review and searchable activity to the shared portable Options window. Backup workflows remain planned. Encryption and metadata changes require separate protocol review. Files on demand remain future work.
+Windows 1.10 adds transfer visibility and conflict review. Windows 1.11 adds incremental hashing, interrupted-pass recovery, disk estimates, spool cleanup and Windows lifecycle handling. Backup workflows remain planned. Encryption and metadata changes require separate protocol review. Files on demand remain future work.
 
 - Test the optional Startup shortcut across actual Windows sign-outs, removable drive changes and Windows startup policies. Keep any future signed updater compatible with the portable package.
 - The portable ZIP now includes Git/GCM/SSH and both provider CLIs. Validate it on a fresh Windows machine, maintain deliberately pinned security/servicing updates, and complete matching source delivery/license review before a public binary release. No automatic native-tool updater is implemented.
 - Manually validate the implemented gh/glab and Codeberg GCM browser sign-in, private personal-repository creation and automatic connection against dedicated hosted test accounts. Extend onboarding to organizations/groups and self-hosted instances, with explicit account/namespace/permission review. Keep credential storage with established OS/helper infrastructure. Existing GitHub URL connections retain GCM.
 - Extend structured diagnostic events with more actionable remediation and validate notifications on clean Windows installations.
 - Improve transfer cancellation, profile export and cross-device migration.
-- Add a file journal/hash cache to avoid hashing the complete collection on each event while retaining periodic integrity scans.
-- Implement staged storage/disk budgets and safe cleanup of abandoned app-owned spools. Avoid deleting reserved temporary files that may contain recoverable data without inspection.
+- Measure hash-cache hit rates, private Git staging costs and memory use with large collections and frequent renames.
+- Validate the free-space estimates on multiple volumes, quotas and removable media. Keep cleanup limited to recognized private spools.
 - Extend tests for native locked-file conditions, long paths, ACLs, hard links and network transitions.
 - Add empty-directory metadata and file timestamps only with a documented protocol change or compatible extension.
 
