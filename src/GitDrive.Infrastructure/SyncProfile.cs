@@ -77,7 +77,7 @@ internal static class ProfileIdentity
     public static void Bind(SyncProfile profile, string dataDirectory)
     {
         var path = Path.Combine(dataDirectory, "binding.json");
-        var binding = new Binding(profile.RemoteUrl, profile.Branch, Path.GetFullPath(profile.Folder));
+        var binding = Expected(profile, dataDirectory);
         if (File.Exists(path))
         {
             SafeFileSystem.RejectReparsePoints(path);
@@ -86,5 +86,24 @@ internal static class ProfileIdentity
         }
         else File.WriteAllText(path, JsonSerializer.Serialize(binding, JsonFiles.Options));
     }
+    private static Binding Expected(SyncProfile profile, string dataDirectory)
+    {
+        var folder = Path.GetFullPath(profile.Folder);
+        var state = new DirectoryInfo(dataDirectory);
+        if (Guid.TryParseExact(state.Name, "N", out _) && state.Parent?.Name == "profiles" &&
+            state.Parent.Parent?.Name == "GitDriveData" && state.Parent.Parent.Parent is { } root &&
+            PortableProfiles.InsideFiles(root.FullName, folder))
+            folder = Path.GetRelativePath(root.FullName, folder);
+        return new(profile.RemoteUrl, profile.Branch, folder);
+    }
+
+    public static void Verify(SyncProfile profile, string dataDirectory)
+    {
+        var path = Path.Combine(dataDirectory, "binding.json");
+        SafeFileSystem.RejectReparsePoints(path);
+        if (JsonSerializer.Deserialize<Binding>(File.ReadAllText(path), JsonFiles.Options) != Expected(profile, dataDirectory))
+            throw new IOException("The original profile binding does not match its settings.");
+    }
+
     private sealed record Binding(string Remote, string Branch, string Folder);
 }

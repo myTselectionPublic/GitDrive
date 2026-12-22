@@ -2,6 +2,13 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.8.0
+
+- Store all managed connections beside the executable in profiles.json by default. Keep per-profile state and portable folders separate. Preserve explicit standalone --data-dir launches.
+- Add concurrent sync windows, profile management, shared or separate tray icons, per-profile controls and selective Windows startup.
+- Import AppData and legacy profiles under a lease with binding and baseline validation. Require activation before the imported profile syncs.
+- Protect packaging from personal state. The Windows build, 34 regression checks, published UI smoke renders and responsive gallery checks passed.
+
 ## 1.7.2
 
 - Recover abandoned Windows index locks in ownership-checked private GitDrive caches. Preserve the lock contents and leave fresh, held or uncertain locks in place.

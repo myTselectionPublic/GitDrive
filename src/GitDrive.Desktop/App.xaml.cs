@@ -11,6 +11,7 @@ namespace GitDrive.Desktop;
 public partial class App : System.Windows.Application
 {
     private Mutex? instance;
+    private ProfileHost? host;
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -37,9 +38,7 @@ public partial class App : System.Windows.Application
                 }
                 return;
             }
-            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitDrive");
-            if (File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.txt")))
-                directory = Path.Combine(AppContext.BaseDirectory, "GitDriveData");
+            var directory = Path.Combine(AppContext.BaseDirectory, "GitDriveData");
             var index = Array.IndexOf(e.Args, "--data-dir");
             if (index >= 0)
             {
@@ -53,6 +52,13 @@ public partial class App : System.Windows.Application
             string? smokeOutput = null;
             index = Array.IndexOf(e.Args, "--smoke-test");
             if (index >= 0) smokeOutput = Path.GetFullPath(e.Args[index + 1]);
+            if (index < 0 && smokeOutput is null)
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                host = new ProfileHost(new PortableProfiles(AppContext.BaseDirectory));
+                host.Launch(e.Args.Contains("--background"), e.Args.Contains("--no-start"));
+                return;
+            }
             var window = new MainWindow(directory, e.Args.Contains("--no-start") || smokeOutput is not null, smokeOutput);
             MainWindow = window;
             if (smokeOutput is not null)
@@ -74,6 +80,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        host?.Dispose();
         instance?.Dispose();
         base.OnExit(e);
     }

@@ -6,3 +6,8 @@ artifacts/
 *.user
 *.suo
 TestResults/
+
+GitDriveData/
+profiles.json
+profiles.json.tmp-*
+/Files/

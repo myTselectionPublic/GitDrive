@@ -9,6 +9,14 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.8.0
+
+- Built the Windows x64 Release solution without warnings or errors. Two simultaneous workers wrote different contents to the same relative filename in separate disposable Git repositories. The profile test moved an entire package, reopened its relative binding, checked draft duplication and startup flags, rejected overlapping folders and a busy legacy source, imported a baseline and integrity preferences and confirmed that removing a profile retained state.
+- An intermediate run passed 33 of 34 checks when a rapid catalog update hit Windows access denial. Added bounded atomic rename retries and a held-file regression that verifies the in-memory name stays unchanged after a blocked save. The corrected scripts/test.ps1 rerun passed all 34 checks.
+- Published UI smoke checks loaded two hidden profiles, exercised combined and separate notification icons and menus without exposing them, rendered Profiles, renamed and removed a profile and imported a synthetic legacy profile paused with its connection visible. Both shortcut formats round-tripped in a temporary directory. The publisher rejected an existing profiles.json fixture.
+- Local source and package links passed. The six-image gallery passed Edge checks at 320, 390, 768, 1024 and 1440 pixels. Overview and Profiles images match the final sample renders.
+- No live profile was imported or connected during these checks. Real Windows sign-in, tray interaction, removable-media changes and reauthorization on another computer still require manual validation.
+
 ## Version 1.7.2
 
 - Observed a zero-byte private index.lock predating the running profile process. Verified ownership, checked for links and held handles and archived that one lock. The already-running app subsequently updated its index and saved successive baselines. No diagnostic Git command targeted the user's remote.

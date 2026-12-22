@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/dotnet.ps1"
 Push-Location "$PSScriptRoot/.."
 try {
-    if ((Test-Path -LiteralPath (Join-Path $OutputDirectory 'GitDriveData')) -or (Test-Path -LiteralPath (Join-Path $OutputDirectory 'portable.txt'))) {
+    if ((Test-Path -LiteralPath (Join-Path $OutputDirectory 'profiles.json')) -or (Test-Path -LiteralPath (Join-Path $OutputDirectory 'Files')) -or (Test-Path -LiteralPath (Join-Path $OutputDirectory 'GitDriveData')) -or (Test-Path -LiteralPath (Join-Path $OutputDirectory 'portable.txt'))) {
         throw 'Publish to a fresh directory. This one contains a portable profile or marker.'
     }
     $sdkExecutable = Get-GitDriveDotnet
@@ -14,7 +14,7 @@ try {
     # Keep the illustrated README and its user guide usable offline. Source-only links point to GitHub.
     $source = 'https://github.com/myTselectionPublic/GitDrive/blob/main/'
     New-Item -ItemType Directory -Force -Path (Join-Path $OutputDirectory 'site/assets'),(Join-Path $OutputDirectory 'docs') | Out-Null
-    foreach ($asset in 'gitdrive.svg','overview.png','setup.png','safety.png','recovery.png','storage.png') {
+    foreach ($asset in 'gitdrive.svg','overview.png','setup.png','safety.png','recovery.png','storage.png','profiles.png') {
         Copy-Item -LiteralPath "site/assets/$asset" -Destination (Join-Path $OutputDirectory "site/assets/$asset")
     }
     Copy-Item -LiteralPath CHANGELOG.md -Destination (Join-Path $OutputDirectory 'CHANGELOG.md')

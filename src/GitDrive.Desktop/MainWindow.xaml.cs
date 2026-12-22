@@ -18,6 +18,42 @@ namespace GitDrive.Desktop;
 public partial class MainWindow : Window
 {
     private readonly string dataDirectory;
+    private readonly ProfileHost? host;
+    internal Guid ProfileId { get; }
+    internal SyncIndicator Indicator { get; private set; }
+    internal bool Running => worker is not null;
+    internal bool Busy => changing || exiting;
+    internal bool Connected => saved is not null;
+    internal void UpdateName(string name)
+    {
+        Title = "GitDrive - " + name;
+        ProfileCaption.Text = name;
+        ProfileCaption.ToolTip = name;
+    }
+    internal void EditConnection()
+    {
+        ShowWindow();
+        ConnectionPanel.IsExpanded = true;
+        ConnectionPanel.BringIntoView();
+    }
+    internal void RequestSync()
+    {
+        if (review is not null) ShowWindow();
+        else worker?.RequestSync();
+    }
+    internal async Task ToggleAsync()
+    {
+        if (Busy || !Connected) return;
+        if (Running) await PauseAsync();
+        else await StartAsync();
+    }
+    private void Profiles_Click(object sender, RoutedEventArgs e) => host?.Manage(this);
+    private Task SaveConnectionAsync(SyncProfile profile, bool start = false)
+    {
+        if (host is null) return JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile, lifetime.Token);
+        host.Store.Connect(ProfileId, profile, start);
+        return Task.CompletedTask;
+    }
     private readonly Forms.NotifyIcon? tray;
     private readonly DesktopIcons icons = new();
     private SyncProfile? saved;
@@ -37,16 +73,38 @@ public partial class MainWindow : Window
     private SafetyOptions safety = new();
     private SafetyReview? review;
 
-    public MainWindow(string dataDirectory, bool noStart, string? smokeOutput)
+    internal MainWindow(string dataDirectory, bool noStart, string? smokeOutput, ProfileHost? host = null, Guid id = default, SyncProfile? template = null)
     {
+        this.host = host;
+        ProfileId = id;
         InitializeComponent();
+        if (host is not null) UpdateName(host.Store.Get(id).Name);
+        if (host is null && smokeOutput is null) ProfilesButton.Visibility = Visibility.Collapsed;
+        if (smokeOutput is not null) UpdateName("Personal");
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
         FolderBox.Text = smokeOutput is null
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive")
             : @"C:\GitDrive\Field notes";
-        if (smokeOutput is null)
+        if (host is not null)
+        {
+            FolderBox.Text = host.Store.DefaultFolder(id);
+            FolderBox.ToolTip = "Choose a full folder path or enter a relative path under Files beside GitDrive.";
+            if (template is not null)
+            {
+                RemoteBox.Text = template.RemoteUrl;
+                BranchBox.Text = template.Branch;
+                GitUsernameBox.Text = template.GitUsername;
+                IntervalBox.Text = template.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                safety = template.Safety ?? new();
+                credentialProvider = template.CredentialProvider;
+            }
+            try { StartupBox.IsChecked = host.StartupEnabled(id); }
+            catch (Exception ex) { StartupBox.IsEnabled = false; StartupBox.ToolTip = ex.Message; }
+            SetIndicator(SyncIndicator.Ready);
+        }
+        else if (smokeOutput is null)
         {
             try { StartupBox.IsChecked = Startup.Apply(); }
             catch (Exception ex) { StartupBox.IsEnabled = false; StartupBox.ToolTip = ex.Message; }
@@ -61,8 +119,11 @@ public partial class MainWindow : Window
             tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowWindow);
         }
         Closing += OnClosing;
+        var loaded = false;
         Loaded += async (_, _) =>
         {
+            if (loaded) return;
+            loaded = true;
             if (smokeOutput is not null)
             {
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -178,14 +239,21 @@ public partial class MainWindow : Window
                     if (reviewed.ShowDialog() != true || reviewed.Created?.Account.Provider != provider || fixture.Request != new RepositoryCreationRequest("GitDrive"))
                         throw new InvalidOperationException("Repository setup did not return a verified private connection.");
                 }
+                await CheckProfileHostAsync(Path.GetDirectoryName(smokeOutput)!);
                 await ExitAsync();
                 return;
             }
             try
             {
                 var path = Path.Combine(dataDirectory, "settings.json");
-                if (!File.Exists(path)) return;
-                saved = await JsonFiles.ReadAsync<SyncProfile>(path);
+                if (host is not null) saved = host.Store.Get(ProfileId).Connection;
+                else if (File.Exists(path)) saved = await JsonFiles.ReadAsync<SyncProfile>(path);
+                if (saved is null)
+                {
+                    if (host is not null)
+                        SummaryText.Text = "Connect below or use Profiles to import an existing connection.";
+                    return;
+                }
                 safety = saved.Safety ?? new();
                 credentialProvider = saved.CredentialProvider;
                 RemoteBox.Text = saved.RemoteUrl;
@@ -194,7 +262,10 @@ public partial class MainWindow : Window
                 GitUsernameBox.Text = saved.GitUsername ?? "";
                 IntervalBox.Text = saved.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 LockIdentity();
-                ConnectionPanel.IsExpanded = false;
+                UpdateSignInAvailability();
+                var imported = host?.Store.Get(ProfileId).AwaitingReview == true;
+                ConnectionPanel.IsExpanded = imported;
+                if (imported) ConnectionHint.Text = "Imported profile. Check the original folder and account before resuming.";
                 if (!noStart) await StartAsync();
                 else
                 {
@@ -206,11 +277,61 @@ public partial class MainWindow : Window
         };
     }
 
+    private async Task CheckProfileHostAsync(string output)
+    {
+        var root = Path.Combine(dataDirectory, "profile-check-" + Guid.NewGuid().ToString("N"));
+        using var sampleHost = new ProfileHost(new PortableProfiles(root), true);
+        var store = sampleHost.Store;
+        foreach (var name in new[] { "Personal", "Work" })
+        {
+            var profile = store.Add(name);
+            store.Connect(profile.Id, new SyncProfile("https://example.invalid/" + name, "gitdrive", Path.Combine(root, "Files", name)));
+        }
+        sampleHost.Launch(true, true);
+        sampleHost.CheckTrayLayout();
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        foreach (var p in store.List.Profiles)
+        {
+            var w = sampleHost.Window(p.Id);
+            if (!w.Connected || w.Running || w.Indicator != SyncIndicator.Paused || w.IsVisible)
+                throw new IOException("Background profile loading failed.");
+        }
+        if (ProfileHost.Combined([SyncIndicator.Current, SyncIndicator.Error]) != SyncIndicator.Error ||
+            ProfileHost.Combined([SyncIndicator.Paused, SyncIndicator.Review]) != SyncIndicator.Review)
+            throw new IOException("Aggregate tray priority failed.");
+        var manager = new ProfilesWindow(sampleHost, store.List.Profiles[0].Id)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false
+        };
+        manager.Show();
+        manager.UpdateLayout();
+        if (manager.Rows.Items.Count != 2) throw new IOException("Missing profile row.");
+        SaveVisual((FrameworkElement)manager.Content, Path.Combine(output, "profiles.png"));
+        manager.Close();
+        var second = store.List.Profiles[1].Id;
+        sampleHost.Rename(second, "Team");
+        await sampleHost.RemoveAsync(second);
+        var legacy = Path.Combine(root, "legacy");
+        var before = new SyncProfile("https://example.invalid/legacy", "gitdrive", Path.Combine(root, "Files", "Original"));
+        using (var original = new SyncSession(before, legacy))
+            await JsonFiles.WriteAsync(Path.Combine(legacy, "settings.json"), before);
+        var imported = await sampleHost.ImportAsync(legacy, "Imported");
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (imported.Running || !imported.Connected || !imported.ConnectionPanel.IsExpanded ||
+            imported.ResolveFolder("Files/Original") != before.Folder) throw new IOException("Portable import review failed.");
+        await sampleHost.RemoveAsync(imported.ProfileId);
+        await sampleHost.Window(store.List.Profiles[0].Id).ExitAsync();
+    }
+
     private StartupShortcut Startup => new(Environment.GetFolderPath(Environment.SpecialFolder.Startup), dataDirectory, Environment.ProcessPath!);
 
     private void Startup_Click(object sender, RoutedEventArgs e)
     {
-        try { StartupBox.IsChecked = Startup.Apply(StartupBox.IsChecked == true); }
+        try
+        {
+            if (host is null) StartupBox.IsChecked = Startup.Apply(StartupBox.IsChecked == true);
+            else host.SetStartup(ProfileId, StartupBox.IsChecked == true);
+        }
         catch (Exception ex)
         {
             StartupBox.IsChecked = StartupBox.IsChecked != true;
@@ -242,17 +363,19 @@ public partial class MainWindow : Window
     private async void Start_Click(object sender, RoutedEventArgs e) => await StartAsync();
     private async Task StartAsync()
     {
-        if (worker is not null || changing) return;
+        if (worker is not null || changing || exiting) return;
         changing = true;
         StartButton.IsEnabled = false;
         try
         {
-            if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-            var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider, safety);
-            profile.Validate(dataDirectory);
+            var profile = ReadProfile();
+            var interval = profile.PollSeconds;
+            if (host is not null && saved is not null && File.Exists(Path.Combine(dataDirectory, "binding.json")) && !Directory.Exists(profile.Folder))
+                throw new IOException("Restore the missing profile folder before syncing.");
             session = new SyncSession(profile, dataDirectory);
-            await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile);
+            await SaveConnectionAsync(profile, start: true);
             saved = profile;
+            FolderBox.Text = profile.Folder;
             worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage);
             var active = worker;
             worker.StatusChanged += status => Dispatcher.BeginInvoke(() =>
@@ -265,6 +388,7 @@ public partial class MainWindow : Window
                 if (review is null) return;
                 StatusText.Text = "Paused for review";
                 SummaryText.Text = $"{review.Changes.Length} pending changes. Review before syncing.";
+                host?.NotifyReview(this);
                 if (tray is not null)
                 {
                     tray.ShowBalloonTip(5000, "GitDrive paused", "Open GitDrive to review unusual changes.", Forms.ToolTipIcon.Warning);
@@ -298,7 +422,8 @@ public partial class MainWindow : Window
         ConnectionHint.Text = "Folder and repository are linked to this profile. Large-file archives stay hidden from your folder.";
     }
 
-    private async void Pause_Click(object sender, RoutedEventArgs e)
+    private async void Pause_Click(object sender, RoutedEventArgs e) => await PauseAsync();
+    private async Task PauseAsync()
     {
         if (changing) return;
         changing = true;
@@ -337,11 +462,22 @@ public partial class MainWindow : Window
             ReinitializeButton.IsEnabled = RemoveHistoryButton.IsEnabled = saved is not null && !changing && !exiting;
     }
 
+    private string ResolveFolder(string value)
+    {
+        if (host is null || Path.IsPathFullyQualified(value)) return value;
+        var path = Path.GetFullPath(value, host.Store.Root);
+        var relative = Path.GetRelativePath(host.Store.Root, path);
+        if (Path.IsPathRooted(value) || !relative.StartsWith("Files" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Enter an absolute folder path or a relative path such as Files/Personal.");
+        return path;
+    }
+
     private SyncProfile ReadProfile()
     {
         if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-        var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider, safety);
+        var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), ResolveFolder(FolderBox.Text.Trim()), interval, GitUsernameBox.Text.Trim(), credentialProvider, safety);
         profile.Validate(dataDirectory);
+        host?.Store.CheckFolder(ProfileId, profile.Folder);
         return profile;
     }
 
@@ -354,14 +490,21 @@ public partial class MainWindow : Window
     private async void CreateRepository_Click(object sender, RoutedEventArgs e)
     {
         if (changing || exiting) return;
+        if (host is not null && saved is not null)
+        {
+            host.NewRepository(this);
+            return;
+        }
         onboarding = CreateRepositoryAsync();
         await onboarding;
         onboarding = null;
     }
 
+    internal void CreateInProfile() => CreateRepository_Click(this, new RoutedEventArgs());
+
     private async Task CreateRepositoryAsync()
     {
-        var separate = saved is not null || File.Exists(Path.Combine(dataDirectory, "binding.json"));
+        var separate = host is null && (saved is not null || File.Exists(Path.Combine(dataDirectory, "binding.json")));
         var profileDirectory = separate ? Path.Combine(dataDirectory, "profiles", Guid.NewGuid().ToString("N")) : dataDirectory;
         var folder = separate ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive-" + Guid.NewGuid().ToString("N")[..6]) : FolderBox.Text;
         CreatedRepository? created = null;
@@ -371,6 +514,8 @@ public partial class MainWindow : Window
         {
             void ValidateFolder(string candidate)
             {
+                candidate = ResolveFolder(candidate);
+                host?.Store.CheckFolder(ProfileId, candidate);
                 new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate).Validate(profileDirectory);
                 new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate).Validate(dataDirectory);
                 if (separate && saved is not null)
@@ -384,10 +529,11 @@ public partial class MainWindow : Window
             setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(profileDirectory)), folder, separate, ValidateFolder, lifetime.Token) { Owner = this };
             if (setupDialog.ShowDialog() != true || setupDialog.Created is null) return;
             created = setupDialog.Created;
-            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", setupDialog.Folder, GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety);
+            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety);
             profile.Validate(profileDirectory);
             // Persist a confirmed creation even if Quit was requested after the provider accepted it.
-            await JsonFiles.WriteAsync(Path.Combine(profileDirectory, "settings.json"), profile, CancellationToken.None);
+            if (host is not null) await SaveConnectionAsync(profile);
+            else await JsonFiles.WriteAsync(Path.Combine(profileDirectory, "settings.json"), profile, CancellationToken.None);
             if (exiting) return;
             if (separate)
             {
@@ -459,7 +605,7 @@ public partial class MainWindow : Window
             await StopAsync();
             ShowStatus(new("Rebuilding local sync state…"));
             var result = await Task.Run(() => ProfileMaintenance.ReinitializeAsync(profile, dataDirectory, lifetime.Token), lifetime.Token);
-            await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile, lifetime.Token);
+            await SaveConnectionAsync(profile);
             saved = profile;
             ShowStatus(new($"Local state re-initialized. Previous cache/baseline: {result.BackupDirectory}"));
             success = true;
@@ -550,7 +696,7 @@ public partial class MainWindow : Window
         {
             var profile = ReadProfile();
             await StopAsync();
-            await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile, lifetime.Token);
+            await SaveConnectionAsync(profile);
             saved = profile;
             using var operation = new SyncSession(profile, dataDirectory);
             ShowStatus(new("Preparing current files for history review…"));
@@ -630,7 +776,7 @@ public partial class MainWindow : Window
             if (saved is not null)
             {
                 saved = saved with { GitUsername = username, CredentialProvider = provider };
-                await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), saved, lifetime.Token);
+                await SaveConnectionAsync(saved);
             }
             success = true;
             ShowStatus(new($"{providerName} sign-in completed for {username}. Repository access will be checked when syncing."));
@@ -676,6 +822,8 @@ public partial class MainWindow : Window
 
     private void SetIndicator(SyncIndicator state)
     {
+        Indicator = state;
+        host?.RefreshIcons();
         var (label, color) = DesktopIcons.Describe(state);
         var pair = icons.Get(state);
         if (ReferenceEquals(StatusLogo.Source, pair.Window)) return;
@@ -760,7 +908,7 @@ public partial class MainWindow : Window
             if (saved is not null)
             {
                 var updated = saved with { Safety = options };
-                await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), updated, lifetime.Token);
+                await SaveConnectionAsync(updated);
                 saved = updated;
             }
             safety = options;
@@ -771,19 +919,21 @@ public partial class MainWindow : Window
         if (resume && !exiting) await StartAsync();
     }
     private void OpenFolder_Click(object sender, RoutedEventArgs e) => OpenFolder();
-    private void OpenFolder()
+    internal void OpenFolder()
     {
-        var path = saved?.Folder ?? FolderBox.Text;
+        string path;
+        try { path = saved?.Folder ?? ResolveFolder(FolderBox.Text.Trim()); }
+        catch (Exception ex) { ShowStatus(new(ex.Message, true)); return; }
         if (Directory.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = true });
     }
-    private void ShowWindow() { Show(); WindowState = WindowState.Normal; Activate(); }
+    internal void ShowWindow() { Show(); WindowState = WindowState.Normal; Activate(); }
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (exiting) return;
         e.Cancel = true;
         Hide();
     }
-    private async Task ExitAsync()
+    internal async Task ExitAsync()
     {
         if (exiting) return;
         exiting = true;

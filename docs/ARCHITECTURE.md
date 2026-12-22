@@ -29,12 +29,13 @@ Desktop owns its visual assets. A canonical SVG under `Assets/` generates a comm
 ## Runtime storage
 
 ```text
-%USERPROFILE%/GitDrive/               # visible complete user files only
+Files/<folder>/                     # visible complete files, or an external folder
+profiles.json                       # versioned package catalog, beside GitDrive.Desktop.exe
 
-%LOCALAPPDATA%/GitDrive/              # one profile; outside visible folder
-  settings.json                     # remote, branch, folder, interval, optional Git username/credential provider
+GitDriveData/profiles/<id>/         # stable ID per profile
+  integrity.json                    # local schedule and last successful verification
   provider-auth/                    # scoped gh/glab metadata and isolated Git config; secrets belong in OS store
-  profiles/<id>/                    # separate profile created when onboarding from an already-bound profile
+  recovery-backups/                 # private verified copies
   binding.json                      # immutable repository/folder identity
   baseline.json                     # last published AND applied manifest
   sync.lock                         # exclusive FileStream lease
@@ -75,7 +76,7 @@ Each profile scopes CLI metadata through GH_CONFIG_DIR/GLAB_CONFIG_DIR and redir
 
 After browser authorization, GET user identifies the account shown for review. Create rechecks that exact provider/username/ID, validates the portable repository name subset and sends one API command to POST user/repos (GitHub) or projects (GitLab), with explicit private/public visibility and initialization disabled. A successful response must match the personal account/namespace, exact expected HTTPS clone URL and requested visibility. Nonzero, malformed or mismatched results never connect/upload; creation is never automatically retried and an existing name is never silently adopted. An uncertain failure can leave a newly created empty repository; users must check the host before retrying. These endpoints are documented by [GitHub](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user) and [GitLab](https://docs.gitlab.com/api/projects/#create-a-project).
 
-Desktop validates the folder before creation, persists the verified URL/username/credentialProvider with branch gitdrive, then automatically starts ordinary sync. A current bound profile is never rebound: its wizard uses a unique separate profile directory and nonoverlapping folder, saves settings and starts another GitDrive process with --data-dir. The original worker keeps running. Successful creations are not automatically deleted if local setup fails; report their URL/profile path. Confirmed settings are saved even when exit was requested after creation, so a later launch can reconnect.
+Desktop validates the folder before creation, persists the verified URL/username/credentialProvider with branch gitdrive, then automatically starts ordinary sync. An already bound profile opens a separate managed window with independent state and a nonoverlapping folder. Only legacy standalone mode starts another process with --data-dir. The original worker keeps running. Successful creations are not automatically deleted if local setup fails; report their URL/profile path. Confirmed settings are saved even when exit was requested after creation, so a later launch can reconnect.
 
 Native Git commands for a CLI-authenticated profile use its scoped CLI environment and an explicit host-specific helper-list reset followed by `!gh auth git-credential` or `!glab auth git-credential`. This passes credentials directly between Git and the established helper and supports provider-managed refresh; GitDrive never needs to retrieve a token. Credential-provider values are restricted to matching public-host HTTPS URLs. Existing settings without the optional field retain GCM/SSH behavior. Profile identity and protocol v2 are unchanged.
 
@@ -194,7 +195,9 @@ Linux/macOS desktop clients can share the application engine with platform shell
 
 ## Windows startup and Codeberg (1.4.0)
 
-Desktop resolves the data directory from --data-dir, then a portable.txt marker selecting GitDriveData beside the executable, then the existing LocalAppData default. The profile mutex and user Startup .lnk share a normalized path hash. The shortcut launches the absolute executable with --background and a quoted profile. Refuse foreign shortcuts and reparse points. An already-running background launch exits quietly. Retarget by opting in from the new package. Preserve absolute folder bindings and OS credential storage.
+Version 1.8 supersedes the earlier marker and AppData defaults. The default package host holds a mutex and an exclusive catalog lease. Each profile owns a window, independent sync session, cancellation scope, account configuration and storage directory. A single shared tray menu aggregates states or shows separate icons on request. The shared user Startup shortcut uses --background and filters by the catalog flags. Explicit --data-dir retains the earlier standalone window and shortcut behavior.
+
+The Windows dispatcher serializes catalog changes. Infrastructure writes a temporary file, flushes it and atomically replaces profiles.json before publishing the new in-memory snapshot. Folder identities below Files use package-relative paths in both the catalog and binding. Prohibit duplicate or nested visible folders, executable ancestors and package internals. Import acquires the old lease and verifies the binding before copying validated metadata into a fresh state directory. Publish the new entry last, with review pending and startup off. Keep OS credentials, local caches and backups out of the import.
 
 Infrastructure routes codeberg.org HTTPS sign-in through the bundled Git Credential Manager generic provider. Use the [Forgejo GCM public client](https://codeberg.org/forgejo/forgejo/src/branch/forgejo/models/auth/oauth2.go), loopback redirect, profile-specific GCM namespace and host-specific oauth2 Git username. Only explicit sign-in allows interactivity. A fixed-origin HTTP client disables redirects and cookies and uses a transient bearer header for GET /api/v1/user and POST /api/v1/user/repos. An interactive 401 account read may discard the expired access credential and retry once. Never replay a POST. Verify identity before creation and check owner ID, HTTPS clone URL and visibility before connecting. No OAuth secrets in arguments, settings or activity. Native Git continues using GCM directly.
 

@@ -4,11 +4,11 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.7.2-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.7.2/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.8.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.8.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
-Earlier hashed-only repositories and baselines are unsupported, by this version. Quit older GitDrive instances and use an empty/current-format branch. **Re-initialize** can archive obsolete local state for the same profile; a different folder/remote/branch still requires a separate `--data-dir`. Existing original files in your local folder can be uploaded normally; there is no legacy reader or migration tool.
+Earlier hashed-only repositories and baselines remain unsupported. Use a current-format or empty storage branch. Create a separate profile to change a bound folder, repository or branch.
 
 ### Sync indicators and connection details
 
@@ -48,9 +48,23 @@ Recovery uses ordinary new commits for changed remote content. A purely local re
 
 ### Windows startup and portable profiles
 
-Select **Start at Windows sign-in** in the sidebar to open this profile in the tray after you log in. A saved connection resumes automatically. Startup is off by default. It creates one shortcut in your Windows Startup folder, requires no service or administrator rights, and can be turned off by clearing the box. Clear it before moving or deleting the package, then select it again in the new location. The drive must be available at sign-in.
+Extract to a writable folder. GitDrive saves connections in `profiles.json` beside the executable. Private caches, baselines, locks, integrity records and recovery backups live in `GitDriveData/profiles/<id>/`. Keep this data private. GitDrive can run multiple independent sync workers in one Windows application. Open **Profiles** in the sidebar or choose **Manage profiles** from the tray.
 
-The ZIP runs without installation. For a separate portable profile, create an empty **portable.txt** beside the executable before opening it. Settings, cache and baseline then live in **GitDriveData** beside the executable. An explicit --data-dir takes precedence. Keep this directory private and outside the folder you synchronize. The marker selects a separate profile and does not migrate existing settings. Folder bindings remain absolute. If the folder path changes, create a fresh profile and reconnect. Credentials remain in Windows credential storage, so expect to sign in again after moving.
+- **Add profile** opens a new connection window. Enter a name first or use the suggested name. Paste an existing URL or create a repository. **Duplicate** creates a setup draft with the same connection details and safety options. Choose a separate folder and confirm the connection before syncing.
+- **Rename** changes the display name. **Edit connection** shows the profile window. Pause to change the username or polling interval and resume to save. The folder, repository and branch stay bound to the baseline. **Remove** requires a paused profile and leaves its files, private directory and remote history intact.
+- Use **Open**, **Open folder**, **Sync now** and **Pause** or **Resume** for the selected profile. The shared tray icon prioritizes errors, reviews, transfers, pauses and successful syncs in that order. Select **Separate tray icons** for one icon per profile. Closing a window leaves sync running. **Quit all profiles** exits the application.
+- **Start at Windows sign-in** applies to the selected profile. One Windows Startup shortcut starts the package in the background. Only opted-in profiles sync at sign-in. A normal foreground launch resumes connected profiles, except imports awaiting review. Clear all startup choices before moving the package and select them again at the new location.
+
+#### Import an existing profile
+
+1. Disable **Start at Windows sign-in** in the old app and quit it from the tray. Keep the original synchronized folder in place.
+2. Open **Profiles → Import from AppData** for `%LOCALAPPDATA%\GitDrive`. For an older portable profile or a custom data directory choose **Import from folder** and select the directory containing `settings.json`. Import additional legacy profiles individually.
+3. Review the imported URL, branch and folder. GitDrive verifies the binding and imports the connection, exclusions, safety options, last available sync baseline and integrity preferences. It keeps the original profile and visible files in place. The private checkout is rebuilt on sync. Historical local backups and provider CLI sign-in data remain in the original profile.
+4. Sign in again if required, then choose **Resume**. The import stays paused until first activation. Avoid running two copies against the same folder. Re-enable Windows startup if desired.
+
+#### Move or upgrade
+
+Quit all profiles first. Back up the entire package before replacing program files. Preserve `profiles.json`, `GitDriveData/` and `Files/` together. A marker file is unnecessary. Choose or type a folder such as `Files/Personal` to store its path relative to the executable. Folders under `Files/` use this mode automatically. They follow the package when its drive letter changes. External or imported folders retain absolute paths and must still exist. Choose a fresh profile to use a different folder. OS credentials and Windows shortcuts are machine-specific. Expect to sign in again after moving. No automatic fallback writes configuration to AppData if the package is read-only.
 
 ### Create a repository in GitDrive
 
@@ -59,7 +73,7 @@ The ZIP runs without installation. For a separate portable profile, create an em
 3. Check the displayed account, enter a repository name and choose the local folder. **Private repository is checked by default.** Unchecking it explicitly requests public visibility. Existing files in the chosen folder will be uploaded.
 4. Choose **Create and connect**. GitDrive creates an empty repository in your personal account, verifies its owner, clone URL and visibility, saves the connection, and starts syncing its `gitdrive` branch automatically. No README/license/template is inserted by the creation step.
 
-If the current profile is already connected, creation opens a separate profile/window with its own folder and state under `profiles/<id>` in the current data directory. The old connection keeps running. Overlap with the current folder and private state is refused. The new profile can later be reopened using `--data-dir` with the recorded profile path.
+From a connected window, **Create a repository** opens a new independent profile. The original connection keeps running. Choose separate, non-overlapping sync folders.
 
 Repository creation currently supports personal accounts on **github.com**, **gitlab.com** and **codeberg.org**. Organization/group creation and self-hosted onboarding remain future work; those repositories can still be connected by URL. Names use a restricted 1–63-character letters/digits/hyphens subset. Duplicate names, denied permissions and uncertain responses show an error; GitDrive never silently connects an existing repository or automatically retries creation. Check the provider website before retrying an interrupted operation. A repository that was created successfully is retained if connection setup later fails, and its URL/profile path is shown for recovery.
 
@@ -73,11 +87,11 @@ Provider tools handle OAuth and keep credentials in the OS store. GitDrive scope
 2. Open `GitDrive.Desktop.exe` and enter the remote, storage branch and local folder. If you have multiple Git accounts, enter the **Git account username** that has access to this repository. It can differ from the repository owner or organization name.
 3. For HTTPS on github.com, choose **Sign in to GitHub…** and complete browser sign-in with that account, then choose **Connect and start**. For HTTPS on codeberg.org, use **Sign in to Codeberg…** to select the browser account. Other hosts and SSH use your existing Git credential tools or SSH agent. Background sync does not open credential prompts. GitDrive never asks you to paste a token into its settings. See [GitHub's GCM setup](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git).
 4. Add, change or remove files in the folder. Changes are batched, committed and pushed automatically. Other devices using the same storage branch download changes on their next pass.
-5. Closing the window keeps the application in the tray. Choose **Quit** in its tray menu to exit. Open the window to pause or resume syncing.
+5. Closing the window keeps the application in the tray. Choose **Quit all profiles** in its tray menu to exit. Open the window to pause or resume syncing.
 
 An initial folder can contain files; they will be uploaded. If an initial remote has different content under the same name, both versions are preserved. Edits made offline remain in the local folder and are synchronized when the remote is reachable again. Local offline commits are not queued independently of a successful remote refresh in this version.
 
-By default, settings, the private checkout and the last applied baseline are under `%LOCALAPPDATA%\GitDrive`. Once connected, the folder/repository/branch identity is locked to the profile to prevent accidental rebinding of deletion history. Multiple profiles are available through separate application data directories:
+The explicit `--data-dir` option still opens a standalone legacy profile with its own `settings.json`. Keep legacy state separate from managed profiles. The following commands illustrate the available launch modes.
 
 ```powershell
 .\GitDrive.Desktop.exe --data-dir "C:\Users\you\AppData\Local\GitDrive-Work"
@@ -85,7 +99,7 @@ By default, settings, the private checkout and the last applied baseline are und
 .\GitDrive.Desktop.exe --no-start
 ```
 
-`--background` hides the window after launching and resumes a saved profile; it does not install a Windows login task. `--no-start` opens settings without starting synchronization.
+`--background` starts opted-in portable profiles in the tray. `--no-start` opens profiles without starting synchronization.
 
 For connections using existing Git credentials, the account username can be changed without creating a new profile. Pause, enter the account with access, sign in, and resume. Account selection is scoped to the private GitDrive checkout through `credential.username`; other repositories' Git settings are not changed. Created repositories use their profile's provider CLI account instead; the sign-in action reauthorizes that provider and updates the verified username. A sign-in started while syncing first pauses the worker and resumes it on successful sign-in; sign-in while paused leaves syncing paused until you resume.
 
@@ -116,7 +130,7 @@ An empty successful `ls-remote` result is valid for an empty repository. Git's `
 
 Open **Repository tools** in the sidebar after saving a connection. Both actions stop the worker and acquire the exclusive profile lease before changing private state.
 
-- **Re-initialize** archives the owned private Git cache, baseline and staging directory under `%LOCALAPPDATA%\GitDrive\maintenance-backups\<id>`, then reconnects and starts normal synchronization. It keeps settings, profile identity and the complete local folder. Re-initialization itself does not change remote history; the subsequent normal sync can publish current local files. Backups are retained for manual recovery and consume disk space. Re-initialization is not a way to rebind a profile or read unsupported remote formats.
+- **Re-initialize** archives the owned private Git cache, baseline and staging directory under `GitDriveData\profiles\<profile-id>\maintenance-backups\<id>`, then reconnects and starts normal synchronization. It keeps settings, profile identity and the complete local folder. Re-initialization itself does not change remote history; the subsequent normal sync can publish current local files. Backups are retained for manual recovery and consume disk space. Re-initialization is not a way to rebind a profile or read unsupported remote formats.
 - **Remove branch history…** prepares the reconciled current snapshot, including unsynced local files and conflict copies, without pushing. Review the repository, branch, file/conflict counts and commit count, then type the exact branch name. Confirmation replaces only that storage branch with one parentless commit. Other branches and tags remain. If the branch or local files change during review, prepare a new preview; branch protections may reject the operation. Successful completion resumes sync only if it was previously running. Coordinate other devices and reconnect them before further edits.
 
 A missing storage branch or an existing commit with an empty file tree is initialized from current local files, ignoring an obsolete baseline. This is different from a valid GitDrive manifest with zero files, which represents intentional deletions. A nonempty unsupported remote tree is still rejected.
@@ -166,9 +180,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.7.2/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.7.2-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.8.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.8.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.7.2/GitDrive-1.7.2-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.7.2/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.8.0/GitDrive-1.8.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.8.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

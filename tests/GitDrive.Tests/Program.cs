@@ -7,6 +7,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Portable profiles isolate state, relocate folders and safely import a baseline", TestProfiles),
+    ("Two active profile workers sync independently", TestParallelProfiles),
     ("Private index locks survive active use and are archived only after abandonment", TestIndexLock),
     ("Storage measures excluded folders, duplicate content and shared archive savings", TestStorageReport),
     ("Integrity checks detect damaged remote parts despite a healthy cache and preserve local edits", TestAudit),
@@ -287,6 +289,94 @@ static async Task TestManagedEmpty()
     await Approve(a);
     Check(!File.Exists(box.At("a-visible/note")), "A valid empty manifest must still represent deletions");
 }
+static async Task TestProfiles()
+{
+    using var box = new TestDirectory();
+    var root = box.At("app");
+    var legacy = box.At("legacy");
+    var connection = new SyncProfile("https://example.invalid/a.git", "gitdrive", box.At("external"));
+    using (var original = new SyncSession(connection, legacy))
+    {
+        await JsonFiles.WriteAsync(Path.Combine(legacy, "settings.json"), connection);
+        await JsonFiles.WriteAsync(Path.Combine(legacy, "baseline.json"), new Manifest());
+        await JsonFiles.WriteAsync(Path.Combine(legacy, "integrity.json"), new IntegritySettings(true));
+        using var busy = new PortableProfiles(root);
+        await Throws<IOException>(() => busy.ImportAsync(legacy, "Old"));
+    }
+    await File.WriteAllTextAsync(box.At("legacy/do-not-copy"), "private");
+    Guid id;
+    using (var store = new PortableProfiles(root))
+    {
+        await Throws<IOException>(() => { using var other = new PortableProfiles(root); return Task.CompletedTask; });
+        var imported = await store.ImportAsync(legacy, "Old");
+        Check(imported.Connection == connection && imported.AwaitingReview);
+        store.Connect(imported.Id, connection);
+        Check(store.Get(imported.Id).AwaitingReview);
+        store.Connect(imported.Id, connection, start: true);
+        Check(!store.Get(imported.Id).AwaitingReview);
+        var copy = store.Add("Copy", connection);
+        Check(copy.Connection is null && copy.Draft?.Folder == "" && copy.Draft.RemoteUrl == connection.RemoteUrl);
+        store.Remove(copy.Id);
+        Check(File.Exists(Path.Combine(store.State(imported.Id), "baseline.json")));
+        Check((await JsonFiles.ReadAsync<IntegritySettings>(Path.Combine(store.State(imported.Id), "integrity.json"))).Monthly);
+        Check(!File.Exists(Path.Combine(store.State(imported.Id), "do-not-copy")));
+        await Throws<IOException>(() => store.ImportAsync(legacy, "Overlap"));
+        var next = store.Add("Travel");
+        id = next.Id;
+        await Throws<IOException>(() => Task.FromResult(store.Add("travel")));
+        await Throws<IOException>(() => { store.CheckFolder(id, box.At("external/sub")); return Task.CompletedTask; });
+        await Throws<IOException>(() => { store.CheckFolder(id, box.At("app/tools")); return Task.CompletedTask; });
+        var portable = connection with { Folder = store.DefaultFolder(id) };
+        store.Connect(id, portable);
+        store.Startup(id, true);
+        if (OperatingSystem.IsWindows())
+        {
+            using var block = File.Open(Path.Combine(root, "profiles.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+            await Throws<IOException>(() => { store.Rename(id, "Locked"); return Task.CompletedTask; });
+            Check(store.Get(id).Name == "Travel");
+        }
+        store.Rename(id, "Road");
+        store.Icons(true);
+        using var session = new SyncSession(portable, store.State(id));
+        await File.WriteAllTextAsync(Path.Combine(portable.Folder, "keep"), "original");
+        store.Remove(imported.Id);
+        Check(File.Exists(Path.Combine(store.State(imported.Id), "baseline.json")) && File.Exists(box.At("legacy/settings.json")));
+        var disk = await JsonFiles.ReadAsync<ProfileList>(Path.Combine(root, "profiles.json"));
+        Check(!Path.IsPathRooted(disk.Profiles.Single().Connection!.Folder));
+    }
+    var relocated = box.At("moved");
+    Directory.Move(root, relocated);
+    using var reopened = new PortableProfiles(relocated);
+    var entry = reopened.Get(id);
+    Check(entry.Name == "Road" && entry.Startup && reopened.List.SeparateIcons);
+    using var moved = new SyncSession(entry.Connection!, reopened.State(id));
+    Check(await File.ReadAllTextAsync(Path.Combine(entry.Connection!.Folder, "keep")) == "original");
+}
+
+static async Task TestParallelProfiles()
+{
+    using var box = new TestDirectory();
+    async Task Run(string name)
+    {
+        var remote = box.At(name + ".git");
+        await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+        using var session = Device(box, name, remote);
+        var folder = box.At(name + "-visible");
+        await File.WriteAllTextAsync(Path.Combine(folder, "same.txt"), name);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var worker = new SyncWorker(session.Engine, folder, TimeSpan.FromMinutes(10), session.Storage);
+        worker.StatusChanged += status =>
+        {
+            if (status.IsError) done.TrySetException(new IOException(status.Message));
+            if (status.Result is not null) done.TrySetResult();
+        };
+        worker.Start();
+        await done.Task.WaitAsync(TimeSpan.FromMinutes(2));
+        Check(await Git("--git-dir", remote, "show", "gitdrive:same.txt") == name);
+    }
+    await Task.WhenAll(Run("one"), Run("two"));
+}
+
 static async Task TestIndexLock()
 {
     using var box = new TestDirectory();

@@ -8,11 +8,12 @@
         <StackPanel>
           <Image x:Name="StatusLogo" Source="Assets/GitDrive.png" Width="46" Height="46" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" />
           <TextBlock Text="GitDrive" Foreground="White" FontSize="28" FontWeight="SemiBold" Margin="0,15,0,4" />
-          <TextBlock Text="Your cloud. Your repository." Foreground="#A8BBD1" FontSize="12" />
+          <TextBlock x:Name="ProfileCaption" TextTrimming="CharacterEllipsis" Text="Your cloud. Your repository." Foreground="#A8BBD1" FontSize="12" />
         </StackPanel>
-        <StackPanel Grid.Row="1" Margin="0,45,0,0">
+        <StackPanel Grid.Row="1" Margin="0,24,0,0">
           <Border Background="#24415F" CornerRadius="7" Padding="14,12"><TextBlock Text="◉   Overview" Foreground="White" FontWeight="SemiBold" /></Border>
-          <Button Content="↗   Open GitDrive folder" Click="OpenFolder_Click" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,18" />
+          <Button x:Name="ProfilesButton" Content="Profiles..." Click="Profiles_Click" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />
+          <Button Content="↗   Open GitDrive folder" Click="OpenFolder_Click" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />
           <Button x:Name="StorageButton" Content="▤   Storage" Click="Storage_Click" IsEnabled="False" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />
           <Button x:Name="RecoveryButton" Content="↶   History &amp; recovery" Click="Recovery_Click" IsEnabled="False" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />
           <Button x:Name="SafetyButton" Content="✓   Sync safety" Click="Safety_Click" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />

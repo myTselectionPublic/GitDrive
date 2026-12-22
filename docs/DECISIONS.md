@@ -55,7 +55,7 @@ The initial repository contained the GNU GPL version 3 license. Keep it unchange
 
 ## ADR 036 · Portable startup
 
-Keep the tray app in the logged-in user session. Use opt-in, removable, per-profile Startup shortcuts. No installer, Run key, scheduled task or machine service. Portable state requires a marker to avoid silently abandoning existing LocalAppData profiles. Refuse to publish over that state.
+Keep the tray app in the logged-in user session. Version 1.8.0 replaces the earlier marker default with one package-local profile list and one optional user Startup shortcut that honors each profile's startup choice. Import legacy state explicitly to avoid running two clients against the same folder. Refuse to publish over portable data.
 
 ## ADR 037 · Codeberg
 
