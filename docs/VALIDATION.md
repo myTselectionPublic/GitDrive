@@ -11,6 +11,8 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 
 ## Version 1.19.0
 
+GitHub published 1.19.0 as the latest release. Both asset digests matched the local SHA-256 values and both public download links returned HTTP 200 after redirects. Verified both remote tags. All 15 gallery files matched the final smoke renders. Gallery switching, image decoding, zoom targets and page width passed in headless Edge at 320, 390, 768, 1024 and 1440 pixels.
+
 - Release build passed with zero warnings. All 54 isolated checks passed using scripts/test.ps1. The new checks cover independent group and individual holds, overnight quiet hours, deduplication, preference round trips and omission of file names from saved events. Final desktop smoke checks after the UI refinements produced 39 renders and verified two stopped profiles, tray menus, group pause and resume, and session filename search. Reviewed synthetic light and dark dashboard views, filtered activity, scaled preferences and dark storage.
 - Still unverified on physical removable drives and mixed-DPI displays, fresh Windows installations, live provider accounts, the public release endpoint and interactive installer upgrades. Manual keyboard, notification delivery, clipboard and Explorer checks remain. No live storage remote was used.
 - Verified both the standalone ZIP and extracted PortableApps installer after relocation with restricted PATH, bundled tool versions, local Git synchronization, incomplete tool rejection and desktop smoke rendering.
