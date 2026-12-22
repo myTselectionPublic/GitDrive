@@ -2,12 +2,13 @@ using GitDrive.Core;
 
 namespace GitDrive.Application;
 
-public sealed class SyncEngine(ISyncRepository repository, IContentStore content, IWorkspace workspace, ISyncState state)
+public sealed class SyncEngine(ISyncRepository repository, IContentStore content, IWorkspace workspace, ISyncState state, SyncFilter? exclusions = null, ISyncSafety? safety = null)
 {
+    private readonly SyncFilter filter = exclusions ?? new(new());
     private readonly SemaphoreSlim gate = new(1, 1);
     private PreparedReset? preparedReset;
 
-    public async Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default)
+    public async Task<SyncResult> SyncAsync(CancellationToken cancellationToken = default, Guid? approval = null)
     {
         await gate.WaitAsync(cancellationToken);
         try
@@ -19,7 +20,10 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 // files rather than applying a stale baseline's files as remote deletions.
                 var baseline = remote.IsUninitialized ? new Manifest() : await state.LoadAsync(cancellationToken);
                 var local = await workspace.ScanAsync(cancellationToken);
-                var plan = MergePlanner.Plan(baseline, local, remote);
+                baseline = filter.Included(baseline);
+                var plan = MergePlanner.Plan(baseline, local, filter.Included(remote));
+                if (safety is not null) await safety.CheckAsync(baseline, local, remote, plan, approval, cancellationToken);
+                approval = null;
                 var desired = new Manifest { Version = remote.Version };
                 var captured = new Dictionary<Fingerprint, FileEntry>();
                 foreach (var existing in remote.Files.Values) captured.TryAdd(existing.Fingerprint, existing);
@@ -38,11 +42,12 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                     }
                 }
                 desired.Validate();
-                if (!await repository.PublishAsync(desired, cancellationToken)) continue;
+                if (!await repository.PublishAsync(filter.PreserveExcluded(desired, remote), cancellationToken)) continue;
                 // The baseline advances only after publication AND guarded materialization.
                 // If interrupted, the previous baseline makes the next pass reconcile again.
                 await workspace.ApplyAsync(desired, local, content, cancellationToken);
                 await state.SaveAsync(desired, cancellationToken);
+                if (safety is not null) await safety.CompletedAsync(cancellationToken);
                 return new(desired.Files.Count, plan.Conflicts, DateTimeOffset.Now);
             }
             throw new IOException("The remote changed repeatedly. Your files are safe; synchronization will retry.");
@@ -60,7 +65,9 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
             var remote = await repository.RefreshAsync(cancellationToken);
             var baseline = remote.IsUninitialized ? new Manifest() : await state.LoadAsync(cancellationToken);
             var local = await workspace.ScanAsync(cancellationToken);
-            var plan = MergePlanner.Plan(baseline, local, remote);
+            baseline = filter.Included(baseline);
+            var plan = MergePlanner.Plan(baseline, local, filter.Included(remote));
+            if (safety is not null) await safety.CheckAsync(baseline, local, remote, plan, null, cancellationToken);
             var desired = new Manifest();
             var captured = new Dictionary<Fingerprint, FileEntry>();
             foreach (var existing in remote.Files.Values) captured.TryAdd(existing.Fingerprint, existing);
@@ -78,7 +85,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 }
             }
             desired.Validate();
-            var commit = await maintenance.PrepareHistoryResetAsync(desired, cancellationToken);
+            var commit = await maintenance.PrepareHistoryResetAsync(filter.PreserveExcluded(desired, remote), cancellationToken);
             var preview = new HistoryResetPreview(Guid.NewGuid(), commit.RemoteUrl, commit.Branch, desired.Files.Count, plan.Conflicts, commit.PreviousCommits, commit.RootCommit);
             preparedReset = new(preview, commit, desired, local);
             return preview;

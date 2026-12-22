@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Safety holds risky changes and preserves excluded copies", TestSafety),
     ("App-relative tools take priority and incomplete bundles fail closed", TestBundledToolResolution),
     ("Codeberg API limits credential renewal to account reads and never retries creation", TestCodebergHttp),
     ("All three providers sign in through the browser and create private empty repositories", TestRepositoryCreation),
@@ -278,8 +279,8 @@ static async Task TestManagedEmpty()
     await a.Engine.SyncAsync();
     await b.Engine.SyncAsync();
     File.Delete(box.At("b-visible/note"));
-    await b.Engine.SyncAsync();
-    await a.Engine.SyncAsync();
+    await Approve(b);
+    await Approve(a);
     Check(!File.Exists(box.At("a-visible/note")), "A valid empty manifest must still represent deletions");
 }
 static async Task TestReinitialize()
@@ -638,6 +639,46 @@ static async Task TestFailedDownload()
     await Throws<InvalidDataException>(() => workspace.ApplyAsync(ManifestOf(("incoming.txt", "data")), snapshot, content, default));
     Check(File.Exists(box.At("visible/deleted-remotely.txt")));
 }
+static async Task Approve(SyncSession device)
+{
+    try { await device.Engine.SyncAsync(); throw new Exception("Missing deletion review"); }
+    catch (ReviewRequiredException ex) { await device.Engine.SyncAsync(approval: ex.Review.Id); }
+}
+
+static async Task TestSafety()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    var profile = new SyncProfile(remote, "gitdrive", box.At("files"));
+    using (var first = new SyncSession(profile, box.At("state"), true))
+    {
+        await File.WriteAllTextAsync(box.At("files/doc.txt"), "safe");
+        await File.WriteAllTextAsync(box.At("files/ignore.tmp"), "published");
+        await first.Engine.SyncAsync();
+    }
+    var options = new SafetyOptions(SuspiciousCount: 1, Exclusions: "*.tmp\ncache");
+    using var second = new SyncSession(profile with { Safety = options }, box.At("state"), true);
+    await File.WriteAllTextAsync(box.At("files/ignore.tmp"), "private");
+    Directory.CreateDirectory(box.At("files/cache"));
+    await File.WriteAllTextAsync(box.At("files/cache/a"), "private");
+    await second.Engine.SyncAsync();
+    Check(await Git("--git-dir", remote, "show", "gitdrive:ignore.tmp") == "published");
+    Check(await File.ReadAllTextAsync(box.At("files/ignore.tmp")) == "private");
+    Check(!(await Git("--git-dir", remote, "ls-tree", "-r", "--name-only", "gitdrive")).Contains("cache/a"));
+    var data = new byte[8192];
+    new Random(42).NextBytes(data);
+    await File.WriteAllBytesAsync(box.At("files/doc.txt"), data);
+    Guid id;
+    try { await second.Engine.SyncAsync(); throw new Exception("Missing overwrite guard"); }
+    catch (ReviewRequiredException ex) { id = ex.Review.Id; Check(ex.Message.Contains("random")); }
+    File.Delete(box.At("files/doc.txt"));
+    await Throws<ReviewRequiredException>(() => second.Engine.SyncAsync(approval: id));
+    Check(await Git("--git-dir", remote, "show", "gitdrive:doc.txt") == "safe");
+    await Approve(second);
+    Check(await Git("--git-dir", remote, "show", "gitdrive:ignore.tmp") == "published");
+}
+
 static async Task TestGitSync()
 {
     using var box = new TestDirectory();
@@ -664,12 +705,12 @@ static async Task TestGitSync()
     await b.Engine.SyncAsync();
     Check(await File.ReadAllTextAsync(box.At("b-visible/notes.txt")) == "version one");
     File.Move(box.At("b-visible/nested/Über こんにちは.txt"), box.At("b-visible/renamed.txt"));
-    await b.Engine.SyncAsync();
-    await a.Engine.SyncAsync();
+    await Approve(b);
+    await Approve(a);
     Check(File.Exists(box.At("a-visible/renamed.txt")) && !File.Exists(box.At("a-visible/nested/Über こんにちは.txt")));
     File.Delete(box.At("a-visible/renamed.txt"));
-    await a.Engine.SyncAsync();
-    await b.Engine.SyncAsync();
+    await Approve(a);
+    await Approve(b);
     Check(!File.Exists(box.At("b-visible/renamed.txt")));
     using (var large = File.Create(box.At("a-visible/huge.bin"))) large.SetLength(80_000_001);
     await a.Engine.SyncAsync();
@@ -677,8 +718,8 @@ static async Task TestGitSync()
     Check(new FileInfo(box.At("b-visible/huge.bin")).Length == 80_000_001);
     Check(Directory.GetFiles(box.At("b-visible"), "*.bin").Length == 1, "Only the original large file should be visible");
     File.Delete(box.At("b-visible/huge.bin"));
-    await b.Engine.SyncAsync();
-    await a.Engine.SyncAsync();
+    await Approve(b);
+    await Approve(a);
     Check(!File.Exists(box.At("a-visible/huge.bin")));
     await File.WriteAllTextAsync(box.At("a-visible/notes.txt"), "device a");
     await File.WriteAllTextAsync(box.At("b-visible/notes.txt"), "device b");

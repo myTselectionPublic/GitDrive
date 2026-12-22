@@ -60,3 +60,9 @@ Keep the tray app in the logged-in user session. Use opt-in, removable, per-prof
 ## ADR 037 · Codeberg
 
 Use [Forgejo’s preconfigured GCM integration](https://forgejo.org/docs/v17.0/user/authentication/oauth2-provider/) with the bundled helper and a narrow API adapter. Browser access can be broad. Show the [private usage guidance](https://docs.codeberg.org/getting-started/faq/) before creation. Keep SSH available for existing repositories.
+
+
+## GitDrive 1.5.0
+
+- Pause sync for review before mass deletions, high-entropy overwrites, widespread extension changes or large batches. Require fresh approval when files change.
+- Add per-profile thresholds and two-way exclusions. Existing excluded files stay in place.

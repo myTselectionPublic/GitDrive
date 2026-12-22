@@ -13,6 +13,7 @@
         <StackPanel Grid.Row="1" Margin="0,45,0,0">
           <Border Background="#24415F" CornerRadius="7" Padding="14,12"><TextBlock Text="◉   Overview" Foreground="White" FontWeight="SemiBold" /></Border>
           <Button Content="↗   Open GitDrive folder" Click="OpenFolder_Click" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,18" />
+          <Button x:Name="SafetyButton" Content="✓   Sync safety" Click="Safety_Click" HorizontalContentAlignment="Left" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />
           <Button Content="⚙   Repository tools" Click="RepositoryTools_Click" Background="Transparent" Foreground="#C3D2E3" Padding="0,10" />
         </StackPanel>
         <StackPanel Grid.Row="3">

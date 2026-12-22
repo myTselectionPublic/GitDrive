@@ -182,3 +182,8 @@ the 80,000,000-byte / 50,000,000-byte boundaries remain unchanged.
 
 
 Application 1.4.0 adds Windows startup, optional portable profile selection and Codeberg. All three are outside the storage protocol. Keep v2 and the existing file thresholds unchanged.
+
+
+## GitDrive 1.5.0
+
+Storage protocol v2 stays unchanged. All new settings, review state and recovery workspaces remain private to the profile. The 80 MB threshold and 50 MB part cap remain unchanged.

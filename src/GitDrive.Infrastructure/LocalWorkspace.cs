@@ -5,9 +5,11 @@ namespace GitDrive.Infrastructure;
 
 public sealed class LocalWorkspace : IWorkspace
 {
+    private readonly SyncFilter? filter;
     public string Root { get; }
-    public LocalWorkspace(string root, bool createIfMissing = false)
+    public LocalWorkspace(string root, bool createIfMissing = false, SyncFilter? filter = null)
     {
+        this.filter = filter;
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         SafeFileSystem.RejectReparsePoints(Root);
         if (!Directory.Exists(Root))
@@ -34,6 +36,7 @@ public sealed class LocalWorkspace : IWorkspace
                 if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException($"Unsupported link or placeholder: {path}");
                 if ((attributes & FileAttributes.Directory) == 0 && Path.GetFileName(path).StartsWith(PathRules.TemporaryPrefix, StringComparison.OrdinalIgnoreCase)) continue;
                 var relative = Path.GetRelativePath(Root, path).Replace('\\', '/');
+                if (filter?.Excludes(relative) == true) continue;
                 PathRules.Validate(relative);
                 if ((attributes & FileAttributes.Directory) != 0) directories.Push(path);
                 else result.Add(relative, await Hashing.FileAsync(path, cancellationToken));

@@ -11,6 +11,8 @@ public sealed class SyncWorker : IAsyncDisposable
     private readonly SemaphoreSlim wake = new(0, 1);
     private readonly CancellationTokenSource stop = new();
     private Task? loop;
+    private TaskCompletionSource<Guid?>? decision;
+    public void Review(Guid? approval) => Volatile.Read(ref decision)?.TrySetResult(approval);
     public event Action<SyncStatus>? StatusChanged;
 
     public SyncWorker(SyncEngine engine, string root, TimeSpan interval)
@@ -40,6 +42,7 @@ public sealed class SyncWorker : IAsyncDisposable
     private async Task RunAsync()
     {
         var failures = 0;
+        Guid? approval = null;
         try
         {
             while (!stop.IsCancellationRequested)
@@ -47,11 +50,22 @@ public sealed class SyncWorker : IAsyncDisposable
                 StatusChanged?.Invoke(new("Synchronizing…"));
                 try
                 {
-                    var result = await engine.SyncAsync(stop.Token);
+                    var once = approval;
+                    approval = null;
+                    var result = await engine.SyncAsync(stop.Token, once);
                     failures = 0;
                     StatusChanged?.Invoke(new(result.Conflicts > 0 ? $"Synced · {result.Conflicts} conflict(s) preserved" : "Everything is up to date", Result: result));
                 }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                catch (ReviewRequiredException exception)
+                {
+                    var wait = new TaskCompletionSource<Guid?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    Volatile.Write(ref decision, wait);
+                    StatusChanged?.Invoke(new(exception.Message, true, Review: exception.Review));
+                    approval = await wait.Task.WaitAsync(stop.Token);
+                    Volatile.Write(ref decision, null);
+                    continue;
+                }
                 catch (Exception exception)
                 {
                     failures = Math.Min(failures + 1, 6);

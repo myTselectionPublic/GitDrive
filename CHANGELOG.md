@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.5.0
+
+- Pause sync for review before mass deletions, high-entropy overwrites, widespread extension changes or large batches. Require fresh approval when files change.
+- Add per-profile thresholds and two-way exclusions. Existing excluded files stay in place.
+
 ## 1.4.0
 
 - Add optional per-profile Windows sign-in startup in the tray using a removable user shortcut. Keep the installation-free ZIP and allow an optional portable.txt profile beside the executable.

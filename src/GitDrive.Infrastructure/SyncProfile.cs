@@ -5,10 +5,11 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null)
 {
     public void Validate(string dataDirectory)
     {
+        Safety?.Patterns();
         var httpsOrSsh = Uri.TryCreate(RemoteUrl, UriKind.Absolute, out var uri) &&
             uri.Scheme is "https" or "ssh" && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) &&
             (uri.Scheme == "ssh" ? !Uri.UnescapeDataString(uri.UserInfo).Contains(':') : string.IsNullOrEmpty(uri.UserInfo));
@@ -51,11 +52,13 @@ public sealed class SyncSession : IDisposable
         {
             ProfileIdentity.Bind(profile, dataDirectory);
             var repositoryRoot = Path.Combine(dataDirectory, "repository");
-            var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")));
+            var options = profile.Safety ?? new SafetyOptions();
+            var filter = new SyncFilter(options);
+            var workspace = new LocalWorkspace(profile.Folder, createIfMissing: !File.Exists(Path.Combine(dataDirectory, "baseline.json")), filter: filter);
             var content = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging"));
             var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider);
             Engine = new(repository, content, workspace,
-                new JsonSyncState(Path.Combine(dataDirectory, "baseline.json")));
+                new JsonSyncState(Path.Combine(dataDirectory, "baseline.json")), filter, new SyncSafety(options, profile.Folder, dataDirectory));
         }
         catch { lease.Dispose(); throw; }
     }

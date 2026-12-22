@@ -33,6 +33,7 @@ Interpret `max` as macOS. Initial architecture and prototype decisions below are
 | R19 | Bundle Git and both provider CLIs so users need no separate installations | Publish the self-contained Windows app with pinned MinGit/GCM/SSH, gh and glab under tools/, preserve notices/source references, verify archive SHA-256 before extraction and generate a complete portable ZIP. Resolve bundled binaries directly and use a child-only PATH for nested commands/helpers. Published builds require the bundle; development builds may use PATH. Verify relocation, missing-tool rejection and operation with no system tools on PATH |
 | R20 | Start at boot and keep GitDrive portable | Interpret boot as interactive Windows sign-in. Offer an unchecked per-profile startup option using an owned user Startup shortcut with --background and quoted --data-dir. Remove it on opt-out. Support portable.txt beside the executable and prefer explicit profile paths. Never package personal state. |
 | R21 | Support Codeberg | Support existing URLs and personal codeberg.org repository creation with Forgejo GCM OAuth, usage guidance, private default, verified account/owner/URL/visibility and automatic connection. Keep other provider and URL paths. |
+| R22 | Release 1.5.0, safety and exclusions | Implement configurable deletion, suspicious overwrite, extension and volume reviews, durable pause and one-shot approval. Preserve excluded copies on both sides. Retain portable deployment. |
 
 ## Rebuild prompt
 

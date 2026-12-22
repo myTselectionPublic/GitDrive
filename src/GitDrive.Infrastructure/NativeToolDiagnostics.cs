@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using GitDrive.Application;
 
 namespace GitDrive.Infrastructure;
 
@@ -41,8 +42,11 @@ public static class NativeToolDiagnostics
         await a.Engine.SyncAsync(cancellationToken);
         if (await File.ReadAllTextAsync(Path.Combine(root, "a-files", "probe.txt"), cancellationToken) != "remote update") throw new IOException("Bundled Git update failed.");
         File.Delete(Path.Combine(root, "a-files", "probe.txt"));
-        await a.Engine.SyncAsync(cancellationToken);
-        await b.Engine.SyncAsync(cancellationToken);
+        foreach (var device in new[] { a, b })
+        {
+            try { await device.Engine.SyncAsync(cancellationToken); throw new IOException("Missing safety review."); }
+            catch (ReviewRequiredException ex) { await device.Engine.SyncAsync(cancellationToken, ex.Review.Id); }
+        }
         if (File.Exists(Path.Combine(root, "b-files", "probe.txt"))) throw new IOException("Bundled Git deletion failed.");
         return new(true, true, tools, manager.Trim(), true, true, true);
     }

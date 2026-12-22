@@ -32,6 +32,8 @@ public partial class MainWindow : Window
     private RepositorySetupWindow? setupDialog;
     private Task? onboarding;
     private string? credentialProvider;
+    private SafetyOptions safety = new();
+    private SafetyReview? review;
 
     public MainWindow(string dataDirectory, bool noStart, string? smokeOutput)
     {
@@ -68,6 +70,14 @@ public partial class MainWindow : Window
                 using (var stream = File.Create(smokeOutput)) encoder.Save(stream);
                 using (var trayBitmap = trayIcon.ToBitmap())
                     trayBitmap.Save(Path.Combine(Path.GetDirectoryName(smokeOutput)!, "tray-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
+                foreach (var sampleReview in new SafetyReview?[] { null, new(Guid.NewGuid(), "All synced files would be removed.", ["Delete from branch   example.txt"]) })
+                {
+                    var screen = new SafetyWindow(safety, sampleReview) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000 };
+                    screen.Show();
+                    screen.UpdateLayout();
+                    SaveVisual((FrameworkElement)screen.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, sampleReview is null ? "safety.png" : "review.png"));
+                    screen.Close();
+                }
                 RepositoryTools.IsExpanded = true;
                 RepositoryTools.BringIntoView();
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -127,6 +137,7 @@ public partial class MainWindow : Window
                 var path = Path.Combine(dataDirectory, "settings.json");
                 if (!File.Exists(path)) return;
                 saved = await JsonFiles.ReadAsync<SyncProfile>(path);
+                safety = saved.Safety ?? new();
                 credentialProvider = saved.CredentialProvider;
                 RemoteBox.Text = saved.RemoteUrl;
                 BranchBox.Text = saved.Branch;
@@ -182,13 +193,29 @@ public partial class MainWindow : Window
         try
         {
             if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-            var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider);
+            var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider, safety);
             profile.Validate(dataDirectory);
             session = new SyncSession(profile, dataDirectory);
             await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile);
             saved = profile;
             worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval));
-            worker.StatusChanged += status => Dispatcher.BeginInvoke(() => ShowStatus(status));
+            var active = worker;
+            worker.StatusChanged += status => Dispatcher.BeginInvoke(() =>
+            {
+                if (active != worker) return;
+                review = status.Review;
+                SafetyButton.Content = review is null ? "✓   Sync safety" : "⚠   Review changes";
+                SyncButton.Content = review is null ? "Sync now" : "Review changes";
+                ShowStatus(status);
+                if (review is null) return;
+                StatusText.Text = "Paused for review";
+                SummaryText.Text = $"{review.Changes.Length} pending changes. Review before syncing.";
+                if (tray is not null)
+                {
+                    tray.Text = "GitDrive · Paused for review";
+                    tray.ShowBalloonTip(5000, "GitDrive paused", "Open GitDrive to review unusual changes.", Forms.ToolTipIcon.Warning);
+                }
+            });
             worker.Start();
             IntervalBox.IsEnabled = false;
             LockIdentity();
@@ -198,7 +225,10 @@ public partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            session?.Dispose();
+            review = null;
+        SafetyButton.Content = "✓   Sync safety";
+        SyncButton.Content = "Sync now";
+        session?.Dispose();
             session = null;
             StartButton.IsEnabled = true;
             ShowStatus(new(exception.Message, true));
@@ -252,7 +282,7 @@ public partial class MainWindow : Window
     private SyncProfile ReadProfile()
     {
         if (!int.TryParse(IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
-        var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider);
+        var profile = new SyncProfile(RemoteBox.Text.Trim(), BranchBox.Text.Trim(), FolderBox.Text.Trim(), interval, GitUsernameBox.Text.Trim(), credentialProvider, safety);
         profile.Validate(dataDirectory);
         return profile;
     }
@@ -296,7 +326,7 @@ public partial class MainWindow : Window
             setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(profileDirectory)), folder, separate, ValidateFolder, lifetime.Token) { Owner = this };
             if (setupDialog.ShowDialog() != true || setupDialog.Created is null) return;
             created = setupDialog.Created;
-            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", setupDialog.Folder, GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider);
+            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", setupDialog.Folder, GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety);
             profile.Validate(profileDirectory);
             // Persist a confirmed creation even if Quit was requested after the provider accepted it.
             await JsonFiles.WriteAsync(Path.Combine(profileDirectory, "settings.json"), profile, CancellationToken.None);
@@ -509,6 +539,9 @@ public partial class MainWindow : Window
             await worker.DisposeAsync();
             worker = null;
         }
+        review = null;
+        SafetyButton.Content = "✓   Sync safety";
+        SyncButton.Content = "Sync now";
         session?.Dispose();
         session = null;
         SyncButton.IsEnabled = false;
@@ -535,7 +568,38 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose your GitDrive folder", Multiselect = false };
         if (dialog.ShowDialog(this) == true) FolderBox.Text = dialog.FolderName;
     }
-    private void Sync_Click(object sender, RoutedEventArgs e) => worker?.RequestSync();
+    private void Sync_Click(object sender, RoutedEventArgs e)
+    {
+        if (review is not null) Safety_Click(sender, e);
+        else worker?.RequestSync();
+    }
+
+    private async void Safety_Click(object sender, RoutedEventArgs e)
+    {
+        if (changing || exiting) return;
+        var pending = review;
+        var dialog = new SafetyWindow(safety, pending) { Owner = this };
+        if (dialog.ShowDialog() != true || exiting) return;
+        if (pending is not null) { worker?.Review(dialog.Approval); return; }
+        var resume = worker is not null;
+        BeginMaintenance();
+        try
+        {
+            await StopAsync();
+            var options = dialog.Options!;
+            if (saved is not null)
+            {
+                var updated = saved with { Safety = options };
+                await JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), updated, lifetime.Token);
+                saved = updated;
+            }
+            safety = options;
+            ShowStatus(new(saved is null ? "Safety settings ready for connection" : "Safety settings saved"));
+        }
+        catch (Exception ex) { ShowStatus(new(ex.Message, true)); return; }
+        finally { EndMaintenance(); }
+        if (resume && !exiting) await StartAsync();
+    }
     private void OpenFolder_Click(object sender, RoutedEventArgs e) => OpenFolder();
     private void OpenFolder()
     {

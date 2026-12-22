@@ -9,6 +9,11 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.5.0
+
+- Release build passed without warnings or errors. All 28 tests passed. Isolated checks covered high-entropy overwrites, invalidation of approval after local changes, bidirectional deletion holds, managed empty snapshots, exclusion of a directory and preserving divergent excluded files.
+- Published the Windows ZIP and passed relocated bundle tests including full deletion review on both devices, smoke renders, portable selection and missing-tools rejection. No live accounts used. Safety detection is heuristic. Adversarial behavior, very large workloads and interrupted reviews need broader validation.
+
 ## Version 1.4.0
 
 - All 27 checks in scripts/test.ps1 passed, including three-provider account and visibility guards, scoped native helpers and a simulated Codeberg HTTP transport covering expired credentials, redirects, failures and single-attempt creation.
