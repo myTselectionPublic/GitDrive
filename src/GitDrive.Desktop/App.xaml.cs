@@ -15,6 +15,7 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Appearance.Apply(new DashboardSettings(Theme: "Light"));
         try
         {
             var verifyIndex = Array.IndexOf(e.Args, "--verify-tools");

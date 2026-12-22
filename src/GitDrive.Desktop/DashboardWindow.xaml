@@ -1,0 +1,109 @@
+<Window x:Class="GitDrive.Desktop.DashboardWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="GitDrive · All profiles" Icon="Assets/GitDrive.ico" Width="1080" Height="750" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterScreen" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="{DynamicResource Text14}">
+ <Window.Resources>
+  <Style TargetType="TabItem" BasedOn="{StaticResource SectionTab}"><Setter Property="Padding" Value="20,10"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  <Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0,3"/></Style>
+ </Window.Resources>
+ <DockPanel Background="{DynamicResource CanvasBrush}">
+  <Border DockPanel.Dock="Top" Background="#142B46" Padding="24,16">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Content="Manage profiles" Foreground="White" Background="#294765" Click="Manage_Click"/>
+    <Image Source="Assets/GitDrive.png" Width="38" Height="38"/>
+    <StackPanel Margin="12,0"><TextBlock Text="All profiles" Foreground="White" FontSize="{DynamicResource Text21}" FontWeight="SemiBold"/><TextBlock x:Name="Summary" Foreground="#C3D7EE"/></StackPanel>
+   </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Bottom" Background="{DynamicResource Paper}" Padding="24,10"><TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Text="Select a profile to manage its connection and sync options."/></Border>
+  <WrapPanel DockPanel.Dock="Top" Margin="22,16,16,8">
+   <Button x:Name="AllSync" Content="_Sync all" Background="#286FE3" Foreground="White" Click="SyncAll_Click" Margin="0,0,6,6"/>
+   <Button Content="Pause all" Click="Pause_Click" Margin="0,0,6,6"/>
+   <Button Content="Resume all" Click="Resume_Click" Margin="0,0,14,6"/>
+   <TextBox x:Name="Minutes" Text="30" Width="58" ToolTip="Pause duration in minutes" AutomationProperties.Name="Pause minutes" Margin="0,0,6,6"/>
+   <Button Content="Pause (min)" Click="Timed_Click" Margin="0,0,14,6"/>
+   <Button Content="Open folders…" Click="Folders_Click" Margin="0,0,6,6"/>
+   <CheckBox x:Name="Compact" Content="Compact" VerticalAlignment="Center" Margin="8,0" Click="Compact_Click"/>
+  </WrapPanel>
+  <TabControl x:Name="Pages" Margin="22,0,22,18" Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
+   <TabItem Header="_Overview" FontWeight="Normal">
+    <DockPanel>
+     <Border x:Name="Metrics" DockPanel.Dock="Top" Background="{DynamicResource Tint}" CornerRadius="9" Padding="18,12" Margin="0,0,0,10">
+      <UniformGrid Columns="3" TextElement.Foreground="{DynamicResource Ink}">
+       <StackPanel><TextBlock Text="Planned uploads" Foreground="{DynamicResource Subtle}"/><TextBlock x:Name="Uploads" FontWeight="SemiBold" FontSize="{DynamicResource Text21}"/></StackPanel>
+       <StackPanel><TextBlock Text="Planned downloads" Foreground="{DynamicResource Subtle}"/><TextBlock x:Name="Downloads" FontWeight="SemiBold" FontSize="{DynamicResource Text21}"/></StackPanel>
+       <StackPanel><TextBlock Text="Combined speed" Foreground="{DynamicResource Subtle}"/><TextBlock x:Name="Rate" FontWeight="SemiBold" FontSize="{DynamicResource Text21}"/></StackPanel>
+      </UniformGrid>
+     </Border>
+     <ListBox x:Name="Cards" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Profiles">
+      <ListBox.ItemTemplate><DataTemplate>
+       <Border Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="16,12">
+        <StackPanel>
+         <DockPanel><TextBlock Text="{Binding State}" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{DynamicResource Link}" MaxWidth="360" TextTrimming="CharacterEllipsis" ToolTip="{Binding State}"/>
+          <StackPanel Orientation="Horizontal"><Ellipse Width="11" Height="11" Fill="{Binding Color}" Margin="0,0,10,0"/><TextBlock Text="{Binding Name}" FontSize="{DynamicResource Text18}" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/></StackPanel>
+         </DockPanel>
+         <StackPanel Visibility="{Binding Expanded}">
+          <TextBlock Text="{Binding Description}" Foreground="{DynamicResource Muted}" Margin="0,4" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"/>
+          <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+          <ProgressBar Value="{Binding Percent, Mode=OneWay}" Visibility="{Binding Working}" IsIndeterminate="{Binding Unknown}" Height="5" Margin="0,6,0,0" Foreground="#286FE3"/>
+         </StackPanel>
+         <WrapPanel Margin="0,9,0,0">
+          <Button Content="Show" Tag="Show" Padding="14,6" Click="Action_Click"/>
+          <Button Content="Folder" Tag="Folder" IsEnabled="{Binding Connected}" Padding="14,6" Margin="6,0" Click="Action_Click"/>
+          <Button Content="Repository" Tag="Repo" IsEnabled="{Binding Connected}" Padding="14,6" Click="Action_Click"/>
+          <Button Content="Sync now" Tag="Sync" IsEnabled="{Binding CanSync}" Padding="14,6" Margin="6,0" Click="Action_Click"/>
+          <Button Content="{Binding Toggle}" Tag="Pause" IsEnabled="{Binding CanToggle}" Padding="14,6" Click="Action_Click"/>
+          <Button Content="Options" Tag="Options" Padding="14,6" Margin="6,0" Click="Action_Click"/>
+         </WrapPanel>
+        </StackPanel>
+       </Border>
+      </DataTemplate></ListBox.ItemTemplate>
+     </ListBox>
+    </DockPanel>
+   </TabItem>
+   <TabItem Header="_Activity" FontWeight="Normal" x:Name="ActivityTab">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Top">
+      <WrapPanel Margin="0,0,0,8">
+       <ComboBox x:Name="ByProfile" Width="174" AutomationProperties.Name="Profile" SelectionChanged="Filter_Changed"/>
+       <ComboBox x:Name="ByKind" Width="166" Margin="8,0" AutomationProperties.Name="Event kind" SelectionChanged="Filter_Changed"/>
+       <DatePicker x:Name="ByDay" Width="148" SelectedDateChanged="Filter_Changed" ToolTip="Local date"/>
+       <Button Content="Reset" Click="Reset_Click" Margin="8,0"/>
+      </WrapPanel>
+      <TextBox x:Name="Query" TextChanged="Search_Changed" ToolTip="Search by filename, profile or event" AutomationProperties.Name="Search by filename, profile or event"/>
+      <TextBlock Text="File names are available for this session only. Exports omit names, paths and raw errors." Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,7"/>
+     </StackPanel>
+     <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+      <Button Content="Show file" Click="Reveal_Click"/><Button Content="Open folder" Click="Folder_Click" Margin="6,0"/>
+      <Button Content="Retry sync" Click="Retry_Click"/>
+      <Button Content="Copy latest error" Click="Copy_Click" Margin="6,0"/>
+      <Button Content="Export filtered…" Click="Export_Click"/>
+     </WrapPanel>
+     <ListBox x:Name="Events" AutomationProperties.Name="Filtered activity" FontFamily="Consolas" BorderThickness="0" Background="{DynamicResource Paper}" Padding="10"/>
+    </DockPanel>
+   </TabItem>
+   <TabItem Header="_Preferences" FontWeight="Normal">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel TextElement.Foreground="{DynamicResource Ink}" Margin="12" MaxWidth="760" HorizontalAlignment="Left">
+      <TextBlock Text="Appearance" FontWeight="SemiBold" FontSize="{DynamicResource Text19}"/>
+      <WrapPanel Margin="0,10,0,18">
+       <ComboBox x:Name="Theme" Width="130" AutomationProperties.Name="Theme"/>
+       <TextBlock Text="Text scale" VerticalAlignment="Center" Margin="16,0,8,0"/>
+       <ComboBox x:Name="Scale" Width="86" AutomationProperties.Name="Scale percentage"/>
+       <TextBlock Text="%" VerticalAlignment="Center" Margin="4,0"/>
+      </WrapPanel>
+      <TextBlock Text="Tray notifications" FontWeight="SemiBold" FontSize="{DynamicResource Text19}"/>
+      <TextBlock Text="Repeated alerts of the same kind are limited to one per profile every five minutes." TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,5,0,12"/>
+      <UniformGrid x:Name="Alerts" Columns="2"/>
+      <WrapPanel Margin="0,12">
+       <TextBlock Text="Quiet hours" VerticalAlignment="Center"/><TextBox x:Name="From" Width="88" Margin="8,0" AutomationProperties.Name="Quiet start"/>
+       <TextBlock Text="to" VerticalAlignment="Center"/><TextBox x:Name="Until" Width="88" Margin="8,0" AutomationProperties.Name="Quiet end"/>
+       <TextBlock Text="HH:mm · leave both blank for no limit" VerticalAlignment="Center"/>
+      </WrapPanel>
+      <WrapPanel><Button Content="Save preferences" Click="Save_Click" Background="#286FE3" Foreground="White"/>
+       <Button Content="Check for updates" Click="Check_Click" Margin="8,0"/>
+       <Button Content="GitHub releases ↗" Click="Releases_Click"/>
+      </WrapPanel>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+  </TabControl>
+ </DockPanel>
+</Window>

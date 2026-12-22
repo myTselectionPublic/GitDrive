@@ -1,29 +1,29 @@
-<local:InspectionPage xmlns:local="clr-namespace:GitDrive.Desktop" x:Class="GitDrive.Desktop.RecoveryPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<local:InspectionPage Foreground="{DynamicResource Ink}" xmlns:local="clr-namespace:GitDrive.Desktop" x:Class="GitDrive.Desktop.RecoveryPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <local:InspectionPage.Resources>
   <DataTemplate x:Key="SnapshotRow">
    <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <TextBlock Text="{Binding Timestamp}" VerticalAlignment="Center"/>
-    <TextBlock Grid.Column="1" Text="{Binding ShortId}" FontFamily="Consolas" Foreground="#2059AD" VerticalAlignment="Center" ToolTip="{Binding Source.Id}"/>
+    <TextBlock Grid.Column="1" Text="{Binding ShortId}" FontFamily="Consolas" Foreground="{DynamicResource Link}" VerticalAlignment="Center" ToolTip="{Binding Source.Id}"/>
     <TextBlock Grid.Column="2" ToolTip="{Binding Source.Author}" Text="{Binding Subject}" TextWrapping="Wrap" VerticalAlignment="Center"/>
    </Grid>
   </DataTemplate>
  </local:InspectionPage.Resources>
- <Grid Background="#F4F7FB">
+ <Grid Background="{DynamicResource CanvasBrush}">
  <DockPanel Margin="26">
   <StackPanel DockPanel.Dock="Top">
-   <TextBlock Text="History and recovery" FontSize="26" FontWeight="SemiBold"/>
-   <TextBlock x:Name="Context" Foreground="{StaticResource Muted}" Margin="0,6,0,15" TextTrimming="CharacterEllipsis"/>
+   <TextBlock Text="History and recovery" FontSize="{DynamicResource Text26}" FontWeight="SemiBold"/>
+   <TextBlock x:Name="Context" Foreground="{DynamicResource Muted}" Margin="0,6,0,15" TextTrimming="CharacterEllipsis"/>
   </StackPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
    <Button x:Name="CloseButton" DockPanel.Dock="Right" Visibility="Collapsed" Content="Cancel and close" Click="Close_Click" Margin="14,0,0,0"/>
-   <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+   <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
   </DockPanel>
   <Grid>
    <DockPanel x:Name="Browser" MinHeight="460">
     <StackPanel DockPanel.Dock="Top">
      <StackPanel Orientation="Horizontal">
-      <Button Content="Snapshots" Click="Snapshots_Click" Background="#E5EFFF" Foreground="#2059AD"/>
+      <Button Content="Snapshots" Click="Snapshots_Click" Background="{DynamicResource Tint}" Foreground="{DynamicResource Link}"/>
       <Button Content="Recently deleted · 30 days" Click="Deleted_Click" Margin="8,0"/>
       <TextBlock Text="At or before" VerticalAlignment="Center" Margin="10,0,8,0"/>
       <DatePicker x:Name="Day" VerticalAlignment="Center" Width="138"/>
@@ -58,7 +58,7 @@
        <TextBlock x:Name="Counter" Margin="8,0" VerticalAlignment="Center"/>
        <Button Content="›" Click="Next_Click" ToolTip="Next page"/>
       </StackPanel>
-      <TextBlock x:Name="Heading" Text="Snapshots" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <TextBlock x:Name="Heading" Text="Snapshots" TextWrapping="Wrap" FontSize="{DynamicResource Text16}" FontWeight="SemiBold" VerticalAlignment="Center"/>
      </DockPanel>
     </StackPanel>
     <WrapPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
@@ -67,16 +67,16 @@
      <Button x:Name="Export" Content="Save a copy…" Click="Export_Click"/>
      <Button x:Name="Restore" Content="Review snapshot restore…" Click="Restore_Click" Margin="8,0" Background="#286FE3" Foreground="White"/>
     </WrapPanel>
-    <Grid x:Name="SnapshotHeader" DockPanel.Dock="Top" Background="#E5EFFF" Visibility="Collapsed">
+    <Grid x:Name="SnapshotHeader" DockPanel.Dock="Top" Background="{DynamicResource Tint}" Visibility="Collapsed">
      <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <Grid.Resources>
-      <Style TargetType="TextBlock"><Setter Property="Margin" Value="18,9,0,9"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#355376"/></Style>
+      <Style TargetType="TextBlock"><Setter Property="Margin" Value="18,9,0,9"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource Subtle}"/></Style>
      </Grid.Resources>
      <TextBlock Text="Snapshot (local time)"/>
      <TextBlock Grid.Column="1" Text="Commit"/>
      <TextBlock Grid.Column="2" Text="Git log"/>
     </Grid>
-    <ListBox x:Name="Rows" SelectionMode="Extended" HorizontalContentAlignment="Stretch" SelectionChanged="Row_Changed" Padding="8" BorderThickness="0" Background="White" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+    <ListBox x:Name="Rows" SelectionMode="Extended" HorizontalContentAlignment="Stretch" SelectionChanged="Row_Changed" Padding="8" BorderThickness="0" Background="{DynamicResource Paper}" ScrollViewer.HorizontalScrollBarVisibility="Auto">
      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="10,8"/></Style></ListBox.ItemContainerStyle>
     </ListBox>
    </DockPanel>

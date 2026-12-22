@@ -1,14 +1,14 @@
 <Window x:Class="GitDrive.Desktop.HistoryResetWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Remove GitDrive branch history" Icon="Assets/GitDrive.ico" Width="650" Height="640" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="#F4F7FB" Foreground="{StaticResource Ink}" FontFamily="Segoe UI" ShowInTaskbar="False">
-  <Grid Background="#F4F7FB">
+        Title="Remove GitDrive branch history" Icon="Assets/GitDrive.ico" Width="650" Height="640" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" ShowInTaskbar="False">
+  <Grid Background="{DynamicResource CanvasBrush}">
     <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="28,28,28,0">
       <StackPanel>
-    <TextBlock Text="Keep current files. Remove old versions." FontSize="22" FontWeight="SemiBold" />
-    <TextBlock Text="Review the prepared snapshot before replacing this branch's history with one commit. Pending local and remote changes follow the normal conflict-preservation rules." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,18" />
-    <Border Background="White" CornerRadius="8" Padding="16"><TextBlock x:Name="DetailsText" TextWrapping="Wrap" FontSize="13" LineHeight="22" /></Border>
-    <TextBlock Text="Only this storage branch is rewritten. Other branches and tags remain. Hosting caches, forks, other clones and local maintenance backups may retain old data. This does not guarantee permanent deletion or immediate quota reduction." TextWrapping="Wrap" Foreground="#8C4B36" Margin="0,16,0,10" />
-    <TextBlock Text="Future edits create new versions again. Reconnect other devices before syncing. If local or remote files change during this preview, the operation must be reviewed again." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,16" />
+    <TextBlock Text="Keep current files. Remove old versions." FontSize="{DynamicResource Text22}" FontWeight="SemiBold" />
+    <TextBlock Text="Review the prepared snapshot before replacing this branch's history with one commit. Pending local and remote changes follow the normal conflict-preservation rules." TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,8,0,18" />
+    <Border Background="{DynamicResource Paper}" CornerRadius="8" Padding="16"><TextBlock x:Name="DetailsText" TextWrapping="Wrap" FontSize="{DynamicResource Text13}" LineHeight="22" /></Border>
+    <TextBlock Text="Only this storage branch is rewritten. Other branches and tags remain. Hosting caches, forks, other clones and local maintenance backups may retain old data. This does not guarantee permanent deletion or immediate quota reduction." TextWrapping="Wrap" Foreground="{DynamicResource Warn}" Margin="0,16,0,10" />
+    <TextBlock Text="Future edits create new versions again. Reconnect other devices before syncing. If local or remote files change during this preview, the operation must be reviewed again." TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="0,0,0,16" />
       </StackPanel>
     </ScrollViewer>
     <StackPanel Grid.Row="1" Margin="28,12,28,24">

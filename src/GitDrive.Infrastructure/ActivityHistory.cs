@@ -3,11 +3,11 @@ using GitDrive.Application;
 namespace GitDrive.Infrastructure;
 
 // Persist typed events only. Provider output, file names and free text never enter the export.
-public enum SyncEventKind { Started, Completed, Conflict, Review, Offline, Failed, Paused, Resolved, Recovery, LowSpace, Locked }
-public sealed record ActivityEvent(DateTimeOffset Time, SyncEventKind Kind, int Files = 0, int Conflicts = 0)
+public enum SyncEventKind { Started, Completed, Conflict, Review, Offline, Failed, Paused, Resolved, Recovery, LowSpace, Locked, Budget, Disconnected, Reconnected, Authentication, Update }
+public sealed record ActivityEvent(DateTimeOffset Time, SyncEventKind Kind, int Files = 0, int Conflicts = 0, long Bytes = 0, double Seconds = 0)
 {
     public override string ToString() => $"{Time.LocalDateTime:yyyy-MM-dd HH:mm:ss}    {Kind}" +
-        (Kind is SyncEventKind.Completed or SyncEventKind.Conflict ? $"    {Files} files, {Conflicts} conflicts" : "");
+        (Kind is SyncEventKind.Completed or SyncEventKind.Conflict ? $"    {Files} files, {Conflicts} conflicts · {Bytes / 1e6:N2} MB · {Seconds:N1}s" : "");
 }
 
 public sealed class ActivityHistory(string directory)
@@ -28,7 +28,7 @@ public sealed class ActivityHistory(string directory)
 
     public void Append(SyncEventKind kind, SyncResult? result = null)
     {
-        entries.Insert(0, new(DateTimeOffset.UtcNow, kind, result?.Files ?? 0, result?.Conflicts ?? 0));
+        entries.Insert(0, new(DateTimeOffset.UtcNow, kind, result?.Files ?? 0, result?.Conflicts ?? 0, result?.LogicalBytes ?? 0, result?.Duration.TotalSeconds ?? 0));
         if (entries.Count > 1000) entries.RemoveRange(1000, entries.Count - 1000);
         SafeFileSystem.RejectReparsePoints(path);
         Directory.CreateDirectory(directory);

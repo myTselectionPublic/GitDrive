@@ -2,15 +2,41 @@
   <Application.Resources>
     <SolidColorBrush x:Key="Ink" Color="#172B43" />
     <SolidColorBrush x:Key="Muted" Color="#627489" />
+    <Style TargetType="ListBox">
+      <Setter Property="Background" Value="{DynamicResource Paper}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+    </Style>
+    <Style TargetType="CheckBox"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+    <Style TargetType="Expander"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Style>
+    <Style TargetType="TabControl">
+      <Setter Property="Background" Value="{DynamicResource Paper}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    </Style>
+    <Style x:Key="SectionTab" TargetType="TabItem">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="TabItem">
+          <Border x:Name="HeaderPlate" Background="{DynamicResource Tile}" Padding="{TemplateBinding Padding}" Margin="0,0,4,0" CornerRadius="7">
+            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HeaderPlate" Property="Opacity" Value="0.82"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="HeaderPlate" Property="Background" Value="#2059AD"/><Setter TargetName="HeaderPlate" Property="TextElement.Foreground" Value="White"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="TextBox">
-      <Setter Property="Padding" Value="12,10" /><Setter Property="BorderBrush" Value="#D9E2EC" />
-      <Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="#FAFCFE" />
-      <Setter Property="Foreground" Value="{StaticResource Ink}" /><Setter Property="FontSize" Value="14" />
+      <Setter Property="Padding" Value="12,10" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderThickness" Value="1" /><Setter Property="Background" Value="{DynamicResource Input}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" /><Setter Property="FontSize" Value="{DynamicResource Text14}" />
     </Style>
     <Style TargetType="Button">
-      <Setter Property="Padding" Value="18,10" /><Setter Property="FontSize" Value="14" />
-      <Setter Property="Cursor" Value="Hand" /><Setter Property="Background" Value="#EDF2F8" />
-      <Setter Property="Foreground" Value="{StaticResource Ink}" /><Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="18,10" /><Setter Property="FontSize" Value="{DynamicResource Text14}" />
+      <Setter Property="Cursor" Value="Hand" /><Setter Property="Background" Value="{DynamicResource Tile}" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink}" /><Setter Property="BorderThickness" Value="0" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}" />

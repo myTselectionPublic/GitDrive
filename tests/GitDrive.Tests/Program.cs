@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Portable dashboard preferences, alert quiet hours and nested pause gates", TestDashboard),
     ("Space reservations, provider sizes and quota thresholds", TestCapacity),
     ("History footprint, stale cleanup, disabling and private optimization", TestCacheReview),
     ("Concurrent history, offline reuse, comparison, selective restore and export", TestBrowser),
@@ -70,6 +71,35 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestDashboard()
+{
+    using var box = new TestDirectory();
+    var prefs = new DashboardSettings(Theme: "Dark", Scale: 110, QuietStart: "22:30", QuietEnd: "06:00");
+    Check(!prefs.Allows(Alert.Conflict, new TimeOnly(23, 45)) && !prefs.Allows(Alert.Conflict, new TimeOnly(4, 30)));
+    Check(prefs.Allows(Alert.Conflict, new TimeOnly(6, 0)) && !prefs.Allows(Alert.Completed, new TimeOnly(12, 0)));
+    var id = Guid.NewGuid();
+    var gate = new AlertGate();
+    var now = DateTimeOffset.Now.Date.AddHours(12);
+    Check(gate.TryShow(id, Alert.Conflict, prefs, now) && !gate.TryShow(id, Alert.Conflict, prefs, now.AddMinutes(2)));
+    Check(gate.TryShow(id, Alert.Conflict, prefs, now.AddMinutes(5)));
+    await JsonFiles.WriteAsync(box.At("dashboard.json"), prefs);
+    Check((await JsonFiles.ReadAsync<DashboardSettings>(box.At("dashboard.json"))).Validate().Theme == "Dark");
+    var remote = box.At("remote.git");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    using var s = Device(box, "a", remote);
+    await using var worker = new SyncWorker(s.Engine, box.At("a-visible"), TimeSpan.FromSeconds(60));
+    worker.PauseGroupUntil(DateTimeOffset.MaxValue);
+    await Throws<IOException>(() => worker.FinalPassAsync(default));
+    worker.PauseUntil(DateTimeOffset.UtcNow.AddMinutes(30));
+    worker.PauseGroupUntil(null);
+    await Throws<IOException>(() => worker.FinalPassAsync(default));
+    var history = new ActivityHistory(box.At("events"));
+    history.Append(SyncEventKind.Completed, new(1, 0, DateTimeOffset.Now)
+        { Duration = TimeSpan.FromSeconds(8), LogicalBytes = 100, Changes = [new("Upload", "private-name.txt", 100)] });
+    history.Load();
+    Check(history.Entries.Single().Bytes == 100 && !File.ReadAllText(box.At("events/activity.json")).Contains("private-name"));
+}
 
 static async Task TestCapacity()
 {

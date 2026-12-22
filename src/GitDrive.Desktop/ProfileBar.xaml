@@ -1,14 +1,14 @@
-<UserControl x:Class="GitDrive.Desktop.ProfileBar" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl Foreground="{DynamicResource Ink}" x:Class="GitDrive.Desktop.ProfileBar" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <UserControl.Resources>
     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Margin" Value="6,0,0,0"/><Setter Property="Padding" Value="11,8"/>
     </Style>
   </UserControl.Resources>
-  <Border Background="White" CornerRadius="10" Padding="16,12" Margin="0,0,0,10">
+  <Border Background="{DynamicResource Paper}" CornerRadius="10" Padding="16,12" Margin="0,0,0,10">
     <StackPanel>
       <DockPanel>
-        <TextBlock DockPanel.Dock="Right" x:Name="State" VerticalAlignment="Center" Foreground="#2059AD" FontWeight="SemiBold"/>
-        <TextBlock Text="Profile" FontWeight="SemiBold" FontSize="18"/>
+        <TextBlock DockPanel.Dock="Right" x:Name="State" VerticalAlignment="Center" Foreground="{DynamicResource Link}" FontWeight="SemiBold"/>
+        <TextBlock Text="Profile" FontWeight="SemiBold" FontSize="{DynamicResource Text18}"/>
       </DockPanel>
       <DockPanel Margin="0,8,0,10">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -32,8 +32,8 @@
                       </Style.Triggers>
                     </Style>
                   </StackPanel.Style>
-                  <TextBlock Text="{Binding Detail}" FontSize="12"/>
-                  <TextBlock Text="{Binding Folder}" ToolTip="{Binding Folder}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding Detail}" FontSize="{DynamicResource Text12}"/>
+                  <TextBlock Text="{Binding Folder}" ToolTip="{Binding Folder}" FontSize="{DynamicResource Text12}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </StackPanel>
             </DataTemplate>

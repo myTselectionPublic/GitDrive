@@ -9,6 +9,17 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.19.0
+
+- Release build passed with zero warnings. All 54 isolated checks passed using scripts/test.ps1. The new checks cover independent group and individual holds, overnight quiet hours, deduplication, preference round trips and omission of file names from saved events. Final desktop smoke checks after the UI refinements produced 39 renders and verified two stopped profiles, tray menus, group pause and resume, and session filename search. Reviewed synthetic light and dark dashboard views, filtered activity, scaled preferences and dark storage.
+- Still unverified on physical removable drives and mixed-DPI displays, fresh Windows installations, live provider accounts, the public release endpoint and interactive installer upgrades. Manual keyboard, notification delivery, clipboard and Explorer checks remain. No live storage remote was used.
+- Verified both the standalone ZIP and extracted PortableApps installer after relocation with restricted PATH, bundled tool versions, local Git synchronization, incomplete tool rejection and desktop smoke rendering.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-1.19.0-win-x64.zip | 5CFA72BBD8AB257662F996D3817537DFEF0674C53149E3488C2837BE5D446F68 |
+| GitDrivePortable_1.19.0_English.paf.exe | 03D813FFC1D4FBBC97D630EC25B05FF7AD0FDAD849F9FADC1D25DB0036D30549 |
+
 ## Version 1.18.0
 
 - Release build passed with zero warnings. All 53 isolated checks passed using scripts/test.ps1. Covered provider size parsing, budget thresholds, competing reservations, cache footprint, stale cleanup previews, disabled history and local repacking. Updated an obsolete quota assertion after the first run and verified that unrelated errors retain their details. Inspected the synthetic Capacity screen.

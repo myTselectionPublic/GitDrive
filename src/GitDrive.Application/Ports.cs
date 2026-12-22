@@ -38,5 +38,10 @@ public interface ISyncState
     Task SaveAsync(Manifest manifest, CancellationToken cancellationToken);
 }
 
-public sealed record SyncResult(int Files, int Conflicts, DateTimeOffset CompletedAt);
+public sealed record SyncResult(int Files, int Conflicts, DateTimeOffset CompletedAt)
+{
+    public TimeSpan Duration { get; init; }
+    public long LogicalBytes { get; init; }
+    public PendingChange[] Changes { get; init; } = [];
+}
 public sealed record SyncStatus(string Message, bool IsError = false, SyncResult? Result = null, SafetyReview? Review = null, DateTimeOffset? RetryAt = null, bool Offline = false, string? Category = null);

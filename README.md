@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 1.18.0 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 1.19.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
@@ -10,6 +10,8 @@ Save a file in Explorer and GitDrive commits and pushes the change. Edit it on a
 [![GitDrive showing the sync status and connection for a sample Windows folder](site/assets/overview.png)](site/assets/overview.png)
 
 ## Choose a Windows x64 download
+
+The links below point to the published 1.17.0 packages. To try the 1.19.0 preview from this checkout, [build from source](#build-from-source).
 
 | Package | How to run |
 | --- | --- |
@@ -41,6 +43,12 @@ Open **Options → Sync & backup** for each profile. Two-way sync is the default
 Choose automatic, interval or manual runs. Select folders, include patterns and preview changes before approval. [Read the mode guide](docs/GUIDE.md#sync-and-backup)
 
 [![Scheduled backup with a second folder and preview enabled](site/assets/sync-options.png)](site/assets/sync-options.png)
+
+## All profiles
+
+Open **All profiles** from a profile window or the tray to check transfers, pause or sync the group, filter recent events and adjust themes and notifications. [Dashboard guide](docs/GUIDE.md#all-profiles-activity-and-appearance) · [Dark view](site/assets/dashboard-dark.png)
+
+![GitDrive dashboard with Personal and Work profiles](site/assets/dashboard.png)
 
 ## Storage and repository health
 
@@ -106,10 +114,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v1.18.0/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v1.19.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v1.18.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v1.19.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.18.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.18.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.19.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.19.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -12,7 +12,7 @@ Earlier hashed-only repositories and baselines remain unsupported. Use a current
 
 ### PortableApps
 
-In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.18.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
+In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.19.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
 
 | Inside GitDrivePortable | Contents |
 | --- | --- |
@@ -31,7 +31,7 @@ To build, install [PortableApps.com Installer](https://portableapps.com/apps/dev
 
     .\scripts\publish-portableapps.ps1 -InstallerDirectory C:\BuildTools\PortableApps.comInstaller
 
-This publishes into a fresh artifacts/v1.18.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
+This publishes into a fresh artifacts/v1.19.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
 
 ### Portable profiles and removable drives
 
@@ -70,6 +70,18 @@ Under **Cache**, set a reserve of at least 16 decimal MB and an optional stored-
 Choose **Review cleanup** to inspect abandoned recognized spools, hashes, history indexes, offline history or ownership-checked maintenance backups. Select one item and confirm. Hashes rebuild during sync and indexes on browsing. Clearing offline history discards offline access until a fresh download. Disabling history blocks browsing while keeping existing data. Recovery copies have their own protected controls. Optimize repacks the private Git object database and verifies it before and after. No remote pruning occurs.
 
 **Health → Analyze branch** fetches and inspects first-parent history. Per-file totals count distinct content at that path before compression. Counts include repeat edits and names are independent across renames. The largest Git blobs of 40 MB or more are listed separately. Large histories can take time. Verify integrity for archive checks. Use Re-initialize for an explicitly reviewed local rebuild.
+
+### All profiles, activity and appearance
+
+Open **All profiles** from a profile window or the tray. Choose **Show** for an individual window, **Options** for its connection, or **Open folders** to open all connected folders after confirmation. The overview shows the latest recorded pass and active plans. Speeds combine the available processing and transfer rates. Byte totals describe logical changes before compression. They can differ from network traffic.
+
+**Sync all** requests a pass for enabled workers, subject to their existing safety and scheduling rules. **Pause all** blocks future passes and lets in-flight work finish. Enter 1–10080 minutes and choose **Pause (min)** for a timed hold. **Resume all** clears only the shared hold. An individually stopped profile stays stopped. Compact mode hides the totals and extra details. The dashboard remembers its normal bounds and selection on close. Use Tab to move through controls, Alt+O, Alt+A and Alt+P for the three tabs, and Escape to hide the dashboard.
+
+**Activity** combines up to 1,000 saved summaries and up to 1,000 in-memory file changes per profile. Filter by profile, event, local calendar day or text. File search covers sampled changes from successful passes in this session. **Show file** needs a file that still exists. **Retry sync** requests another pass for its profile. **Copy latest error** asks before placing the current failure on the clipboard, which can include paths. **Export filtered** creates a new text file with numbered profiles and event summaries only.
+
+In **Preferences**, choose Windows, Light or Dark and a text scale from 85% to 150%. Configure tray alerts and quiet hours in local 24-hour time, including ranges across midnight. Blank or equal times disable quiet hours. Duplicate alerts of one type are limited to one every five minutes per profile. **Check for updates** contacts the public GitHub releases API on demand. Download and apply updates manually. The update alert applies to explicit checks.
+
+The normal ZIP and PortableApps launcher use the multi-profile dashboard. The legacy single-profile `--data-dir` mode has no shared dashboard. Preferences travel in `dashboard.json` in the active data directory. Account credentials remain subject to the existing host-specific sign-in rules.
 
 ### Scheduling and transfer controls
 
@@ -302,9 +314,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.18.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.18.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.19.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.19.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.18.0/GitDrive-1.18.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.18.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.19.0/GitDrive-1.19.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.19.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

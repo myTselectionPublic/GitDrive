@@ -1,5 +1,11 @@
 # Implementation decisions
 
+## 1.19.0 · Shared controls and privacy
+
+Use one modeless dashboard per catalog and keep the individual windows and Options host. Save catalog preferences atomically under the same portable data root as the catalog. An unreadable preference file starts the group on hold. Each worker checks a shared pause deadline independently of its own pause and other policy gates. Manual update checks only read the public release endpoint. No updater, service or additional runtime dependency is installed.
+
+Keep file names in memory for the current session. Persist typed events, counts, elapsed seconds and logical bytes. Use the same typed fields for filtered exports. Require confirmation for copying the current error. Read the Windows color preference when following Windows and save overrides in the portable file.
+
 Initial decisions recorded 2026-12-21. These are engineering choices for the first implementation and can be revisited with explicit compatibility and test updates.
 
 | ID | Choice | Reason and consequence |

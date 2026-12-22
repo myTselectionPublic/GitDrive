@@ -52,6 +52,7 @@ public partial class MainWindow
 
     private void Record(SyncEventKind kind, SyncResult? result = null)
     {
+        ActivityVersion++;
         try { history.Append(kind, result); }
         catch (Exception) { options.Feedback.Text = "Could not save activity. Check free disk space and permissions."; }
         RefreshHistory();
@@ -60,11 +61,13 @@ public partial class MainWindow
     private void Track(SyncStatus status)
     {
         retryAt = status.RetryAt;
+        var category = CaptureActivity(status);
         var conflict = status.Result?.Conflicts > 0;
         var failed = status.IsError && status.Review is null;
-        Record(status.Category switch
+        Record(category ?? status.Category switch
         {
             "Recovery" => SyncEventKind.Recovery,
+            "Budget" => SyncEventKind.Budget,
             "LowSpace" => SyncEventKind.LowSpace,
             "Locked" => SyncEventKind.Locked,
             _ => status.Review is not null ? SyncEventKind.Review : status.Offline ? SyncEventKind.Offline :
@@ -75,7 +78,6 @@ public partial class MainWindow
         {
             var title = conflict ? "GitDrive preserved conflicting edits" : "GitDrive needs attention";
             var message = conflict ? "Open Options > Conflicts to review the versions." : "Check recent activity for details. GitDrive will retry.";
-            host?.NotifySync(this, title, message);
             tray?.ShowBalloonTip(5000, title, message, System.Windows.Forms.ToolTipIcon.Warning);
         }
         if (failed || status.Result is not null) notifiedFailure = failed;

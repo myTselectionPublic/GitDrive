@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using GitDrive.Application;
+using GitDrive.Infrastructure;
 using Forms = System.Windows.Forms;
 
 namespace GitDrive.Desktop;
@@ -68,10 +69,16 @@ public partial class MainWindow
             {
                 await PauseAsync();
                 driveWaiting = true;
+                Record(SyncEventKind.Disconnected);
+                host.Notify(this, Alert.Disconnected, "The original drive or folder is unavailable.");
                 ShowStatus(new("Waiting for the original drive or folder", Category: "Waiting"));
             }
             else if (available && driveWaiting && active == null)
+            {
+                Record(SyncEventKind.Reconnected);
+                host.Notify(this, Alert.Reconnected, "The drive is available again.");
                 await StartAsync(driveReturned: true);
+            }
         }
         catch (Exception ex) { ShowStatus(new(ex.Message, true)); }
         finally { pollingDrive = false; }

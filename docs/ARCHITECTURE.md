@@ -1,5 +1,11 @@
 # Architecture
 
+## 1.19.0 · All profiles, activity and appearance
+
+Add a shared dashboard with per-profile controls, transfer totals, global and timed pauses, searchable activity, filtered exports, quiet hours, appearance preferences and manual release checks. Keep individual sync policies intact and store settings under the portable data root.
+
+ProfileHost owns DashboardWindow, appearance, alert routing and catalog preferences. SyncWorker accepts a separate group pause deadline. SyncEngine snapshots the planned changes on success before resetting the monitor. ActivityHistory stores aggregated metrics only. Profile windows retain a bounded set of file entries for the dashboard. No remote format change is involved.
+
 ## 1.18.0 · Storage capacity and repository health
 
 Account for the history cache and profile footprint, sample growth, estimate outbound changes and compare hosted usage. Reserve volume space across active sync plans. Support optional history caching, reviewed cleanup, Git verification, local repacking and analysis of file versions. Preserve portable layouts and protocol v2.

@@ -17,8 +17,9 @@ internal sealed class OptionsWindow : Window
         MinHeight = 580;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        FontSize = 14;
-        Foreground = (System.Windows.Media.Brush)FindResource("Ink");
+        SetResourceReference(FontSizeProperty, "Text14");
+        SetResourceReference(ForegroundProperty, "Ink");
+        SetResourceReference(BackgroundProperty, "CanvasBrush");
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape && !Working && !e.Handled) Hide();

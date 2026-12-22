@@ -22,6 +22,12 @@ public sealed class SyncWorker : IAsyncDisposable
     public string? ScheduleFile { get; init; }
     public bool AtLaunch { get; init; }
     public bool DriveReturned { get; init; }
+    private long groupTicks;
+    public void PauseGroupUntil(DateTimeOffset? end)
+    {
+        Interlocked.Exchange(ref groupTicks, end?.UtcTicks ?? 0);
+        NotifyChange();
+    }
     private long pauseTicks;
     public void PauseUntil(DateTimeOffset? end)
     {
@@ -31,6 +37,8 @@ public sealed class SyncWorker : IAsyncDisposable
     private sealed record ScheduleState(DateTimeOffset LastRun);
     private string? Blocked(RunRules rules)
     {
+        if (Interlocked.Read(ref groupTicks) > DateTimeOffset.UtcNow.UtcTicks)
+            return "All profiles paused · resume from All profiles";
         var ticks = Interlocked.Read(ref pauseTicks);
         if (ticks > DateTimeOffset.UtcNow.UtcTicks)
             return $"Paused until {new DateTimeOffset(ticks, TimeSpan.Zero).LocalDateTime:g}";

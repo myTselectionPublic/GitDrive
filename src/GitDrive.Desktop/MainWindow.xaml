@@ -1,16 +1,17 @@
 <Window x:Class="GitDrive.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GitDrive" Icon="Assets/GitDrive.ico" Width="800" Height="610" MinWidth="650" MinHeight="480" WindowStartupLocation="CenterScreen" Background="#F4F7FB" Foreground="{StaticResource Ink}" FontFamily="Segoe UI" FontSize="14">
-  <Grid Background="#F4F7FB">
+        Title="GitDrive" Icon="Assets/GitDrive.ico" Width="800" Height="610" MinWidth="650" MinHeight="480" WindowStartupLocation="CenterScreen" Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="{DynamicResource Text14}">
+  <Grid Background="{DynamicResource CanvasBrush}">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Border Background="#142B46" Padding="28,18">
       <DockPanel>
         <Button DockPanel.Dock="Right" Content="Options..." Background="#294765" Foreground="White" Click="Options_Click" VerticalAlignment="Center"/>
+        <Button x:Name="AllProfilesButton" DockPanel.Dock="Right" Content="All profiles" Margin="0,0,8,0" Background="#294765" Foreground="White" Click="AllProfiles_Click" VerticalAlignment="Center"/>
         <Image x:Name="StatusLogo" Source="Assets/GitDrive.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality"/>
-        <TextBlock Text="GitDrive" Foreground="White" FontSize="23" FontWeight="SemiBold" Margin="12,0,18,0" VerticalAlignment="Center"/>
+        <TextBlock Text="GitDrive" Foreground="White" FontSize="{DynamicResource Text23}" FontWeight="SemiBold" Margin="12,0,18,0" VerticalAlignment="Center"/>
         <TextBlock x:Name="ProfileCaption" TextTrimming="CharacterEllipsis" Foreground="#C3D7EE" Margin="0,0,18,0" VerticalAlignment="Center"/>
       </DockPanel>
     </Border>
-    <Border Grid.Row="1" Background="White" CornerRadius="12" Margin="26,22,26,0" Padding="22" BorderBrush="#E0E7EF" BorderThickness="1">
+    <Border Grid.Row="1" Background="{DynamicResource Paper}" CornerRadius="12" Margin="26,22,26,0" Padding="22" BorderBrush="{DynamicResource Line}" BorderThickness="1">
       <StackPanel>
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="15,0,0,0">
@@ -20,54 +21,54 @@
           </StackPanel>
           <StackPanel>
             <DockPanel><Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#8B9AAF" Margin="0,0,10,0"/>
-              <TextBlock x:Name="StatusText" Text="Ready when you are" FontSize="21" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></DockPanel>
-            <TextBlock x:Name="SummaryText" Text="Connect a repository to start syncing." Foreground="{StaticResource Muted}" Margin="20,6,0,0" TextWrapping="Wrap"/>
-            <TextBlock x:Name="LastSyncText" Text="All files stay available offline." Foreground="{StaticResource Muted}" FontSize="12" Margin="20,4,0,0"/>
+              <TextBlock x:Name="StatusText" Text="Ready when you are" FontSize="{DynamicResource Text21}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></DockPanel>
+            <TextBlock x:Name="SummaryText" Text="Connect a repository to start syncing." Foreground="{DynamicResource Muted}" Margin="20,6,0,0" TextWrapping="Wrap"/>
+            <TextBlock x:Name="LastSyncText" Text="All files stay available offline." Foreground="{DynamicResource Muted}" FontSize="{DynamicResource Text12}" Margin="20,4,0,0"/>
           </StackPanel>
         </DockPanel>
         <StackPanel x:Name="TransferPanel" Visibility="Collapsed" Margin="0,14,0,0">
-          <TextBlock x:Name="TransferText" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="#2059AD" FontSize="13"/>
+          <TextBlock x:Name="TransferText" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource Link}" FontSize="{DynamicResource Text13}"/>
           <ProgressBar x:Name="TransferBar" Margin="0,7,0,0" Height="5" Maximum="1" Foreground="#286FE3" BorderThickness="0"/>
         </StackPanel>
         <Grid x:Name="Links" Visibility="Collapsed" Margin="0,20,0,0">
           <Grid.Resources>
-            <Style x:Key="Link" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-              <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#2059AD"/>
+            <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+              <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Link}"/>
               <Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Padding" Value="0,5"/>
             </Style>
           </Grid.Resources>
           <Grid.ColumnDefinitions><ColumnDefinition Width="112"/><ColumnDefinition/></Grid.ColumnDefinitions>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <TextBlock Text="Local folder" VerticalAlignment="Center" FontWeight="SemiBold"/>
-          <Button x:Name="FolderLink" Style="{StaticResource Link}" Grid.Column="1" Click="OpenFolder_Click">
+          <Button x:Name="FolderLink" Style="{StaticResource LinkButton}" Grid.Column="1" Click="OpenFolder_Click">
             <TextBlock x:Name="FolderLabel" TextTrimming="CharacterEllipsis" TextDecorations="Underline"/>
           </Button>
           <TextBlock Text="Repository" Grid.Row="1" VerticalAlignment="Center" FontWeight="SemiBold"/>
           <DockPanel Grid.Row="1" Grid.Column="1">
-            <Border DockPanel.Dock="Right" Background="#EDF2F8" CornerRadius="5" Padding="9,4" Margin="10,0,0,0" MaxWidth="170">
-              <TextBlock x:Name="BranchLabel" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12"/>
+            <Border DockPanel.Dock="Right" Background="{DynamicResource Tile}" CornerRadius="5" Padding="9,4" Margin="10,0,0,0" MaxWidth="170">
+              <TextBlock x:Name="BranchLabel" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="{DynamicResource Text12}"/>
             </Border>
-            <Button x:Name="RepositoryLink" Style="{StaticResource Link}" Click="OpenRepository_Click">
+            <Button x:Name="RepositoryLink" Style="{StaticResource LinkButton}" Click="OpenRepository_Click">
               <TextBlock x:Name="RepositoryLabel" TextTrimming="CharacterEllipsis" TextDecorations="Underline"/>
             </Button>
           </DockPanel>
         </Grid>
       </StackPanel>
     </Border>
-    <Border Grid.Row="2" Background="White" CornerRadius="12" Margin="26,16,26,0" Padding="22,16" BorderBrush="#E0E7EF" BorderThickness="1">
+    <Border Grid.Row="2" Background="{DynamicResource Paper}" CornerRadius="12" Margin="26,16,26,0" Padding="22,16" BorderBrush="{DynamicResource Line}" BorderThickness="1">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-        <Grid Margin="0,0,0,12"><TextBlock Text="Recent activity" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="LOCAL TIME" HorizontalAlignment="Right" Foreground="{StaticResource Muted}" FontSize="10" VerticalAlignment="Center"/></Grid>
-        <TextBlock Grid.Row="1" Foreground="{StaticResource Muted}" Text="Sync activity will appear here.">
+        <Grid Margin="0,0,0,12"><TextBlock Text="Recent activity" FontSize="{DynamicResource Text16}" FontWeight="SemiBold"/><TextBlock Text="LOCAL TIME" HorizontalAlignment="Right" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource Text10}" VerticalAlignment="Center"/></Grid>
+        <TextBlock Grid.Row="1" Foreground="{DynamicResource Muted}" Text="Sync activity will appear here.">
           <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding HasItems, ElementName=ActivityList}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
         </TextBlock>
-        <ListBox x:Name="ActivityList" Grid.Row="1" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Muted}" FontSize="13" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox x:Name="ActivityList" Grid.Row="1" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource Text13}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style></ListBox.ItemContainerStyle>
           <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" ToolTip="{Binding}" Margin="0,0,0,5" /></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
       </Grid>
     </Border>
-    <DockPanel Grid.Row="3" Margin="28,14" TextElement.Foreground="{StaticResource Muted}" TextElement.FontSize="12">
+    <DockPanel Grid.Row="3" Margin="28,14" TextElement.Foreground="{DynamicResource Muted}" TextElement.FontSize="{DynamicResource Text12}">
       <TextBlock x:Name="VersionText" DockPanel.Dock="Right"/>
       <TextBlock Text="Close to keep syncing in the tray."/>
     </DockPanel>

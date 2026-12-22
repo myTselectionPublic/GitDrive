@@ -20,6 +20,7 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
         await gate.WaitAsync(cancellationToken);
         try
         {
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
             var recovering = Journal?.Interrupted == true;
             if (Journal is not null) await Journal.BeginAsync(cancellationToken);
             for (var attempt = 0; attempt < 3; attempt++)
@@ -102,8 +103,14 @@ public sealed class SyncEngine(ISyncRepository repository, IContentStore content
                 await state.SaveAsync(desired, cancellationToken);
                 if (safety is not null) await safety.CompletedAsync(cancellationToken);
                 Journal?.Complete();
+                var applied = Monitor.Pending;
                 Monitor.Reset();
-                return new(desired.Files.Count, plan.Conflicts, DateTimeOffset.Now);
+                return new(desired.Files.Count, plan.Conflicts, DateTimeOffset.Now)
+                {
+                    Duration = elapsed.Elapsed,
+                    LogicalBytes = applied.Sum(c => c.Bytes),
+                    Changes = applied.Take(1000).ToArray()
+                };
             }
             throw new IOException("The remote changed repeatedly. Your files are safe; synchronization will retry.");
         }

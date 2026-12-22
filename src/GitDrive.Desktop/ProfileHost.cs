@@ -9,7 +9,7 @@ using Forms = System.Windows.Forms;
 
 namespace GitDrive.Desktop;
 
-internal sealed class ProfileHost(PortableProfiles store, bool preview = false, string? launcher = null) : IDisposable
+internal sealed partial class ProfileHost(PortableProfiles store, bool preview = false, string? launcher = null) : IDisposable
 {
     internal PortableProfiles Store { get; } = store;
     internal TransferQueue Queue { get; } = new() { Limit = store.List.Parallel };
@@ -23,9 +23,10 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
 
     internal void Launch(bool background, bool noStart)
     {
+        LoadDashboard();
         if (Store.List.Profiles.Length == 0) Store.Add("Personal");
         var first = true;
-        foreach (var p in Store.List.Profiles.OrderByDescending(p => p.Connection is not null))
+        foreach (var p in Store.List.Profiles.OrderByDescending(p => p.Id == Preferences.Selected).ThenByDescending(p => p.Connection is not null))
         {
             Open(p, noStart || p.Disabled || p.AwaitingReview || (background && !p.Startup), !background && first);
             first = false;
@@ -147,8 +148,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
 
     internal void NotifyReview(MainWindow window)
     {
-        if (trays.TryGetValue(Store.List.SeparateIcons ? window.ProfileId : Guid.Empty, out var tray))
-            tray.ShowBalloonTip(5000, Store.Get(window.ProfileId).Name, "Open GitDrive to review unusual changes.", Forms.ToolTipIcon.Warning);
+        Notify(window, Alert.Review, "Review unusual changes in Sync safety.");
     }
 
     internal static SyncIndicator Combined(IEnumerable<SyncIndicator> states) =>
@@ -162,6 +162,9 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
     {
         foreach (var old in menu.Items.Cast<Forms.ToolStripItem>().ToArray()) old.Dispose();
         menu.Items.Clear();
+        menu.Items.Add("All profiles…", null, (_, _) => ShowDashboard());
+        menu.Items.Add("Sync all", null, (_, _) => SyncAll());
+        menu.Items.Add(Held ? "Resume all" : "Pause all", null, (_, _) => Hold(Held ? null : DateTimeOffset.MaxValue));
         menu.Items.Add("Manage profiles...", null, (_, _) => Manage(id == Guid.Empty ? windows.Values.First() : windows[id]));
         foreach (var pair in windows.Where(p => id == Guid.Empty || p.Key == id))
         {
@@ -191,7 +194,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
             foreach (var (id, tray) in trays)
             {
                 PopulateMenu(tray.ContextMenuStrip!, id);
-                if (tray.ContextMenuStrip!.Items.Count != (separate ? 5 : windows.Count + 4))
+                if (tray.ContextMenuStrip!.Items.Count != (separate ? 8 : windows.Count + 7))
                     throw new IOException("Wrong number of tray controls.");
             }
         }
@@ -222,12 +225,13 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
                 {
                     if (id != Guid.Empty) windows[id].ShowWindow();
                     else if (windows.Count == 1) windows.Values.First().ShowWindow();
-                    else Manage(windows.Values.First());
+                    else ShowDashboard();
                 };
             }
             var state = id == Guid.Empty ? Combined(windows.Values.Select(w => w.Indicator)) : windows[id].Indicator;
+            if (Held && state is SyncIndicator.Current or SyncIndicator.Ready) state = SyncIndicator.Paused;
             var caption = id == Guid.Empty ? $"GitDrive ({windows.Count})" : Store.Get(id).Name;
-            tray.Text = caption + " - " + DesktopIcons.Describe(state).Text;
+            tray.Text = caption + (Held ? " · global pause · " : " - ") + DesktopIcons.Describe(state).Text;
             tray.Icon = icons.Get(state).Tray;
             tray.Visible = !preview;
         }
@@ -235,6 +239,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
 
     internal Task StopForShutdownAsync()
     {
+        dashboard?.Remember();
         exiting = true;
         Options.Hide();
         return Task.WhenAll(windows.Values.ToArray().Select(w => w.ExitAsync()));
@@ -265,6 +270,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false, 
 
     public void Dispose()
     {
+        dashboard?.Release();
         Options.Release();
         foreach (var tray in trays.Values) DisposeTray(tray);
         icons.Dispose();

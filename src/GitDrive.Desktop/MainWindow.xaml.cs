@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         ProfileId = id;
         popupWindow = host?.Options ?? new OptionsWindow();
         InitializeComponent();
+        AllProfilesButton.Visibility = host == null ? Visibility.Collapsed : Visibility.Visible;
         WireOptions(smokeOutput is not null);
         if (host is not null) UpdateName(host.Store.Get(id).Name);
         if (host is not null) options.Profiles.Attach(host, this, options);
@@ -241,6 +242,9 @@ public partial class MainWindow : Window
                     }
                     storage.Tabs.SelectedIndex = 3;
                     Capture(options.Storage, "capacity");
+                    Appearance.Apply(new DashboardSettings(Theme: "Dark"));
+                    Capture(options.Storage, "capacity-dark");
+                    Appearance.Apply(new DashboardSettings(Theme: "Light"));
                     storage.Finish();
                     var screen = new RecoveryPage(demo.Recovery, sampleProfile, dataDirectory, lifetime.Token, true);
                     options.History.Content = screen;
@@ -357,6 +361,37 @@ public partial class MainWindow : Window
         if (ProfileHost.Combined([SyncIndicator.Current, SyncIndicator.Error]) != SyncIndicator.Error ||
             ProfileHost.Combined([SyncIndicator.Paused, SyncIndicator.Review]) != SyncIndicator.Review)
             throw new IOException("Aggregate tray priority failed.");
+        sampleHost.Profiles[0].Track(new SyncStatus("Completed", Result: new SyncResult(42, 0, DateTimeOffset.Now)
+        {
+            Duration = TimeSpan.FromSeconds(4.5), LogicalBytes = 2_500_000,
+            Changes = [new PendingChange("Upload", "Notes/field-guide.pdf", 2_500_000)]
+        }));
+        var dashboard = sampleHost.ShowDashboard();
+        dashboard.UpdateLayout();
+        if (dashboard.Cards.Items.Count != 2) throw new IOException("Missing profile cards.");
+        sampleHost.Hold(DateTimeOffset.MaxValue);
+        if (!sampleHost.Held || sampleHost.Profiles.Any(w => w.Running)) throw new IOException("Global pause changed a stopped worker.");
+        sampleHost.Hold(null);
+        if (sampleHost.Held || sampleHost.Profiles.Any(w => w.Running)) throw new IOException("Resume all enabled an individually paused profile.");
+        dashboard.RefreshRows();
+        SaveVisual((FrameworkElement)dashboard.Content, Path.Combine(output, "dashboard.png"));
+        Appearance.Apply(new DashboardSettings(Theme: "Dark"));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        dashboard.UpdateLayout();
+        SaveVisual((FrameworkElement)dashboard.Content, Path.Combine(output, "dashboard-dark.png"));
+        Appearance.Apply(new DashboardSettings(Theme: "Light"));
+        dashboard.Pages.SelectedItem = dashboard.ActivityTab;
+        dashboard.Query.Text = "field-guide";
+        if (dashboard.Events.Items.Count != 1) throw new IOException("Session filename filter failed.");
+        dashboard.UpdateLayout();
+        SaveVisual((FrameworkElement)dashboard.Content, Path.Combine(output, "timeline.png"));
+        dashboard.Pages.SelectedIndex = 2;
+        Appearance.Apply(new DashboardSettings(Theme: "Dark", Scale: 125));
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        dashboard.UpdateLayout();
+        SaveVisual((FrameworkElement)dashboard.Content, Path.Combine(output, "preferences.png"));
+        Appearance.Apply(new DashboardSettings(Theme: "Light"));
+        dashboard.Hide();
         var sample = sampleHost.Window(store.List.Profiles[0].Id);
         var popup = sample.options;
         sampleHost.Options.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -561,6 +596,7 @@ External folders    0";
             driveWaiting = false;
             if (host?.Store.Get(ProfileId).PausedUntil is { } until && until > DateTimeOffset.UtcNow)
                 worker.PauseUntil(until);
+            if (host?.Held == true) worker.PauseGroupUntil(host.Preferences.PausedUntil);
             var active = worker;
             worker.StatusChanged += status => Dispatcher.BeginInvoke(() =>
             {
