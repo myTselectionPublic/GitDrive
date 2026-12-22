@@ -7,6 +7,8 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Concurrent history, offline reuse, comparison, selective restore and export", TestBrowser),
+    ("Recovery backup protection, stale review and verified cleanup", TestBackupRetention),
     ("Final pass, profile diagnostics, interrupted maintenance and drive loss", TestSafeRemoval),
     ("Event-only scheduling, missed interval and power gate", TestTriggers),
     ("Direct HTTPS limiter restricts the endpoint and relays both directions", TestRelay),
@@ -66,6 +68,77 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine($"{tests.Length - failed}/{tests.Length} checks passed.");
 return failed == 0 ? 0 : 1;
+
+static async Task TestBrowser()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("remote.git");
+    var data = box.At("state");
+    await Git("init", "--bare", "--initial-branch=gitdrive", remote);
+    var profile = new SyncProfile(remote, "gitdrive", box.At("local"));
+    using var s = new SyncSession(profile, data, true);
+    Directory.CreateDirectory(box.At("local/sub"));
+    File.WriteAllText(box.At("local/sub/a"), "one");
+    File.WriteAllText(box.At("local/sub/b"), "two");
+    File.WriteAllText(box.At("local/other"), "stay");
+    await s.Engine.SyncAsync();
+    using (var browser = new HistoryBrowser(profile, data, true))
+    {
+        var reader = browser.Reader;
+        var first = (await reader.OpenAsync(default)).Single();
+        Check(first.Author == "GitDrive");
+        File.Move(box.At("local/sub/b"), box.At("local/sub/c"));
+        File.WriteAllText(box.At("local/sub/a"), "three");
+        await Approve(s);
+        var log = await reader.OpenAsync(default);
+        Check(log.Count == 2 && log[1] == first);
+        var changes = await reader.CompareAsync(first, log[0], default);
+        Check(changes.Any(c => c.Kind == "Renamed") && changes.Any(c => c.Kind == "Modified"));
+        Check((await reader.SearchAsync("GitDrive", "sub/c", null, null, default)).Single() == log[0]);
+        await Throws<InvalidOperationException>(() => reader.PrepareAsync(first, null, default));
+    }
+    Directory.Move(remote, box.At("offline"));
+    using (var browser = new HistoryBrowser(profile, data, true))
+    {
+        var log = await browser.Reader.OpenAsync(default);
+        Check(browser.Offline && log.Count == 2);
+        Directory.CreateDirectory(box.At("export"));
+        await browser.Reader.ExportSnapshotAsync(log[1], box.At("export"), default);
+        Check(File.ReadAllText(box.At("export/sub/a")) == "one");
+        await Throws<IOException>(() => browser.Reader.ExportSnapshotAsync(log[1], box.At("export"), default));
+    }
+    Directory.Move(box.At("offline"), remote);
+    File.WriteAllText(box.At("local/other"), "pending");
+    var history = await s.Recovery.OpenAsync(default);
+    var review = await s.Recovery.PrepareSelectionAsync(history[1], ["sub/a", "sub/b"], default);
+    await s.Recovery.ApplyAsync(review.Id, default);
+    Check(File.ReadAllText(box.At("local/other")) == "pending" && File.ReadAllText(box.At("local/sub/a")) == "one");
+    Check(File.Exists(box.At("local/sub/b")) && File.Exists(box.At("local/sub/c")));
+    Check((await Git("--git-dir", remote, "show", "gitdrive:other")).Trim() == "stay");
+}
+
+static async Task TestBackupRetention()
+{
+    using var box = new TestDirectory();
+    var folder = box.At("local");
+    var local = new LocalWorkspace(folder, true) { BackupRoot = box.At("state/recovery-backups") };
+    var retention = new BackupRetention(box.At("state"));
+    File.WriteAllText(box.At("local/note"), "save");
+    for (int i = 0; i < 3; i++)
+        await local.BackupAsync(["note"], await local.ScanAsync(default), default);
+    var all = await retention.PreviewAsync(default);
+    Check(all.Length == 3 && all.All(x => !x.Remove));
+    await retention.SaveAsync(new(Keep: 1, Protected: [all[2].Id]), default);
+    await Throws<IOException>(() => retention.CleanAsync(all, default));
+    var preview = await retention.PreviewAsync(default);
+    Check(preview.Single(x => x.Remove).Id == all[1].Id);
+    var target = box.At($"state/recovery-backups/{all[1].Id:N}/note");
+    File.WriteAllText(target, "edit");
+    await Throws<IOException>(() => retention.CleanAsync(preview, default));
+    File.WriteAllText(target, "save");
+    await retention.CleanAsync(preview, default);
+    Check(!File.Exists(target) && (await retention.PreviewAsync(default)).Length == 2);
+}
 
 static async Task TestSafeRemoval()
 {

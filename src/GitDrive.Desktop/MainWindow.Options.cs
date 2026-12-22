@@ -15,6 +15,7 @@ public partial class MainWindow
     {
         WirePolicy();
         WireDiagnostics();
+        WireBackups();
         options.StartButton.Click += Start_Click;
         options.PauseSettings.Click += Pause_Click;
         options.SignInButton.Click += SignIn_Click;
@@ -111,7 +112,7 @@ public partial class MainWindow
         maintenance = operation;
         await operation;
         if (maintenance == operation) maintenance = null;
-        if (options.Feedback.Text == "Sync paused while this tab is open.")
+        if (tab == options.History || options.Feedback.Text == "Sync paused while this tab is open.")
             options.Feedback.Text = StatusText.Text;
     }
 
@@ -124,7 +125,7 @@ public partial class MainWindow
         }
         inspection = page;
         page.CloseRequested += options.Hide;
-        options.Feedback.Text = "Sync paused while this tab is open.";
+        options.Feedback.Text = tab == options.History ? "Browsing a separate history cache." : "Sync paused while this tab is open.";
         tab.Content = page;
         options.Tabs.IsEnabled = true;
         try { await page.Completion; }

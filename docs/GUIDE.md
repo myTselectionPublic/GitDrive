@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.16.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.16.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.17.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.17.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -12,7 +12,7 @@ Earlier hashed-only repositories and baselines remain unsupported. Use a current
 
 ### PortableApps
 
-In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.16.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
+In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_1.17.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
 
 | Inside GitDrivePortable | Contents |
 | --- | --- |
@@ -31,7 +31,7 @@ To build, install [PortableApps.com Installer](https://portableapps.com/apps/dev
 
     .\scripts\publish-portableapps.ps1 -InstallerDirectory C:\BuildTools\PortableApps.comInstaller
 
-This publishes into a fresh artifacts/v1.16.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
+This publishes into a fresh artifacts/v1.17.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
 
 ### Portable profiles and removable drives
 
@@ -50,6 +50,16 @@ Use **Prepare for safe removal** in the tray to finish active work or cancel it.
 **Options → Diagnostics** finishes any active pass, checks local access, the 16 MB minimum space margin, bundled executables, private cache ownership and Git read access, then resumes previously active sync. Public access does not prove a specific login or write permission. Export saves only fixed messages. The storage verification tool remains the full integrity check.
 
 After an interrupted restore or branch reset, inspect both sides and recovery-backups before acknowledging the interruption in Diagnostics. Resume manually for a new scan. An interrupted re-initialization reverses known private moves under the profile lease and stops on ambiguous state. No journal can trigger a push.
+
+### History search, comparison and recovery backups
+
+**History & recovery** fetches a second copy of the branch into the private history directory. Allow space for Git history, indexed metadata and checked-out snapshots. Refresh checks for new commits. If the remote cannot be reached, previously fetched snapshots remain available with an offline label. This cache can retain older file contents even after a history reset. Live restore needs the current branch.
+
+Expand **Search history** to filter commit messages, author names, IDs, file paths and inclusive local dates. Filename search finds snapshots containing a match. Pages show up to 100 entries. Ctrl-click two snapshots or mark one and select the other on another page. **Compare two** lists additions, modifications, deletions and unique same-content renames. Filter by type, then compare verified image previews or the first 64 KiB of text side by side. Dots mark different line positions, including shifted lines after an insertion.
+
+Select a snapshot to export its included files to an empty folder outside the profile. A cancelled export may leave verified files there. Ctrl-click files from one snapshot to restore a selection. To restore a folder, select a snapshot, type a relative directory such as Documents in the path box and choose **Restore folder**. This restores the files in that snapshot without pruning later additions. Only whole-snapshot restore can prune other files.
+
+**Options → Recovery backups** lists verified operations recorded since 1.17. Use Load backups, toggle protection, then save limits and preview. Set days to 7, 30, 90 or 365, keep the latest N operations or set a total decimal MB limit. Zero disables each limit. Any exceeded limit can mark an operation. Protected copies count toward limits and remain even when they exceed them. Pause the profile and explicitly confirm cleanup. No scheduled deletion runs. Unregistered older or partial backups require manual review. A changed backup, stale preview or pending operation blocks cleanup. An interruption may leave part of an approved cleanup on disk.
 
 ### Scheduling and transfer controls
 
@@ -133,12 +143,12 @@ Choose **Review changes** to see pending paths. Leave sync paused to investigate
 
 ### History and recovery
 
-Open **Options → History & recovery** on a connected profile. GitDrive finishes the current sync pass before opening History. A large transfer may take a while. When idle or waiting for safety review it can pause immediately. Opening History never approves pending changes. Sync stays paused while browsing because the selected profile shares a private checkout with recovery. Leaving the tab or closing Options normally resumes a previously running profile. GitDrive fetches the configured branch. It needs network access and enough free space for the private checkout, archive verification and backups.
+Open **Options → History & recovery** on a connected profile. Browsing leaves the sync worker running. [Search and compare snapshots](#history-search-comparison-and-recovery-backups) using the separate browser cache. Preparing an in-place restore waits for the current pass and takes exclusive access until the tab closes. Opening History never approves pending changes. Leaving the tab normally resumes a previously running profile. A failed restore requires review before resuming.
 
 - The **Git log** column shows each snapshot's commit subject beside the local time and short ID. Hover over the ID to see the full hash. **Find** shows the same details for the selected point in time.
 - Select a snapshot and **Browse files**, then select a file and choose **File versions**. You can also enter its exact relative path. A rename starts a separate path history.
 - **Recently deleted** shows files absent from the current branch and deleted in the last 30 days of available history. For older files, browse an earlier snapshot.
-- **Preview** reads up to 64 KiB of UTF-8 text after verifying the file. **Save a copy** exports the complete file to a new path outside this profile and its sync folder.
+- **Preview** shows verified PNG, JPEG, BMP and GIF images up to 20 MB and 40 megapixels or the first 64 KiB of UTF-8 text. **Save a copy** exports the complete file to a new path outside this profile and its sync folder.
 - Select a date and local time (HH:mm:ss), then **Find** for the latest snapshot at or before that time. Choose **Review snapshot restore** to restore the whole non-excluded folder, or browse to review a single file instead.
 - Check every listed removal and replacement before confirming. Preparing a restore saves copies of affected existing local files in recovery-backups under the profile, even if you cancel. These copies are private, unencrypted and retained until you remove them. Snapshot restore can remove newer files. File restore leaves other pending edits alone.
 
@@ -282,9 +292,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.16.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.16.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.17.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.17.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.16.0/GitDrive-1.16.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.16.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.17.0/GitDrive-1.17.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.17.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

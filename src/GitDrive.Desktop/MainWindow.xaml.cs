@@ -382,6 +382,14 @@ External folders    0";
         SaveVisual(popup, Path.Combine(output, "diagnostics.png"));
         if (!Directory.EnumerateFiles(store.BackupDirectory, "profiles-*.json").Any())
             throw new IOException("Manual settings backup failed.");
+        popup.Tabs.SelectedItem = popup.Backups;
+        popup.Days.SelectedItem = 90;
+        popup.Latest.Text = "20";
+        popup.SizeLimit.Text = "500";
+        popup.RetentionStatus.Text = "3 operations  ·  1 marked for removal";
+        popup.Copies.ItemsSource = new[] { "Keep    Field notes    128,470 bytes", "Protected    Maps    18,024,000 bytes", "Remove    Notes    135,222 bytes" };
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "backups.png"));
         popup.Tabs.SelectedItem = popup.SyncOptions;
         popup.Timing.SelectedIndex = (int)SyncTiming.Interval;
         popup.Minutes.Text = "43";
@@ -846,18 +854,25 @@ External folders    0";
         BeginMaintenance();
         try
         {
-            if (worker is not null)
+            using var browser = new HistoryBrowser(profile, dataDirectory);
+            SyncSession? operation = null;
+            async Task<Recovery> Exclusive(CancellationToken token)
             {
-                options.Feedback.Text = StatusText.Text = "Finishing sync before opening history...";
-                await worker.FinishCurrentPassAsync(lifetime.Token);
+                options.Feedback.Text = "Finishing sync for restore review…";
+                if (worker != null) await worker.FinishCurrentPassAsync(lifetime.Token);
+                await StopAsync();
+                token.ThrowIfCancellationRequested();
+                host?.Store.EnsureAvailable(profile);
+                operation ??= new SyncSession(profile, dataDirectory);
+                if (host != null) operation.Recovery.CheckAvailability = () => host.Store.EnsureAvailable(profile);
+                options.Feedback.Text = "Sync paused for restore review until you leave History.";
+                return operation.Recovery;
             }
-            await StopAsync();
-            if (exiting) return;
-            using var operation = new SyncSession(profile, dataDirectory);
-            if (host != null) operation.Recovery.CheckAvailability = () => host.Store.EnsureAvailable(profile);
-            var recoveryDialog = new RecoveryPage(operation.Recovery, profile, dataDirectory, lifetime.Token);
-            await InspectPageAsync(options.History, recoveryDialog);
-            resume &= recoveryDialog.Resume;
+            var recoveryDialog = new RecoveryPage(browser.Reader, profile, dataDirectory, lifetime.Token)
+                { AcquireWriter = Exclusive, Offline = () => browser.Offline };
+            try { await InspectPageAsync(options.History, recoveryDialog); }
+            finally { await recoveryDialog.StopIndexAsync(); operation?.Dispose(); }
+            resume &= recoveryDialog.Resume && !Running;
             if (recoveryDialog.Result is string result) ShowStatus(new(result));
             else if (!recoveryDialog.Resume) ShowStatus(new("Restore interrupted. Check the branch and local files before resuming.", true));
         }

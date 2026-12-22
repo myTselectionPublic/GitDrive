@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 1.16.0 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 1.17.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
@@ -10,6 +10,8 @@ Save a file in Explorer and GitDrive commits and pushes the change. Edit it on a
 [![GitDrive showing the sync status and connection for a sample Windows folder](site/assets/overview.png)](site/assets/overview.png)
 
 ## Choose a Windows x64 download
+
+The links below point to published 1.15.0 packages. To try the 1.17.0 features before publication, [build from source](#build-from-source).
 
 | Package | How to run |
 | --- | --- |
@@ -42,6 +44,10 @@ Choose automatic, interval or manual runs. Select folders, include patterns and 
 
 [![Scheduled backup with a second folder and preview enabled](site/assets/sync-options.png)](site/assets/sync-options.png)
 
+## Safe removal and troubleshooting
+
+Use **Sync all and exit** for a final pass on running profiles or **Prepare for safe removal** to finish or cancel active transfers. Wait for GitDrive to exit, then use Windows Eject. **Options → Diagnostics** checks access and lets you export a sanitized report. [Safe removal and diagnostics](docs/GUIDE.md#safe-removal-and-diagnostics)
+
 ## Follow a sync
 
 **Options → Sync activity** shows the planned file changes and searchable event history. The dashboard shows file progress, Git transfer estimates and retry timing. Review preserved versions under **Options → Conflicts**. [Activity, diagnostics and conflict choices](docs/GUIDE.md#sync-activity-and-conflicts)
@@ -69,7 +75,11 @@ The tray icon shows sync progress, completion, pause, pending review or an error
 
 [![History and recovery showing snapshot timestamps, commit IDs and Git log subjects](site/assets/recovery.png)](site/assets/recovery.png)
 
-**Options → History & recovery** lets you preview text, save a copy, find files deleted in the last 30 days, or restore a snapshot by date. A restore that changes remote contents creates a new commit. Recovery depends on available branch history. [Recovery guide](docs/GUIDE.md#history-and-recovery)
+**Options → History & recovery** supports offline browsing after a successful history fetch. Search by file, author, message or date. Compare two snapshots, preview images or text, export a snapshot or restore selected files. **Recovery backups** lets you protect or review local copies before cleanup. A restore that changes remote contents creates a new commit. Recovery depends on available branch history. [Recovery guide](docs/GUIDE.md#history-and-recovery)
+
+| [![Connection diagnostics](site/assets/diagnostics.png)](site/assets/diagnostics.png) | [![Local recovery backups](site/assets/backups.png)](site/assets/backups.png) |
+| --- | --- |
+| **Diagnostics** · Check the saved profile and export a report. | **Recovery backups** · Protect selected copies and preview cleanup. |
 
 *Screenshots show the Windows app with sample data. Select an image for full size.*
 
@@ -92,10 +102,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v1.16.0/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v1.17.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v1.16.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v1.17.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

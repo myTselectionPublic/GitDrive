@@ -13,6 +13,9 @@ namespace GitDrive.Desktop;
 public partial class RecoveryPage : InspectionPage
 {
     private readonly Recovery service;
+    private Recovery? writer;
+    internal Func<CancellationToken, Task<Recovery>>? AcquireWriter { get; init; }
+    internal Func<bool>? Offline { get; init; }
     private readonly string directory;
     private readonly SyncProfile profile;
     private IReadOnlyList<Revision> revisions = [];
@@ -35,7 +38,7 @@ public partial class RecoveryPage : InspectionPage
         this.profile = profile;
         LinkLifetime(lifetime);
         InitializeComponent();
-        Context.Text = $"{profile.RemoteUrl}   ·   {profile.Branch}   ·   Local time   ·   Sync paused while browsing";
+        Context.Text = $"{profile.RemoteUrl}   ·   {profile.Branch}   ·   Local time   ·   Independent history cache";
         Day.SelectedDate = DateTime.Today;
         Clock.Text = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -58,12 +61,17 @@ public partial class RecoveryPage : InspectionPage
             ShowRows("File versions", [new Row(revisions[0], "Notes/field-guide.md", 4872)]);
             if (Rows.ItemTemplate is not null || SnapshotHeader.Visibility != Visibility.Collapsed)
                 throw new InvalidOperationException("Snapshot columns leaked into file browsing.");
+            ShowRows("Paging", Enumerable.Range(0, 101).Select(_ => new Row(revisions[0])));
+            Next_Click(this, new RoutedEventArgs());
+            if (Rows.Items.Count != 1) throw new IOException("History page limit failed.");
+            Snapshots();
+            Rows.SelectedItems.Add(Rows.Items[1]);
+            if (!Compare.IsEnabled || Restore.IsEnabled) throw new IOException("Two snapshots must enable comparison only.");
             Snapshots();
         }
         else Loaded += async (_, _) => await RunAsync(async token =>
         {
-            revisions = await Task.Run(() => service.OpenAsync(token), token);
-            Snapshots();
+            await LoadHistoryAsync(token);
         });
     }
 
@@ -97,8 +105,9 @@ public partial class RecoveryPage : InspectionPage
         Rows.ItemTemplate = snapshots ? (System.Windows.DataTemplate)FindResource("SnapshotRow") : null;
         System.Windows.Controls.ScrollViewer.SetHorizontalScrollBarVisibility(Rows, snapshots
             ? System.Windows.Controls.ScrollBarVisibility.Disabled : System.Windows.Controls.ScrollBarVisibility.Auto);
-        Rows.ItemsSource = rows;
-        Rows.SelectedIndex = Rows.Items.Count == 0 ? -1 : 0;
+        listing = rows;
+        page = 0;
+        DisplayPage();
         UpdateActions();
         Status.Text = Rows.Items.Count == 0 ? "No matching entries in available branch history." :
             Rows.SelectedItem is Row { Path: null }
@@ -113,8 +122,14 @@ public partial class RecoveryPage : InspectionPage
         var row = Rows.SelectedItem as Row;
         Browse.IsEnabled = row is { Path: null };
         Preview.IsEnabled = Export.IsEnabled = row?.Path is not null;
-        Restore.IsEnabled = row is not null;
-        Restore.Content = row?.Path is null ? "Review snapshot restore…" : "Review file restore…";
+        var selected = Rows.SelectedItems.OfType<Row>().ToArray();
+        Restore.IsEnabled = row != null && (selected.Length == 1 ||
+            selected.All(r => r.Path != null && r.Source == row.Source));
+        Restore.Content = selected.Length > 1 ? "Review selection…" : row?.Path is null ? "Review snapshot restore…" : "Review file restore…";
+        Pin.IsEnabled = pinned != null || selected.Length == 1 && row?.Path == null;
+        Compare.IsEnabled = selected.Length == 2 && selected.All(r => r.Path == null) ||
+            selected.Length == 1 && row is { Path: null } && pinned != null && pinned != row.Source;
+        ExportTree.IsEnabled = selected.Length == 1 && row?.Path == null;
         if (row?.Path is not null) FilePath.Text = row.Path;
     }
     private void Find_Click(object sender, RoutedEventArgs e)
@@ -152,6 +167,8 @@ public partial class RecoveryPage : InspectionPage
 
     private void ShowDetail(string title, string text, bool restore)
     {
+        Picture.Visibility = Comparison.Visibility = Visibility.Collapsed;
+        Details.Visibility = Visibility.Visible;
         Summary.Text = title;
         Details.Text = text;
         Apply.Visibility = restore ? Visibility.Visible : Visibility.Collapsed;
@@ -174,6 +191,16 @@ public partial class RecoveryPage : InspectionPage
             try
             {
                 await Task.Run(() => service.ExportAsync(row.Source, row.Path, temp, token), token);
+                var image = ReadImage(temp, row.Path);
+                if (image != null)
+                {
+                    ShowDetail(row.Path, "", false);
+                    Details.Visibility = Visibility.Collapsed;
+                    Picture.Source = image;
+                    Picture.Visibility = Visibility.Visible;
+                    Status.Text = "Verified image preview";
+                    return;
+                }
                 using var input = File.OpenRead(temp);
                 var bytes = new byte[(int)Math.Min(input.Length, 65536)];
                 await input.ReadExactlyAsync(bytes, token);
@@ -191,7 +218,7 @@ public partial class RecoveryPage : InspectionPage
         if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
         await RunAsync(async token =>
         {
-            foreach (var root in new[] { directory, profile.Folder })
+            foreach (var root in profile.Roots().Append(directory))
                 if (Path.GetFullPath(picker.FileName).StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("Choose a new file outside the sync and profile folders.");
             await Task.Run(() => service.ExportAsync(row.Source, row.Path, picker.FileName, token), token);
@@ -203,8 +230,21 @@ public partial class RecoveryPage : InspectionPage
         if (Rows.SelectedItem is not Row row) return;
         await RunAsync(async token =>
         {
-            preview = await Task.Run(() => service.PrepareAsync(row.Source, row.Path, token), token);
-            var scope = row.Path ?? "All non-excluded files";
+            var folder = folderRestore;
+            folderRestore = null;
+            var paths = row.Path == null ? null : Rows.SelectedItems.OfType<Row>().Select(r => r.Path!).ToArray();
+            if (folder != null)
+            {
+                paths = (await Task.Run(() => service.FilesAsync(row.Source, token), token))
+                    .Where(p => p.StartsWith(folder + "/", StringComparison.Ordinal)).ToArray();
+            }
+            writer = AcquireWriter == null ? service : await AcquireWriter(token);
+            var live = await Task.Run(() => writer.OpenAsync(token), token);
+            if (live.FirstOrDefault()?.Id != revisions.FirstOrDefault()?.Id)
+                throw new IOException("The branch changed. Refresh snapshots and review again.");
+            var revision = live.Single(r => r.Id == row.Source.Id);
+            preview = await Task.Run(() => writer.PrepareSelectionAsync(revision, paths, token), token);
+            var scope = preview.Path ?? "All non-excluded files";
             ShowDetail($"{scope}   ·   {row.Source.Time.LocalDateTime:g}   ·   {row.Source.Id[..10]}\n{preview.Changes.Length} changes to the folder or branch. Remote changes create a new commit. Later history stays available.",
                 string.Join(Environment.NewLine, preview.Changes), preview.Changes.Length != 0);
             Status.Text = preview.Backup is null ? "No existing local contents need a backup." : "Local copies saved in " + preview.Backup;
@@ -219,7 +259,7 @@ public partial class RecoveryPage : InspectionPage
         Resume = false;
         await RunAsync(async token =>
         {
-            await Task.Run(() => service.ApplyAsync(reviewed.Id, token), token);
+            await Task.Run(() => writer!.ApplyAsync(reviewed.Id, token), token);
             Resume = true;
             Result = "Restored " + (reviewed.Path ?? "snapshot") + " from " + reviewed.Source.Id[..10] +
                 (reviewed.Backup is null ? "" : ". Local copies in " + reviewed.Backup);

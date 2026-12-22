@@ -9,7 +9,23 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.17.0
+
+- Release build passed with zero warnings. A first test run exhausted the build volume while package verification and large fixtures overlapped. Cleared disposable test binaries, kept release files and reran separately. All 51 isolated tests passed including concurrent browsing, incremental history refresh, offline snapshot export, author and path filtering, rename classification, multi-file restore with unrelated edits, backup protection, stale review and modified backup rejection.
+- The standalone ZIP and extracted PortableApps installer both passed scripts/test-bundle.ps1 with a restricted PATH, relocated native tools, local synchronization, incomplete tool rejection and desktop smoke renders. Checked the synthetic Recovery, Backups and Diagnostics screens. Smoke assertions cover pagination and comparison selection.
+- Still untested on physical USB removal, sudden power loss, fresh Windows installations and live providers. Real large-history performance, manual image and text comparisons, keyboard navigation and interactive installer upgrades need further testing. Local test disk exhaustion does not establish crash durability.
+- Local SHA-256 digests for the four generated artifacts follow. No GitHub publication was performed for these versions.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-1.16.0-win-x64.zip | 891D6B2260FAD3990F5AD972F322130DFF6366D1F268C2309EF1A52A9C11B9A6 |
+| GitDrivePortable_1.16.0_English.paf.exe | 29BE10ED36EAF0B2DA3779DB5106115E664BF4A63DAA89AC5E6494FB3F409D8F |
+| GitDrive-1.17.0-win-x64.zip | E6A3080FD98040523061BC8EADD5D2E8F7C577816F813ADB2EA81BF07F8E609D |
+| GitDrivePortable_1.17.0_English.paf.exe | 5E1AC5924B7E575D7202FF93D667F6C27FB80B6D11877473875FDA64EC799A37 |
+
 ## Version 1.16.0
+
+The completed 1.16.0 PortableApps installer subsequently passed extraction, relocated launcher, native tool and both UI smoke checks under restricted PATH.
 
 Windows build passed with no warnings. The isolated final suite passed 49/49 including a final pass in manual mode, pause gates, missing storage, sanitized diagnostic output, recovery of private moves and blocked restore/reset restart. The published ZIP passed relocated native tool checks and both WPF smoke modes including Diagnostics. The PortableApps build uses the same desktop and includes a separate relocation check. Physical device ejection, power cuts, live provider access and manual tray dialogs still need testing.
 

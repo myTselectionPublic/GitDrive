@@ -137,6 +137,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
     {
         await InitializeAsync(cancellationToken);
         await CheckIndexLockAsync(cancellationToken);
+        if (BrowserData != null) return await RefreshBrowserAsync(cancellationToken);
         var exists = await RunAsync(["ls-remote", "--heads", "origin", $"refs/heads/{branch}"], cancellationToken);
         if (string.IsNullOrWhiteSpace(exists.Output))
         {
@@ -322,7 +323,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         if (credentialProvider is not null)
         {
             var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(root))!;
-            ProviderCli.ConfigureGitCredentials(start, dataDirectory, credentialProvider, remoteUrl);
+            ProviderCli.ConfigureGitCredentials(start, BrowserData ?? dataDirectory, credentialProvider, remoteUrl);
         }
         start.Environment["LC_ALL"] = "C";
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";

@@ -248,6 +248,25 @@
       </TabItem>
       <TabItem x:Name="Storage" Header="Storage" IsEnabled="False"/>
       <TabItem x:Name="History" Header="History &amp; recovery" IsEnabled="False"/>
+      <TabItem x:Name="Backups" Header="Recovery backups">
+        <StackPanel Margin="24">
+          <TextBlock FontSize="22" FontWeight="SemiBold" Text="Local recovery backups"/>
+          <TextBlock TextWrapping="Wrap" Margin="0,8,0,14" Text="Manage verified private copies created with 1.17 or later. Older or incomplete folders stay untouched. Protected copies always stay. Zero disables a limit. Cleanup requires a paused profile and explicit confirmation."/>
+          <WrapPanel>
+            <StackPanel><TextBlock Text="Days"/><ComboBox Width="100" x:Name="Days"/></StackPanel>
+            <StackPanel Margin="14,0"><TextBlock Text="Latest operations"/><TextBox Width="130" x:Name="Latest"/></StackPanel>
+            <StackPanel><TextBlock Text="Total MB"/><TextBox Width="112" x:Name="SizeLimit"/></StackPanel>
+          </WrapPanel>
+          <WrapPanel Margin="0,12">
+            <Button Content="Load backups" x:Name="LoadCopies"/>
+            <Button Content="Save limits and preview" x:Name="SaveLimits" Margin="8,0"/>
+            <Button Content="Toggle protection" x:Name="ProtectCopy"/>
+          </WrapPanel>
+          <ListBox x:Name="Copies" Height="206" BorderThickness="0" Padding="6"/>
+          <TextBlock x:Name="RetentionStatus" TextWrapping="Wrap" Margin="0,12"/>
+          <Button HorizontalAlignment="Left" x:Name="CleanCopies" Content="Remove reviewed copies…" Background="#9A452C" Foreground="White"/>
+        </StackPanel>
+      </TabItem>
       <TabItem x:Name="Safety" Header="Sync safety"/>
       <TabItem x:Name="Portability" Header="Portability">
         <ScrollViewer VerticalScrollBarVisibility="Auto">

@@ -1,19 +1,23 @@
 # Roadmap and remaining scope
 
-The v1.16.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v1.17.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## 1.16.0 · Safe removal and diagnostics
 
 Drain or cancel workers before exit. Offer a guarded final pass for active profiles. Journal restores and history removal separately, require review after interruption and roll back interrupted private re-initialization moves. Keep diagnostic exports free of identifiers and preserve both portable layouts and protocol v2.
+
+## 1.17.0 · History search, comparison and recovery backups
+
+Browse through an independently leased private Git cache, index first-parent logs incrementally and warm per-commit file indexes in the background. Support offline reading, search, comparisons, snapshot export and guarded multi-file or folder recovery. Keep backup retention local, protected and explicitly reviewed. Preserve protocol v2 and both portable layouts.
 
 ## Before using important data
 
 - Manually validate GitHub, GitLab, Codeberg and self-hosted HTTPS/SSH authentication, including expired credentials, proxy/VPN behavior and protected branches.
 - Test on a clean Windows x64 machine without an installed .NET runtime. Validate the portable bundle, tray behavior, sleep/wake, logout/shutdown, antivirus interactions and accessibility.
 - Add crash/fault injection at every transaction boundary, disk-full handling, interrupted archive capture, cancelled Git processes and file/directory replacement races.
-- Stress-test the normal sync journal with real power loss and concurrent edits. Evaluate separate journaling for operation-specific restore and maintenance workflows.
+- Stress-test the normal sync journal with real power loss and concurrent edits. Exercise restore and maintenance journals under actual hardware interruptions.
 - Define provider quota/retention budgets and measure provider-side usage. Explicit reviewed storage-branch history removal is implemented; hosted-provider/protection/retention behavior and multi-device coordination need further manual validation. Never schedule automatic pruning.
-- Exercise large-deletion review, safety heuristics and the recovery UI on very large histories. Consider incremental history indexing and retention controls for verified local backups.
+- Exercise large-deletion review, safety heuristics and the recovery UI on very large histories. Measure cold and warm history indexing and verify cleanup limits on removable volumes.
 - Review namespace compatibility, Unicode equivalence and case-only rename handling on each target filesystem.
 - Perform independent security and data-loss review. Add corruption/fuzz tests for remote manifests and compressed content.
 

@@ -2,7 +2,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Application;
 
-public sealed record Revision(string Id, DateTimeOffset Time, string Subject = "");
+public sealed record Revision(string Id, DateTimeOffset Time, string Subject = "", string Author = "");
 public sealed record HistoricalFile(string Identity, long Length);
 public sealed record FileVersion(Revision Source, string Path, long Length, DateTimeOffset? Deleted = null);
 public sealed record RestorePreview(Guid Id, Revision Source, string? Path, string[] Changes, string? Backup);
@@ -18,19 +18,20 @@ public interface IHistoryRepository : ISyncRepository
 
 public interface IRecoveryWorkspace : IWorkspace
 {
+    void ValidateExport(string path);
     Task<string?> BackupAsync(IEnumerable<string> paths, IReadOnlyDictionary<string, Fingerprint> expected, CancellationToken token);
-    Task ApplySelectedAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore store, string? path, CancellationToken token);
+    Task ApplySelectedAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore store, IReadOnlySet<string>? paths, CancellationToken token);
 }
 
 // One maintenance session owns the private checkout. The normal worker is stopped for its lifetime.
-public sealed class Recovery(IHistoryRepository repository, IContentStore store, IRecoveryWorkspace workspace, ISyncState state, SyncFilter filter)
+public sealed partial class Recovery(IHistoryRepository repository, IContentStore store, IRecoveryWorkspace workspace, ISyncState state, SyncFilter filter)
 {
     public ISyncJournal? Journal { get; init; }
     public Action? CheckAvailability { get; set; }
     public bool AllowRestore { get; init; } = true;
     private IReadOnlyList<Revision> revisions = [];
     private Prepared? pending;
-    private sealed record Prepared(RestorePreview Preview, Manifest Desired, Manifest Baseline, IReadOnlyDictionary<string, Fingerprint> Local);
+    private sealed record Prepared(RestorePreview Preview, Manifest Desired, Manifest Baseline, IReadOnlyDictionary<string, Fingerprint> Local, HashSet<string>? Selection);
 
     public async Task<IReadOnlyList<Revision>> OpenAsync(CancellationToken token)
     {
@@ -95,6 +96,7 @@ public sealed class Recovery(IHistoryRepository repository, IContentStore store,
         if (filter.Excludes(path)) throw new IOException("This file is excluded.");
         var snapshot = await repository.LoadRevisionAsync(source.Id, path, token);
         if (!snapshot.Files.TryGetValue(path, out var file)) throw new IOException("File unavailable.");
+        workspace.ValidateExport(destination);
         var temp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destination))!, PathRules.TemporaryPrefix + Guid.NewGuid().ToString("N"));
         try
         {
@@ -104,32 +106,41 @@ public sealed class Recovery(IHistoryRepository repository, IContentStore store,
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    public async Task<RestorePreview> PrepareAsync(Revision source, string? path, CancellationToken token)
+    public Task<RestorePreview> PrepareAsync(Revision source, string? path, CancellationToken token) =>
+        PrepareSelectionAsync(source, path == null ? null : [path], token);
+
+    public async Task<RestorePreview> PrepareSelectionAsync(Revision source, string[]? paths, CancellationToken token)
     {
         if (!AllowRestore) throw new InvalidOperationException("Use Save copy or switch to two-way sync to restore in place.");
         pending = null;
         Check(source);
+        var selection = paths?.ToHashSet(StringComparer.Ordinal);
+        if (selection?.Count == 0) throw new IOException("Choose at least one file.");
+        var path = selection?.Count == 1 ? selection.Single() : null;
         var snapshot = filter.Included(await repository.LoadRevisionAsync(source.Id, path, token));
         var remote = await repository.RefreshAsync(token);
         if (repository.Head != revisions[0].Id) throw new IOException("The branch changed. Reopen recovery.");
         var local = await workspace.ScanAsync(token);
         var desired = filter.Included(remote);
         Manifest next;
-        if (path is not null)
+        if (selection != null)
         {
-            if (!snapshot.Files.TryGetValue(path, out var file)) throw new IOException("Select a file in this snapshot.");
-            desired.Files[path] = file;
             next = filter.Included(await state.LoadAsync(token));
-            next.Files[path] = file;
+            foreach (var name in selection)
+            {
+                if (!snapshot.Files.TryGetValue(name, out var file)) throw new IOException("Select files in this snapshot.");
+                desired.Files[name] = file;
+                next.Files[name] = file;
+            }
         }
         else next = desired = snapshot;
         next.Validate();
         var published = filter.PreserveExcluded(desired, remote);
         var changes = new List<string>();
         var backup = new List<string>();
-        IEnumerable<string> names = path is null
+        IEnumerable<string> names = selection is null
             ? local.Keys.Concat(desired.Files.Keys).Concat(remote.Files.Keys).Distinct().Where(p => !filter.Excludes(p)).Order(StringComparer.Ordinal)
-            : [path];
+            : selection.Order(StringComparer.Ordinal);
         foreach (var name in names)
         {
             var before = local.GetValueOrDefault(name);
@@ -141,11 +152,11 @@ public sealed class Recovery(IHistoryRepository repository, IContentStore store,
         }
         CheckAvailability?.Invoke();
         Journal?.CheckSpace(backup.Select(p => new PendingChange("Download", p, local[p].Length))
-            .Concat(desired.Files.Where(p => (path == null || p.Key == path) && local.GetValueOrDefault(p.Key) != p.Value.Fingerprint)
+            .Concat(desired.Files.Where(p => (selection == null || selection.Contains(p.Key)) && local.GetValueOrDefault(p.Key) != p.Value.Fingerprint)
                 .Select(p => new PendingChange("Download", p.Key, p.Value.Length))).ToArray());
         var backupDirectory = await workspace.BackupAsync(backup, local, token);
-        var preview = new RestorePreview(Guid.NewGuid(), source, path, changes.ToArray(), backupDirectory);
-        pending = new(preview, published, next, local);
+        var preview = new RestorePreview(Guid.NewGuid(), source, path ?? (selection == null ? null : $"{selection.Count} selected files"), changes.ToArray(), backupDirectory);
+        pending = new(preview, published, next, local, selection);
         return preview;
     }
 
@@ -168,7 +179,7 @@ public sealed class Recovery(IHistoryRepository repository, IContentStore store,
         {
             if (Journal != null) await Journal.CheckpointAsync(SyncPhase.Apply, token);
             CheckAvailability?.Invoke();
-            await workspace.ApplySelectedAsync(filter.Included(item.Desired), current, store, item.Preview.Path, token);
+            await workspace.ApplySelectedAsync(filter.Included(item.Desired), current, store, item.Selection, token);
             if (Journal != null) await Journal.CheckpointAsync(SyncPhase.Baseline, token);
             CheckAvailability?.Invoke();
             await state.SaveAsync(item.Baseline, token);

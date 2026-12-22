@@ -97,6 +97,14 @@ Build the PortableApps edition separately from a clean self-contained publish. U
 
 Keep a separate configuration backup before replacing an application folder. On first opening an existing catalog with a new version, GitDrive saves its settings before making changes under GitDriveData/settings-backups. The automatic copy cannot protect files already removed during an upgrade.
 
+## 1.16.0 · Shutdown and interruptions
+
+Preparing a drive stops admission across this instance. Finish or cancel active transfers and dispose watchers and leases before prompting for Windows Eject. The executable itself can hold the volume until the process exits. Only running profiles receive a final pass. Preserve pause, review, network, power and queue policy. A failed manual publication may have reached the server, so require review and a fresh reconciliation. A local re-initialization can safely reverse known private moves where exactly one of each pair exists. Export only fixed diagnostic messages because Git errors can include private details.
+
+## 1.17.0 · Independent browsing and local retention
+
+Use a second private repository with its own lease. Sharing the live checkout could race resets and file verification. This costs local storage and an initial download. Use the same credential infrastructure, separate the browser's staging from the sync worker and never materialize from an index entry. Treat the live branch as authoritative before restore. Use unique matching content for rename suggestions. Folder restores are additive to preserve newer files. Require explicit cleanup approval and recorded inventories of verified backups. Keep pre-1.17 backups outside cleanup because their original file inventories are unknown. All new state travels within the existing profile directory in both editions.
+
 ## 1.15.0 · Scheduling and transfer controls
 
 All schedules run inside GitDrive. The app must be running and the profile enabled and resumed. Windows startup remains optional. There is no background service or Task Scheduler entry.

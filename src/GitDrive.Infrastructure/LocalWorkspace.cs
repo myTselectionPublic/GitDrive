@@ -85,6 +85,8 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
         return result;
     }
 
+    public void ValidateExport(string path) => SafeFileSystem.RejectReparsePoints(path);
+
     internal string? BackupRoot { get; init; }
     public async Task<string?> BackupAsync(IEnumerable<string> paths, IReadOnlyDictionary<string, Fingerprint> expected, CancellationToken token)
     {
@@ -109,13 +111,14 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
             if (await Hashing.FileAsync(destination, token) != expected[path])
                 throw new IOException($"Backup verification failed for {path}.");
         }
+        if (backup != null) await BackupRetention.RegisterAsync(backup, requested, expected, token);
         return backup;
     }
 
     public Task ApplyAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore content, CancellationToken cancellationToken) =>
         ApplySelectedAsync(desired, expected, content, null, cancellationToken);
 
-    public async Task ApplySelectedAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore content, string? selected, CancellationToken cancellationToken)
+    public async Task ApplySelectedAsync(Manifest desired, IReadOnlyDictionary<string, Fingerprint> expected, IContentStore content, IReadOnlySet<string>? selected, CancellationToken cancellationToken)
     {
         desired.Validate();
         var staged = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -124,7 +127,7 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
             // Validate and stage every incoming file before removing or replacing any user content.
             foreach (var (relative, entry) in desired.Files)
             {
-                if (selected is not null && relative != selected) continue;
+                if (selected is not null && !selected.Contains(relative)) continue;
                 if (expected.GetValueOrDefault(relative) == entry.Fingerprint) continue;
                 var temporary = Path.Combine(Root, PathRules.TemporaryPrefix + Guid.NewGuid().ToString("N"));
                 staged.Add(relative, temporary);
@@ -139,7 +142,7 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace
 
             foreach (var (relative, fingerprint) in expected)
             {
-                if (selected is not null && relative != selected) continue;
+                if (selected is not null && !selected.Contains(relative)) continue;
                 if (PreserveExtras || desired.Files.ContainsKey(relative)) continue;
                 await GuardedMutationAsync(relative, fingerprint, null, cancellationToken);
                 RemoveEmptyParents(Path.GetDirectoryName(PathRules.Resolve(Root, relative))!);

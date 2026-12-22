@@ -13,7 +13,8 @@ public sealed partial class GitRepository
     {
         history.Clear();
         if (remoteHead is null) return [];
-        var log = await RunAsync(["log", "--first-parent", "-z", "--encoding=UTF-8", "--format=%H %ct %s", remoteHead, "--"], token);
+        if (BrowserData != null) return await CachedLogAsync(token);
+        var log = await RunAsync(["log", "--first-parent", "-z", "--encoding=UTF-8", "--format=%H %ct %an%x1f%s", remoteHead, "--"], token);
         var revisions = new List<Revision>();
         foreach (var row in log.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -22,7 +23,8 @@ public sealed partial class GitRepository
             if (fields.Length != 3 || fields[0].Length is not (40 or 64) || !fields[0].All(Uri.IsHexDigit))
                 throw new InvalidDataException("Invalid Git revision.");
             history.Add(fields[0]);
-            revisions.Add(new(fields[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[1])), fields[2]));
+            var message = fields[2].Split('\u001f', 2);
+            revisions.Add(new(fields[0], DateTimeOffset.FromUnixTimeSeconds(long.Parse(fields[1])), message[^1], message[0]));
         }
         return revisions;
     }
@@ -35,6 +37,22 @@ public sealed partial class GitRepository
 
     // Only read metadata while browsing. Raw blob IDs reflect edits even when manual commits leave stale manifests.
     public async Task<Dictionary<string, HistoricalFile>> IndexAsync(string revision, CancellationToken token)
+    {
+        if (!history.Contains(revision)) throw new IOException("Unknown revision.");
+        if (BrowserData == null) return await ReadTreeIndexAsync(revision, token);
+        var path = Path.Combine(IndexRoot, revision + ".json");
+        if (await CachedAsync<Dictionary<string, HistoricalFile>>(path, token) is { } known &&
+            known.Values.All(v => v?.Identity != null && v.Length >= 0))
+        {
+            foreach (var name in known.Keys) PathRules.Validate(name);
+            return known;
+        }
+        var result = await ReadTreeIndexAsync(revision, token);
+        await JsonFiles.WriteAsync(path, result, token);
+        return result;
+    }
+
+    private async Task<Dictionary<string, HistoricalFile>> ReadTreeIndexAsync(string revision, CancellationToken token)
     {
         var tree = await TreeAsync(revision, token);
         var files = new Dictionary<string, HistoricalFile>(StringComparer.Ordinal);

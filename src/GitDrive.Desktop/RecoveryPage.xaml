@@ -5,7 +5,7 @@
     <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <TextBlock Text="{Binding Timestamp}" VerticalAlignment="Center"/>
     <TextBlock Grid.Column="1" Text="{Binding ShortId}" FontFamily="Consolas" Foreground="#2059AD" VerticalAlignment="Center" ToolTip="{Binding Source.Id}"/>
-    <TextBlock Grid.Column="2" Text="{Binding Subject}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+    <TextBlock Grid.Column="2" ToolTip="{Binding Source.Author}" Text="{Binding Subject}" TextWrapping="Wrap" VerticalAlignment="Center"/>
    </Grid>
   </DataTemplate>
  </local:InspectionPage.Resources>
@@ -20,7 +20,7 @@
    <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
   </DockPanel>
   <Grid>
-   <DockPanel x:Name="Browser">
+   <DockPanel x:Name="Browser" MinHeight="460">
     <StackPanel DockPanel.Dock="Top">
      <StackPanel Orientation="Horizontal">
       <Button Content="Snapshots" Click="Snapshots_Click" Background="#E5EFFF" Foreground="#2059AD"/>
@@ -34,14 +34,39 @@
       <Button DockPanel.Dock="Right" Content="File versions" Click="Versions_Click" Margin="8,0,0,0"/>
       <TextBox x:Name="FilePath" ToolTip="Enter a relative path or select a snapshot and browse its files."/>
      </DockPanel>
-     <TextBlock x:Name="Heading" Text="Snapshots" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+     <WrapPanel Margin="0,0,0,8">
+      <Button Content="Refresh" Click="Refresh_Click"/>
+      <Button x:Name="Pin" Content="Mark snapshot" Click="Pin_Click" Margin="6,0,0,0"/>
+      <Button x:Name="Compare" Content="Compare two" Click="Compare_Click" Margin="6,0" ToolTip="Ctrl-click two snapshots"/>
+      <Button x:Name="ExportTree" Content="Export snapshot…" Click="ExportTree_Click"/>
+      <Button Content="Restore folder…" Click="Folder_Click" Margin="6,0" ToolTip="Use the relative folder in the file path field"/>
+      <Expander Header="Search history" VerticalAlignment="Center" IsExpanded="False" Expanded="ExpandSearch" Collapsed="ExpandSearch"/>
+     </WrapPanel>
+     <StackPanel x:Name="SearchPanel" Visibility="Collapsed">
+      <WrapPanel Margin="0,0,0,8">
+       <TextBox x:Name="Query" Width="184" ToolTip="Git message, author or commit ID"/>
+       <TextBox x:Name="FileQuery" Width="135" Margin="6,0" ToolTip="Filename or path fragment"/>
+       <DatePicker x:Name="FromDay" Width="130" ToolTip="From date"/>
+       <DatePicker x:Name="ToDay" Width="130" Margin="6,0" ToolTip="Through date"/>
+       <Button Content="Search" Click="Search_Click"/>
+      </WrapPanel>
+      <TextBlock Text="Message / author / ID     •     File path     •     From and through local dates" Margin="0,0,0,8"/>
+     </StackPanel>
+     <DockPanel Margin="0,0,0,6">
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+       <Button Content="‹" Click="Previous_Click" ToolTip="Previous page"/>
+       <TextBlock x:Name="Counter" Margin="8,0" VerticalAlignment="Center"/>
+       <Button Content="›" Click="Next_Click" ToolTip="Next page"/>
+      </StackPanel>
+      <TextBlock x:Name="Heading" Text="Snapshots" TextWrapping="Wrap" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     </DockPanel>
     </StackPanel>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,14,0,0">
+    <WrapPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
      <Button x:Name="Browse" Content="Browse files" Click="Browse_Click"/>
      <Button x:Name="Preview" Content="Preview" Click="Preview_Click" Margin="8,0"/>
      <Button x:Name="Export" Content="Save a copy…" Click="Export_Click"/>
      <Button x:Name="Restore" Content="Review snapshot restore…" Click="Restore_Click" Margin="8,0" Background="#286FE3" Foreground="White"/>
-    </StackPanel>
+    </WrapPanel>
     <Grid x:Name="SnapshotHeader" DockPanel.Dock="Top" Background="#E5EFFF" Visibility="Collapsed">
      <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition Width="126"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
      <Grid.Resources>
@@ -51,7 +76,7 @@
      <TextBlock Grid.Column="1" Text="Commit"/>
      <TextBlock Grid.Column="2" Text="Git log"/>
     </Grid>
-    <ListBox x:Name="Rows" HorizontalContentAlignment="Stretch" SelectionChanged="Row_Changed" Padding="8" BorderThickness="0" Background="White" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+    <ListBox x:Name="Rows" SelectionMode="Extended" HorizontalContentAlignment="Stretch" SelectionChanged="Row_Changed" Padding="8" BorderThickness="0" Background="White" ScrollViewer.HorizontalScrollBarVisibility="Auto">
      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="10,8"/></Style></ListBox.ItemContainerStyle>
     </ListBox>
    </DockPanel>
@@ -61,7 +86,22 @@
      <Button Content="Back" Click="Back_Click"/>
      <Button x:Name="Apply" Content="Confirm restore" Click="Apply_Click" Background="#9A452C" Foreground="White" Margin="10,0,0,0"/>
     </StackPanel>
-    <TextBox x:Name="Details" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/>
+    <DockPanel x:Name="Comparison" Visibility="Collapsed">
+     <WrapPanel DockPanel.Dock="Top">
+      <ComboBox x:Name="Kind" Width="140" SelectedIndex="0" SelectionChanged="Kind_Changed">
+       <ComboBoxItem>All changes</ComboBoxItem><ComboBoxItem>Added</ComboBoxItem><ComboBoxItem>Modified</ComboBoxItem><ComboBoxItem>Deleted</ComboBoxItem><ComboBoxItem>Renamed</ComboBoxItem>
+      </ComboBox>
+      <Button Content="Compare contents" Click="Diff_Click" Margin="8,0"/>
+     </WrapPanel>
+     <ListBox x:Name="Changes" Margin="0,8" Height="140" DockPanel.Dock="Top"/>
+     <Grid x:Name="Sides" Height="218">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <ContentControl x:Name="LeftSide" Margin="0,0,4,0"/>
+      <ContentControl x:Name="RightSide" Grid.Column="1"/>
+     </Grid>
+    </DockPanel>
+    <Image x:Name="Picture" MaxHeight="370" Stretch="Uniform" Visibility="Collapsed"/>
+    <TextBox MaxHeight="365" x:Name="Details" IsReadOnly="True" FontFamily="Consolas" AcceptsReturn="True" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/>
    </DockPanel>
   </Grid>
  </DockPanel>
