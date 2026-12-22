@@ -9,6 +9,17 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 2.0.0
+
+Release build passed with zero warnings. All 60 checks passed, including profile relocation, transfer, restore, missing catalog protection and concurrent workers. Reviewed the rendered Profiles screen. Rebuilt the installer separately after low disk space caused the first archive verification to fail.
+
+Both relocated packages passed scripts/test-bundle.ps1 with restricted PATH. Each launcher rejected the retired background command with exit code 2 without creating the requested directory or a catalog. Verified portable state locations, UI renders, shortcut handling, bundled tools and isolated local synchronization. No live AppData profiles, real sign-in shortcuts or hosted repositories were used.
+
+| Local package | SHA-256 |
+| --- | --- |
+| GitDrive-2.0.0-win-x64.zip | 80EAF89F4D56F4180C0A68490248B04B50D11A57F0860B7E9DD2D42DC27EB131 |
+| GitDrivePortable_2.0.0_English.paf.exe | B29737C89E044E5323B66817A45510614C6DB3C502C1C4854BEA3BB61D55CD8D |
+
 ## Version 1.23.2
 
 Reviewed the 1.23.1 profile buttons, import handlers, storage adapter and startup paths. The app selects its portable root automatically. Both import options and explicit `--data-dir` remain implemented. The publisher guards against overwriting previous installations. Reviewed prior isolated import test results. No runtime changes or live profile imports.

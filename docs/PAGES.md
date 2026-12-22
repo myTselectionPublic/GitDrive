@@ -19,7 +19,8 @@ Run the packaged UI smoke check from the repository root in PowerShell. Use an i
 $probe = Join-Path $PWD ('.tools/docs-' + [guid]::NewGuid())
 $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
 $exe = "artifacts/v$version/win-x64/GitDrive.Desktop.exe"
-$arguments = '--data-dir "{0}/profile" --smoke-test "{0}/overview.png"' -f $probe
+New-Item -ItemType Directory -Path $probe | Out-Null
+$arguments = '--smoke-test "{0}/overview.png"' -f $probe
 $process = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
 if ($process.ExitCode) { throw 'UI render failed' }
 ```

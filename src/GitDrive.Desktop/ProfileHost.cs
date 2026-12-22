@@ -18,8 +18,7 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
     private readonly DesktopIcons icons = new();
     private bool exiting;
     internal OptionsWindow Options { get; } = new();
-    internal static string AppData => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitDrive");
-    private StartupShortcut Shortcut => new(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Store.Data, launcher ?? Environment.ProcessPath!, true);
+    private StartupShortcut Shortcut => new(Environment.GetFolderPath(Environment.SpecialFolder.Startup), Store.Data, launcher ?? Environment.ProcessPath!);
 
     internal void Launch(bool background, bool noStart)
     {
@@ -92,19 +91,6 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
             next.CreateInProfile();
         }
         catch (Exception ex) { System.Windows.MessageBox.Show(owner, ex.Message, "New profile"); }
-    }
-
-    internal async Task<MainWindow> ImportAsync(string source, string name)
-    {
-        var previous = new StartupShortcut(Environment.GetFolderPath(Environment.SpecialFolder.Startup), source, Environment.ProcessPath!);
-        if (!preview && previous.Exists) throw new IOException("Turn off Start at Windows sign-in in the original app, then quit it before importing.");
-        DriveProfile imported;
-        try { imported = await Store.ImportAsync(source, name); }
-        catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33)
-        {
-            throw new IOException("The old profile is still in use. Quit GitDrive from its tray menu before importing.", ex);
-        }
-        return Open(imported, true, false);
     }
 
     internal void Rename(Guid id, string name)

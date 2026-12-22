@@ -50,7 +50,7 @@ public sealed partial class PortableProfiles : IDisposable
             {
                 SafeFileSystem.RejectReparsePoints(Path.Combine(Data, "profiles"));
                 if (Directory.Exists(Path.Combine(Data, "profiles")) && Directory.EnumerateDirectories(Path.Combine(Data, "profiles"))
-                    .Any(p => !File.Exists(Path.Combine(p, "settings.json"))))
+                    .Any())
                     throw new IOException("Missing profiles.json. Restore the matching profile list before using this package.");
                 Save(List);
                 return;
@@ -168,39 +168,6 @@ public sealed partial class PortableProfiles : IDisposable
             throw new IOException("Use a new profile for another folder, repository or branch.");
         var updated = p with { Connection = connection, Draft = null, AwaitingReview = p.AwaitingReview && !start };
         if (updated != p) Replace(updated);
-    }
-
-    public async Task<DriveProfile> ImportAsync(string source, string name)
-    {
-        source = Path.GetFullPath(source);
-        var settings = Path.Combine(source, "settings.json");
-        if (!File.Exists(settings)) throw new IOException("No settings.json found in the selected profile.");
-        var gate = Path.Combine(source, "sync.lock");
-        SafeFileSystem.RejectReparsePoints(gate);
-        using var held = new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        var connection = await JsonFiles.ReadAsync<SyncProfile>(settings);
-        connection.Validate(source);
-        connection.Validate(Data);
-        if (!Directory.Exists(connection.Folder)) throw new IOException("Restore the original sync folder before importing.");
-        ProfileIdentity.Verify(connection, source);
-        var p = new DriveProfile(Guid.NewGuid(), name.Trim(), connection, AwaitingReview: true);
-        CheckFolder(p.Id, connection.Folder);
-        var target = State(p.Id);
-        Check(List with { Profiles = [.. List.Profiles, p] });
-        SafeFileSystem.RejectReparsePoints(target);
-        Directory.CreateDirectory(target);
-        ProfileIdentity.Bind(connection, target);
-        var baseline = Path.Combine(source, "baseline.json");
-        if (File.Exists(baseline))
-        {
-            var snapshot = await new JsonSyncState(baseline).LoadAsync(default);
-            await new JsonSyncState(Path.Combine(target, "baseline.json")).SaveAsync(snapshot, default);
-        }
-        var integrity = Path.Combine(source, "integrity.json");
-        if (File.Exists(integrity))
-            await JsonFiles.WriteAsync(Path.Combine(target, "integrity.json"), await JsonFiles.ReadAsync<IntegritySettings>(integrity));
-        Save(List with { Profiles = [.. List.Profiles, p] });
-        return p;
     }
 
     public void Dispose() => lease.Dispose();

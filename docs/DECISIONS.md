@@ -1,5 +1,9 @@
 # Implementation decisions
 
+## 2.0.0 · Portable catalogs only
+
+Removing the standalone launch option is a breaking application change. Reject old shortcuts before acquiring the profile mutex or opening the catalog. Keep existing data on disk. Profile transfers use the versioned export in Options → Portability. Keep the existing portable catalog version and storage protocol v2.
+
 ## 1.23.0 · Bounded scans and archive policy
 
 Stream directory enumeration into Parallel.ForEachAsync with bounded per-profile concurrency. Keep path validation and before/after checks. Accept a metadata hit only for baseline and remote agreement on a clean path. Force full scans at startup, on manual requests, after errors or overflow and at the configured interval. Invalidate both sides of file renames. Directory renames still trigger full scans.

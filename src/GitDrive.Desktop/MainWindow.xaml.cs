@@ -52,7 +52,7 @@ public partial class MainWindow : Window
     }
     private Task SaveConnectionAsync(SyncProfile profile, bool start = false)
     {
-        if (host is null) return JsonFiles.WriteAsync(Path.Combine(dataDirectory, "settings.json"), profile, lifetime.Token);
+        if (host is null) throw new InvalidOperationException("No portable profile is active.");
         host.Store.Connect(ProfileId, profile, start);
         return Task.CompletedTask;
     }
@@ -311,9 +311,7 @@ public partial class MainWindow : Window
             }
             try
             {
-                var path = Path.Combine(dataDirectory, "settings.json");
-                if (host is not null) saved = host.Store.Get(ProfileId).Connection;
-                else if (File.Exists(path)) saved = await JsonFiles.ReadAsync<SyncProfile>(path);
+                saved = host!.Store.Get(ProfileId).Connection;
                 if (saved is null)
                 {
                     if (host is not null)
@@ -532,15 +530,6 @@ External folders    0";
         await sampleHost.RemoveAsync(travel.ProfileId);
         sampleHost.Rename(second, "Team");
         await sampleHost.RemoveAsync(second);
-        var legacy = Path.Combine(root, "legacy");
-        var before = new SyncProfile("https://example.invalid/legacy", "gitdrive", Path.Combine(root, "Files", "Original"));
-        using (var original = new SyncSession(before, legacy))
-            await JsonFiles.WriteAsync(Path.Combine(legacy, "settings.json"), before);
-        var imported = await sampleHost.ImportAsync(legacy, "Imported");
-        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-        if (imported.Running || !imported.Connected || !imported.options.ConnectionHint.Text.StartsWith("Imported") ||
-            imported.ResolveFolder("Files/Original") != before.Folder) throw new IOException("Portable import review failed.");
-        await sampleHost.RemoveAsync(imported.ProfileId);
         await sampleHost.Window(store.List.Profiles[0].Id).ExitAsync();
     }
 
@@ -775,9 +764,7 @@ External folders    0";
 
     private async Task CreateRepositoryAsync()
     {
-        var separate = host is null && (saved is not null || File.Exists(Path.Combine(dataDirectory, "binding.json")));
-        var profileDirectory = separate ? Path.Combine(dataDirectory, "profiles", Guid.NewGuid().ToString("N")) : dataDirectory;
-        var folder = separate ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive-" + Guid.NewGuid().ToString("N")[..6]) : options.FolderBox.Text;
+        var folder = options.FolderBox.Text;
         CreatedRepository? created = null;
         var connectHere = false;
         BeginMaintenance();
@@ -787,53 +774,31 @@ External folders    0";
             {
                 candidate = ResolveFolder(candidate);
                 var pending = new SyncProfile("https://github.com/account/repository.git", "gitdrive", candidate,
-                    Policy: separate ? null : policy, Sources: separate ? null : sources);
+                    Policy: policy, Sources: sources);
                 CheckRoots(pending);
-                pending.Validate(profileDirectory);
                 pending.Validate(dataDirectory);
-                if (separate && saved is not null)
-                {
-                    var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
-                    var existing = Path.TrimEndingDirectorySeparator(Path.GetFullPath(saved.Folder));
-                    if (target.Equals(existing, StringComparison.OrdinalIgnoreCase) || target.StartsWith(existing + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || existing.StartsWith(target + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                        throw new ArgumentException("Choose a separate folder for the new profile, outside the current GitDrive folder.");
-                }
             }
-            setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(profileDirectory)), folder, separate, ValidateFolder, lifetime.Token) { Owner = DialogOwner };
+            setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(dataDirectory)), folder, false, ValidateFolder, lifetime.Token) { Owner = DialogOwner };
             if (setupDialog.ShowDialog() != true || setupDialog.Created is null) return;
             created = setupDialog.Created;
-            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety, Policy: separate ? null : policy, Sources: separate ? null : sources);
-            profile.Validate(profileDirectory);
-            // Persist a confirmed creation even if Quit was requested after the provider accepted it.
-            if (host is not null) await SaveConnectionAsync(profile);
-            else await JsonFiles.WriteAsync(Path.Combine(profileDirectory, "settings.json"), profile, CancellationToken.None);
+            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety, Policy: policy, Sources: sources);
+            profile.Validate(dataDirectory);
+            await SaveConnectionAsync(profile);
             if (exiting) return;
-            if (separate)
-            {
-                var executable = Path.Combine(AppContext.BaseDirectory, "GitDrive.Desktop.exe");
-                var start = new ProcessStartInfo(executable) { UseShellExecute = false };
-                start.ArgumentList.Add("--data-dir");
-                start.ArgumentList.Add(profileDirectory);
-                Process.Start(start);
-                ShowStatus(new($"Created {created.RemoteUrl}. A separate GitDrive profile is connecting. Settings: {profileDirectory}"));
-            }
-            else
-            {
-                saved = profile;
-                credentialProvider = profile.CredentialProvider;
-                options.RemoteBox.Text = profile.RemoteUrl;
-                options.BranchBox.Text = profile.Branch;
-                options.FolderBox.Text = profile.Folder;
-                options.GitUsernameBox.Text = profile.GitUsername;
-                options.IntervalBox.Text = profile.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                LockIdentity();
-                connectHere = true;
-                ShowStatus(new($"Created {created.RemoteUrl}. Connecting GitDrive…"));
-            }
+            saved = profile;
+            credentialProvider = profile.CredentialProvider;
+            options.RemoteBox.Text = profile.RemoteUrl;
+            options.BranchBox.Text = profile.Branch;
+            options.FolderBox.Text = profile.Folder;
+            options.GitUsernameBox.Text = profile.GitUsername;
+            options.IntervalBox.Text = profile.PollSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            LockIdentity();
+            connectHere = true;
+            ShowStatus(new($"Created {created.RemoteUrl}. Connecting GitDrive…"));
         }
         catch (Exception exception)
         {
-            var message = created is null ? exception.Message : $"Created {created.RemoteUrl}, but connection setup needs attention. Profile: {profileDirectory}. {exception.Message}";
+            var message = created is null ? exception.Message : $"Created {created.RemoteUrl}, but connection setup needs attention. Profile: {dataDirectory}. {exception.Message}";
             ShowStatus(new(message, true));
         }
         finally { setupDialog = null; EndMaintenance(); }

@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 1.23.2 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 2.0.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
@@ -72,9 +72,9 @@ GitDrive reuses verified file hashes, checks disk space and retries temporary lo
 
 ## Multiple profiles
 
-Open **Options → Profiles & connection** and choose a profile to see its repository, folder and sync status. Add, rename, duplicate or import profiles in the same window. One tray icon summarizes all profiles. Select **Separate tray icons** for individual indicators.
+Open **Options → Profiles & connection** and choose a profile to see its repository, folder and sync status. Add, rename or duplicate profiles there. Use **Options → Portability** to transfer saved profiles. One tray icon summarizes all profiles. Select **Separate tray icons** for individual indicators.
 
-**Upgrading from AppData?** Turn off Windows startup in the old copy and quit it from the tray. In the new app choose **Options → Profiles & connection → Import from AppData**. Check the original folder, sign in if prompted and select **Resume**. Keep the old copy closed.
+**Upgrading to 2.0?** Existing portable profiles continue to work. Quit the old copy before upgrading. Standalone profile directories and their startup shortcuts are no longer supported. Keep backups of your files and old settings.
 
 [![Choose a profile and edit its connection in Options](site/assets/profiles.png)](site/assets/profiles.png)
 
@@ -122,10 +122,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v1.23.2/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v2.0.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v1.23.2/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v2.0.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

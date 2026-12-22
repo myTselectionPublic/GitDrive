@@ -6,14 +6,14 @@ using System.Text;
 
 namespace GitDrive.Desktop;
 
-internal sealed class StartupShortcut(string directory, string profile, string executable, bool portable = false)
+internal sealed class StartupShortcut(string directory, string profile, string executable)
 {
     internal static string ProfileKey(string path) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant())))[..24];
 
     internal bool Exists => File.Exists(LinkPath);
     private string LinkPath => Path.Combine(directory, $"GitDrive-{ProfileKey(profile)}.lnk");
-    private string Arguments => portable ? "--background" : $"--background --data-dir \"{Path.TrimEndingDirectorySeparator(profile)}\"";
+    private const string Arguments = "--background";
     private const string Description = "GitDrive · Start this profile in the tray";
 
     // null reads the current state. Only update a shortcut marked for this exact profile.
@@ -57,8 +57,5 @@ internal sealed class StartupShortcut(string directory, string profile, string e
         if (link.Apply() || !link.Apply(true) || !link.Apply() || moved.Apply() ||
             !moved.Apply(true) || link.Apply() || !moved.Apply() || moved.Apply(false) || File.Exists(link.LinkPath))
             throw new IOException("Startup shortcut round trip failed.");
-        var shared = new StartupShortcut(directory, profile, Environment.ProcessPath!, true);
-        if (!shared.Apply(true) || !shared.Apply() || shared.Apply(false) || shared.Exists)
-            throw new IOException("Portable shortcut round trip failed.");
     }
 }

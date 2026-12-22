@@ -51,8 +51,6 @@
         <StackPanel Orientation="Horizontal">
           <Button Content="Dashboard" Margin="0" Click="Open_Click"/>
           <Button x:Name="Folder" Content="Open folder" Click="Folder_Click"/>
-          <Button Content="Import from AppData" Click="Import_Click"/>
-          <Button Content="Import from folder..." Click="Browse_Click"/>
         </StackPanel>
       </DockPanel>
     </StackPanel>

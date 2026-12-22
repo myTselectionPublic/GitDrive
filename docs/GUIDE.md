@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-1.23.1-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.23.2/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-1.23.1-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v2.0.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -31,7 +31,7 @@ To build, install [PortableApps.com Installer](https://portableapps.com/apps/dev
 
     .\scripts\publish-portableapps.ps1 -InstallerDirectory C:\BuildTools\PortableApps.comInstaller
 
-This publishes into a fresh artifacts/v1.23.2/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
+This publishes into a fresh artifacts/v2.0.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
 
 ### Portable profiles and removable drives
 
@@ -81,7 +81,7 @@ Open **All profiles** from a profile window or the tray. Choose **Show** for an 
 
 In **Preferences**, choose Windows, Light or Dark and a text scale from 85% to 150%. Configure tray alerts and quiet hours in local 24-hour time, including ranges across midnight. Blank or equal times disable quiet hours. Duplicate alerts of one type are limited to one every five minutes per profile. **Check for updates** contacts the public GitHub releases API on demand. To select a package, change channels or opt into checks on launch, use **Options → Updates**.
 
-The normal ZIP and PortableApps launcher use the multi-profile dashboard. The legacy single-profile `--data-dir` mode has no shared dashboard. Preferences travel in `dashboard.json` in the active data directory. Account credentials remain subject to the existing host-specific sign-in rules.
+The normal ZIP and PortableApps launcher use the multi-profile dashboard. Preferences travel in `dashboard.json` in the active data directory. Account credentials remain subject to the existing host-specific sign-in rules.
 
 ### Sync issues and restart checks
 
@@ -218,16 +218,13 @@ Extract to a writable folder. GitDrive saves connections in `profiles.json` besi
 - Use **Dashboard**, **Open folder**, **Sync now** and **Pause** or **Resume** for the selected profile. The shared tray icon prioritizes errors, reviews, transfers, pauses and successful syncs in that order. Select **Separate tray icons** for one icon per profile. Closing a window leaves sync running. **Quit all profiles** exits the application.
 - **Options → Windows startup → Start at Windows sign-in** applies to the selected profile. One Windows Startup shortcut starts the package in the background. Only opted-in profiles sync at sign-in. A normal foreground launch resumes connected profiles, except imports awaiting review. Clear all startup choices before moving the package and select them again at the new location.
 
-#### Import an existing profile
+#### Transfer portable profiles
 
-1. Disable **Start at Windows sign-in** in the old app and quit it from the tray. Keep the original synchronized folder in place.
-2. Open **Options → Profiles & connection → Import from AppData** for `%LOCALAPPDATA%\GitDrive`. For an older portable profile or a custom data directory choose **Import from folder** and select the directory containing `settings.json`. The imported profile appears in the same Options window, paused for review. Use **Rename** to choose a different name. Import additional legacy profiles individually.
-3. Review the imported URL, branch and folder. GitDrive verifies the binding and imports the connection, exclusions, safety options, last available sync baseline and integrity preferences. It keeps the original profile and visible files in place. The private checkout is rebuilt on sync. Historical local backups and provider CLI sign-in data remain in the original profile.
-4. Sign in again if required, then choose **Resume**. The import stays paused until first activation. Avoid running two copies against the same folder. Re-enable Windows startup if desired.
+Use **Options → Portability → Import profiles** with a GitDrive profile export. Review each imported connection before resuming. Starting with 2.0, single-profile settings files and custom profile directories are unsupported. Disable any old startup shortcuts and quit the old copy before configuring a new profile. Existing portable catalogs continue to work.
 
 #### Move or upgrade
 
-Quit all profiles first. Back up the entire package before replacing program files. Preserve `profiles.json`, `GitDriveData/` and `Files/` together. Choose or type a folder such as `Files/Personal` to store its path relative to the executable. Folders under `Files/` use this mode automatically. They follow the package when its drive letter changes. External or imported folders retain absolute paths and must still exist. Choose a fresh profile to use a different folder. OS credentials and Windows shortcuts are machine-specific. Expect to sign in again after moving. No automatic fallback writes configuration to AppData if the package is read-only.
+Quit all profiles first. Back up the entire package before replacing program files. Preserve `profiles.json`, `GitDriveData/` and `Files/` together. Choose or type a folder such as `Files/Personal` to store its path relative to the executable. Folders under `Files/` use this mode automatically. They follow the package when its drive letter changes. External or imported folders retain absolute paths and must still exist. Choose a fresh profile to use a different folder. OS credentials and Windows shortcuts are machine-specific. Expect to sign in again after moving. The package data location must be writable.
 
 ### Create a repository in GitDrive
 
@@ -254,10 +251,9 @@ Provider tools handle OAuth and keep credentials in the OS store. GitDrive scope
 
 An initial folder can contain files; they will be uploaded. If an initial remote has different content under the same name, both versions are preserved. Edits made offline remain in the local folder and are synchronized when the remote is reachable again. Local offline commits are not queued independently of a successful remote refresh in this version.
 
-The explicit `--data-dir` option still opens a standalone legacy profile with its own `settings.json`. Keep legacy state separate from managed profiles. The following commands illustrate the available launch modes.
+Launch the portable app in the background or with synchronization paused.
 
 ```powershell
-.\GitDrive.Desktop.exe --data-dir "C:\Users\you\AppData\Local\GitDrive-Work"
 .\GitDrive.Desktop.exe --background
 .\GitDrive.Desktop.exe --no-start
 ```
@@ -347,9 +343,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.23.2/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.23.2-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v2.0.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-2.0.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.23.2/GitDrive-1.23.2-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.23.2/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v2.0.0/GitDrive-2.0.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v2.0.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 

@@ -152,19 +152,4 @@ public partial class ProfileBar : System.Windows.Controls.UserControl
         await host.RemoveAsync(id);
         return host.Window(host.Store.List.Profiles.First().Id);
     });
-
-    private async void Import_Click(object sender, RoutedEventArgs e) => await Import(ProfileHost.AppData);
-    private async void Browse_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Choose the old profile directory containing settings.json" };
-        if (dialog.ShowDialog(host.Options) == true) await Import(dialog.FolderName);
-    }
-
-    private Task Import(string path) => Run(async () =>
-    {
-        var name = AvailableName("Imported");
-        if (System.Windows.MessageBox.Show(host.Options, $"Import {name} from {path}? Disable startup and quit the original app first. The original folder is reused. Review the connection before resuming.",
-            "Import profile", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return null;
-        return await host.ImportAsync(path, name);
-    });
 }

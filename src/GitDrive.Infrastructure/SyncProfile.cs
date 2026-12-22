@@ -161,7 +161,7 @@ internal static class ProfileIdentity
                 JsonFiles.WriteAsync(path, binding).GetAwaiter().GetResult();
                 return;
             }
-            if (existing != binding) throw new IOException("This profile is bound to another folder or repository. Start with a new --data-dir.");
+            if (existing != binding) throw new IOException("This profile is bound to another folder or repository. Add a new profile in Options.");
         }
         else File.WriteAllText(path, JsonSerializer.Serialize(binding, JsonFiles.Options));
     }

@@ -42,20 +42,23 @@ public partial class App : System.Windows.Application
             }
             var root = PortableProfiles.ProfileRoot(AppContext.BaseDirectory);
             var directory = Path.Combine(root, "GitDriveData");
-            var index = Array.IndexOf(e.Args, "--data-dir");
-            if (index >= 0)
+            // Never let an obsolete shortcut silently start the portable catalog.
+            if (e.Args.Any(arg => arg.Equals("--data-dir", StringComparison.OrdinalIgnoreCase) ||
+                                  arg.StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase)))
             {
-                if (index + 1 >= e.Args.Length) throw new ArgumentException("--data-dir needs a path.");
-                directory = Path.GetFullPath(e.Args[index + 1]);
+                if (!e.Args.Contains("--background"))
+                    System.Windows.MessageBox.Show("Custom profile directories are no longer supported. Open GitDrive without this option to manage portable profiles.", "GitDrive");
+                Shutdown(2);
+                return;
             }
             var key = StartupShortcut.ProfileKey(directory);
             instance = new Mutex(true, @"Local\GitDrive-" + key, out var created);
             if (!created && e.Args.Contains("--background")) { Shutdown(0); return; }
             if (!created) throw new IOException("GitDrive is already running for this profile. Open it from the system tray.");
             string? smokeOutput = null;
-            index = Array.IndexOf(e.Args, "--smoke-test");
+            var index = Array.IndexOf(e.Args, "--smoke-test");
             if (index >= 0) smokeOutput = Path.GetFullPath(e.Args[index + 1]);
-            if (!e.Args.Contains("--data-dir") && smokeOutput is null)
+            if (smokeOutput is null)
             {
                 ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 var package = Path.TrimEndingDirectorySeparator(root).Equals(
@@ -66,17 +69,13 @@ public partial class App : System.Windows.Application
                 host.Launch(e.Args.Contains("--background"), e.Args.Contains("--no-start"));
                 return;
             }
-            var window = new MainWindow(directory, e.Args.Contains("--no-start") || smokeOutput is not null, smokeOutput);
-            MainWindow = window;
-            if (smokeOutput is not null)
+            var window = new MainWindow(directory, true, smokeOutput)
             {
-                window.ShowInTaskbar = false;
-                window.WindowStartupLocation = WindowStartupLocation.Manual;
-                window.Left = -20000;
-                window.Top = -20000;
-            }
+                ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -20000, Top = -20000
+            };
+            MainWindow = window;
             window.Show();
-            if (e.Args.Contains("--background") && smokeOutput is null) window.Hide();
         }
         catch (Exception exception)
         {

@@ -52,12 +52,14 @@ foreach ($tool in $result.tools) {
     if (-not $tool.version.Contains($component.version)) { throw 'A bundled tool does not match its pinned version.' }
 }
 Write-Output "GCM: $($result.credentialManagerVersion) (bundled)"
-Invoke-Package @('--data-dir', (Join-Path $probeRoot 'smoke-profile'), '--smoke-test', (Join-Path $probeRoot 'ui-smoke.png')) 45
+$retired = Join-Path $probeRoot 'retired-profile'
+Invoke-Package @('--background', '--data-dir', $retired) 60 2
+if ((Test-Path $retired) -or (Test-Path "$state/profiles.json")) { throw 'Obsolete shortcut started a profile.' }
 if (Test-Path (Join-Path $probeRoot 'profiles.json')) { throw 'Packaged profile data detected.' }
 Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 180
 if (!(Test-Path "$state/GitDriveData/shortcut-test")) { throw 'Wrong default profile location.' }
 if ($portableApps -and (Test-Path "$app/GitDriveData")) { throw 'State leaked into the replaceable App directory.' }
-foreach ($relative in @('profiles.png','smoke-profile/shortcut-test','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','dashboard.png','dashboard-dark.png','timeline.png','issues.png','browser.png','performance.png','updates.png','preferences.png','capacity.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','diagnostics.png','backups.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
+foreach ($relative in @('profiles.png','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','dashboard.png','dashboard-dark.png','timeline.png','issues.png','browser.png','performance.png','updates.png','preferences.png','capacity.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','diagnostics.png','backups.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'

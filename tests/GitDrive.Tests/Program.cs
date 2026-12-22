@@ -33,7 +33,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Conflict choices, stale edits, progress planning and private diagnostics", TestVisibility),
     ("History drains the active sync, skips queued passes and releases review waits", TestHistoryHandoff),
     ("Staging retries temporary locks and preserves cancellation and permanent errors", TestStagingLocks),
-    ("Portable profiles isolate state, relocate folders and safely import a baseline", TestProfiles),
+    ("Portable profiles isolate state, relocate folders and reject missing catalogs", TestProfiles),
     ("Two active profile workers sync independently", TestParallelProfiles),
     ("Private index locks survive active use and are archived only after abandonment", TestIndexLock),
     ("Storage measures excluded folders, duplicate content and shared archive savings", TestStorageReport),
@@ -1051,34 +1051,22 @@ static async Task TestProfiles()
 {
     using var box = new TestDirectory();
     var root = box.At("app");
-    var legacy = box.At("legacy");
     var connection = new SyncProfile("https://example.invalid/a.git", "gitdrive", box.At("external"));
-    using (var original = new SyncSession(connection, legacy))
-    {
-        await JsonFiles.WriteAsync(Path.Combine(legacy, "settings.json"), connection);
-        await JsonFiles.WriteAsync(Path.Combine(legacy, "baseline.json"), new Manifest());
-        await JsonFiles.WriteAsync(Path.Combine(legacy, "integrity.json"), new IntegritySettings(true));
-        using var busy = new PortableProfiles(root);
-        await Throws<IOException>(() => busy.ImportAsync(legacy, "Old"));
-    }
-    await File.WriteAllTextAsync(box.At("legacy/do-not-copy"), "private");
+    var orphan = Directory.CreateDirectory(box.At("orphan/GitDriveData/profiles/old"));
+    await File.WriteAllTextAsync(Path.Combine(orphan.FullName, "settings.json"), "{}");
+    await Throws<IOException>(() => { using var missing = new PortableProfiles(box.At("orphan")); return Task.CompletedTask; });
+    Check(!File.Exists(box.At("orphan/profiles.json")));
     Guid id;
     using (var store = new PortableProfiles(root))
     {
         await Throws<IOException>(() => { using var other = new PortableProfiles(root); return Task.CompletedTask; });
-        var imported = await store.ImportAsync(legacy, "Old");
-        Check(imported.Connection == connection && imported.AwaitingReview);
-        store.Connect(imported.Id, connection);
-        Check(store.Get(imported.Id).AwaitingReview);
-        store.Connect(imported.Id, connection, start: true);
-        Check(!store.Get(imported.Id).AwaitingReview);
+        var original = store.Add("Original");
+        store.Connect(original.Id, connection);
+        using (var state = new SyncSession(connection, store.State(original.Id)))
+            await JsonFiles.WriteAsync(Path.Combine(store.State(original.Id), "baseline.json"), new Manifest());
         var copy = store.Add("Copy", connection);
         Check(copy.Connection is null && copy.Draft?.Folder == "" && copy.Draft.RemoteUrl == connection.RemoteUrl);
         store.Remove(copy.Id);
-        Check(File.Exists(Path.Combine(store.State(imported.Id), "baseline.json")));
-        Check((await JsonFiles.ReadAsync<IntegritySettings>(Path.Combine(store.State(imported.Id), "integrity.json"))).Monthly);
-        Check(!File.Exists(Path.Combine(store.State(imported.Id), "do-not-copy")));
-        await Throws<IOException>(() => store.ImportAsync(legacy, "Overlap"));
         var next = store.Add("Travel");
         id = next.Id;
         await Throws<IOException>(() => Task.FromResult(store.Add("travel")));
@@ -1099,8 +1087,8 @@ static async Task TestProfiles()
         store.Icons(true);
         using var session = new SyncSession(portable, store.State(id));
         await File.WriteAllTextAsync(Path.Combine(portable.Folder, "keep"), "original");
-        store.Remove(imported.Id);
-        Check(File.Exists(Path.Combine(store.State(imported.Id), "baseline.json")) && File.Exists(box.At("legacy/settings.json")));
+        store.Remove(original.Id);
+        Check(File.Exists(Path.Combine(store.State(original.Id), "baseline.json")));
         var disk = await JsonFiles.ReadAsync<ProfileList>(Path.Combine(root, "profiles.json"));
         Check(!Path.IsPathRooted(disk.Profiles.Single().Connection!.Folder));
         Check(!Path.IsPathRooted(disk.Profiles.Single().Connection!.Sources!.Single().Folder));
