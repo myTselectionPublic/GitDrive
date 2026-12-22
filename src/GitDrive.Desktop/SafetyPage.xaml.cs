@@ -4,16 +4,17 @@ using GitDrive.Application;
 
 namespace GitDrive.Desktop;
 
-public partial class SafetyWindow : Window
+public partial class SafetyPage : System.Windows.Controls.UserControl
 {
+    public event Action? Accepted;
     public SafetyOptions? Options { get; private set; }
     public Guid? Approval { get; private set; }
-    private readonly SafetyReview? review;
+    internal SafetyReview? Review { get; }
 
-    public SafetyWindow(SafetyOptions options, SafetyReview? review)
+    public SafetyPage(SafetyOptions options, SafetyReview? review)
     {
         InitializeComponent();
-        this.review = review;
+        Review = review;
         if (review is not null)
         {
             Settings.Visibility = Visibility.Collapsed;
@@ -33,11 +34,11 @@ public partial class SafetyWindow : Window
         Patterns.Text = options.Exclusions;
     }
 
-    private void Rescan_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+    private void Rescan_Click(object sender, RoutedEventArgs e) => Accepted?.Invoke();
 
     private void Confirm_Click(object sender, RoutedEventArgs e)
     {
-        if (review is not null) Approval = review.Id;
+        if (Review is not null) Approval = Review.Id;
         else
         {
             if (!int.TryParse(Percent.Text, out var percent) || !int.TryParse(Count.Text, out var count) ||
@@ -47,6 +48,6 @@ public partial class SafetyWindow : Window
             try { Options.Patterns(); }
             catch (ArgumentException ex) { Error.Text = ex.Message; return; }
         }
-        DialogResult = true;
+        Accepted?.Invoke();
     }
 }

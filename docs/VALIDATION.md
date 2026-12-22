@@ -9,6 +9,14 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.9.0
+
+- Release build passed with zero warnings and errors. The isolated test suite passed 36/36 checks, including active-pass draining, storage integrity, recovery, branch-only history removal and profile independence.
+- The offscreen Windows smoke run rendered the compact dashboard and all eight Options tabs with synthetic data. Checked browser link conversion for GitHub HTTPS, GitLab scp syntax, Codeberg SSH and rejection of file URLs. Inspected dashboard, connection, storage, safety, history and removal renders. The first run exposed hidden windows surviving profile shutdown. Added explicit window release and verified clean exit.
+- A paused disposable profile opened Storage, switched to Sync safety, released its session, stayed paused and reopened Options on Connection. Existing exact-branch confirmation and import checks passed.
+- Relative links passed for README, Guide, Pages instructions and the local site. All six gallery choices passed at widths of 1440, 1024, 768, 390 and 320 pixels.
+- No live accounts or user data used. Browser and Explorer launches, high-DPI interaction, active transfers during rapid tab switches and real Windows sign-in remain manual checks.
+
 ## Version 1.8.2
 
 - Reproduced a Windows directory-sharing conflict in a disposable profile. A watcher held the cache directory without delete sharing for 220 ms after entry.json appeared. Installation waited and then completed after release. Restoring the 32,000,000-byte file matched its original hash and no cache-* directory remained.

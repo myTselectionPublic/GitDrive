@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -11,16 +10,13 @@ using GitDrive.Infrastructure;
 
 namespace GitDrive.Desktop;
 
-public partial class RecoveryWindow : Window
+public partial class RecoveryPage : InspectionPage
 {
     private readonly Recovery service;
     private readonly string directory;
     private readonly SyncProfile profile;
-    private readonly CancellationTokenSource stop;
     private IReadOnlyList<Revision> revisions = [];
     private RestorePreview? preview;
-    private bool busy;
-    private bool closing;
     public bool Resume { get; private set; } = true;
     public string? Result { get; private set; }
     private sealed record Row(Revision Source, string? Path = null, long? Length = null, DateTimeOffset? Deleted = null)
@@ -32,17 +28,17 @@ public partial class RecoveryWindow : Window
             $"{(Deleted ?? Source.Time).LocalDateTime:yyyy-MM-dd HH:mm:ss}     {Source.Id[..10]}     {Path}  {(Length is null ? "" : $"{Length:N0} bytes")}";
     }
 
-    public RecoveryWindow(Recovery service, SyncProfile profile, string directory, CancellationToken lifetime, bool smoke = false)
+    public RecoveryPage(Recovery service, SyncProfile profile, string directory, CancellationToken lifetime, bool smoke = false)
     {
         this.service = service;
         this.directory = directory;
         this.profile = profile;
-        stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        LinkLifetime(lifetime);
         InitializeComponent();
         Context.Text = $"{profile.RemoteUrl}   ·   {profile.Branch}   ·   Local time   ·   Sync paused while browsing";
         Day.SelectedDate = DateTime.Today;
         Clock.Text = DateTime.Now.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
-        Closed += (_, _) => stop.Dispose();
+
         if (smoke)
         {
             var day = new DateTimeOffset(new DateTime(2026, 6, 15, 10, 0, 0));
@@ -73,20 +69,21 @@ public partial class RecoveryWindow : Window
 
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
-        if (busy) return;
+        if (busy || closing) return;
         busy = true;
         Browser.IsEnabled = Detail.IsEnabled = false;
-        CloseButton.Content = "Cancel and close";
+        CloseButton.Visibility = Visibility.Visible;
         Status.Text = "Reading and verifying repository data…";
-        try { await action(stop.Token); }
+        try { await action(StopToken); }
         catch (OperationCanceledException) { Status.Text = "Cancelled."; }
         catch (Exception ex) { Status.Text = ex.Message; }
         finally
         {
             busy = false;
             Browser.IsEnabled = Detail.IsEnabled = true;
-            CloseButton.Content = "Close";
-            if (closing || Result is not null) Close();
+            CloseButton.Visibility = Visibility.Collapsed;
+            if (closing) Finish();
+            else if (Result is not null) RequestClose();
         }
     }
 
@@ -191,7 +188,7 @@ public partial class RecoveryWindow : Window
     {
         if (Rows.SelectedItem is not Row { Path: not null } row) return;
         var picker = new Microsoft.Win32.SaveFileDialog { FileName = Path.GetFileName(row.Path), Title = "Save as a new file outside GitDrive" };
-        if (picker.ShowDialog(this) != true) return;
+        if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
         await RunAsync(async token =>
         {
             foreach (var root in new[] { directory, profile.Folder })
@@ -228,12 +225,5 @@ public partial class RecoveryWindow : Window
                 (reviewed.Backup is null ? "" : ". Local copies in " + reviewed.Backup);
         });
     }
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-    private void Window_Closing(object? sender, CancelEventArgs e)
-    {
-        if (!busy) return;
-        closing = true;
-        e.Cancel = true;
-        stop.Cancel();
-    }
+    private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 }

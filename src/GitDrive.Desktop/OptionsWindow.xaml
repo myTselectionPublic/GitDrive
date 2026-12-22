@@ -1,0 +1,120 @@
+<Window x:Class="GitDrive.Desktop.OptionsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="GitDrive options" Icon="Assets/GitDrive.ico" Width="1140" Height="750" MinWidth="840" MinHeight="580"
+    WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#F4F7FB" Foreground="{StaticResource Ink}" FontFamily="Segoe UI" FontSize="14">
+  <Window.Resources>
+    <Style x:Key="Heading" TargetType="TextBlock"><Setter Property="FontSize" Value="26"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style x:Key="Description" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="Margin" Value="0,10,0,22"/><Setter Property="LineHeight" Value="22"/>
+    </Style>
+  </Window.Resources>
+  <DockPanel Background="#F4F7FB">
+    <Border DockPanel.Dock="Bottom" Background="White" Padding="20,10">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" x:Name="Done" Content="Close options" Margin="16,0,0,0"/>
+        <TextBlock x:Name="Feedback" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+      </DockPanel>
+    </Border>
+    <TabControl x:Name="Tabs" TabStripPlacement="Left" BorderThickness="0" Padding="0" Background="#F4F7FB">
+      <TabControl.ItemContainerStyle>
+        <Style TargetType="TabItem">
+          <Setter Property="Template">
+            <Setter.Value><ControlTemplate TargetType="TabItem">
+              <Border x:Name="Row" Background="#142B46" Padding="12,3" Width="194">
+                <Border x:Name="Tile" CornerRadius="6" Padding="12,12" Background="Transparent">
+                  <ContentPresenter ContentSource="Header" TextElement.Foreground="White"/>
+                </Border>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#264766"/></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="#235FBC"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tile" Property="Opacity" Value=".48"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value>
+          </Setter>
+        </Style>
+      </TabControl.ItemContainerStyle>
+      <TabControl.Template>
+        <ControlTemplate TargetType="TabControl">
+          <DockPanel>
+            <Border DockPanel.Dock="Left" Background="#142B46" Padding="0,22,0,0">
+              <StackPanel>
+                <TextBlock Text="Options" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="24,0,0,18"/>
+                <TabPanel IsItemsHost="True"/>
+              </StackPanel>
+            </Border>
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" MinWidth="855" MinHeight="580"
+                Width="{Binding ViewportWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"
+                Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
+            </ScrollViewer>
+          </DockPanel>
+        </ControlTemplate>
+      </TabControl.Template>
+      <TabItem x:Name="Connection" Header="Connection">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="28" MaxWidth="800">
+            <TextBlock Text="Connection" Style="{StaticResource Heading}"/>
+            <Button x:Name="CreateRepositoryButton" Content="Create a repository…" HorizontalAlignment="Left" Margin="0,12,0,0" Background="#E5EFFF" Foreground="#2059AD" />
+            <TextBlock Text="Use an empty storage branch on GitHub, GitLab, Codeberg, or another Git host." Foreground="{StaticResource Muted}" Margin="0,5,0,16" TextWrapping="Wrap" />
+            <TextBlock Text="Repository URL" Margin="0,0,0,6" FontWeight="SemiBold" FontSize="12" />
+            <TextBox x:Name="RemoteBox" AutomationProperties.Name="Repository URL" ToolTip="HTTPS or SSH. GitHub and Codeberg HTTPS supports browser sign-in below." />
+            <TextBlock Text="Git account username (optional)" Margin="0,14,0,6" FontWeight="SemiBold" FontSize="12" />
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <TextBox x:Name="GitUsernameBox" AutomationProperties.Name="Git account username" ToolTip="Choose the account with access to this repository. Leave blank to use Git's default saved account." />
+              <Button x:Name="SignInButton" Grid.Column="1" Content="Sign in to GitHub…" IsEnabled="False" Margin="8,0,0,0" />
+            </Grid>
+            <Grid Margin="0,14,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="150" /></Grid.ColumnDefinitions>
+              <StackPanel><TextBlock Text="Storage branch" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" /><TextBox x:Name="BranchBox" Text="gitdrive" AutomationProperties.Name="Storage branch" /></StackPanel>
+              <StackPanel Grid.Column="2"><TextBlock Text="Check remote (seconds)" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6" /><TextBox x:Name="IntervalBox" Text="60" AutomationProperties.Name="Poll interval in seconds" /></StackPanel>
+            </Grid>
+            <TextBlock Text="GitDrive folder" Margin="0,14,0,6" FontWeight="SemiBold" FontSize="12" />
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <TextBox x:Name="FolderBox" AutomationProperties.Name="GitDrive folder" />
+              <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse…" Margin="8,0,0,0" />
+            </Grid>
+            <TextBlock x:Name="ConnectionHint" Text="Files up to 80 MB keep their original Git paths. Larger files use recoverable split archives." Foreground="{StaticResource Muted}" FontSize="12" Margin="0,14,0,0" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+              <Button x:Name="StartButton" Content="Connect and start" Background="#286FE3" Foreground="White"/>
+              <Button x:Name="PauseSettings" Content="Pause" Margin="10,0,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="Storage" Header="Storage" IsEnabled="False"/>
+      <TabItem x:Name="History" Header="History &amp; recovery" IsEnabled="False"/>
+      <TabItem x:Name="Safety" Header="Sync safety"/>
+      <TabItem x:Name="Startup" Header="Windows startup">
+        <StackPanel Margin="28" MaxWidth="620" HorizontalAlignment="Left">
+          <TextBlock Text="Windows startup" Style="{StaticResource Heading}"/>
+          <TextBlock Text="Open this profile in the notification area when you sign in to Windows. This setting applies only to this computer." Style="{StaticResource Description}"/>
+          <CheckBox x:Name="StartupBox" Content="Start at Windows sign-in" FontWeight="SemiBold"/>
+          <TextBlock Style="{StaticResource Description}" Text="Turn this off before moving or deleting GitDrive so the shortcut points to the right location."/>
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="Profiles" Header="Profiles">
+        <StackPanel Margin="28" MaxWidth="620" HorizontalAlignment="Left">
+          <TextBlock Text="Profiles" Style="{StaticResource Heading}"/>
+          <TextBlock Text="Each profile connects a folder to a repository. Use the profile manager to switch profiles, add a connection or import one from AppData." Style="{StaticResource Description}"/>
+          <Button x:Name="ProfilesButton" Content="Manage profiles..." HorizontalAlignment="Left" Background="#286FE3" Foreground="White"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="Repair" Header="Re-initialize" IsEnabled="False">
+        <StackPanel Margin="28" MaxWidth="620" HorizontalAlignment="Left">
+          <TextBlock Text="Re-initialize" Style="{StaticResource Heading}"/>
+          <TextBlock Style="{StaticResource Description}" Text="Rebuild the local sync state if this profile cannot reconnect. GitDrive archives the private cache and baseline, keeps your folder and remote history, then restarts sync."/>
+          <Button x:Name="ReinitializeButton" Content="Re-initialize..." HorizontalAlignment="Left" Background="#286FE3" Foreground="White"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="Removal" Header="Remove history" IsEnabled="False">
+        <StackPanel Margin="28" MaxWidth="620" HorizontalAlignment="Left">
+          <TextBlock Text="Remove branch history" Style="{StaticResource Heading}"/>
+          <TextBlock Style="{StaticResource Description}" Text="Replace the storage branch with one snapshot of the current files. Earlier versions will no longer be available for recovery on this branch. Other branches and tags stay unchanged."/>
+          <TextBlock Style="{StaticResource Description}" Text="Old data may still exist in clones, tags and provider caches. Review the snapshot and type the branch name to confirm."/>
+          <Button x:Name="RemoveHistoryButton" Content="Review history removal..." Background="#F7E5DF" Foreground="#943F33" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

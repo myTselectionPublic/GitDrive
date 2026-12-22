@@ -30,7 +30,7 @@ p {color:var(--muted);max-width:54ch}
 .primary:hover {background:#1047a5;text-decoration:none}
 small,figcaption {font-size:13px;color:var(--muted)}
 figure {text-align:center;min-width:0}
-.screen {aspect-ratio:1064/881;display:flex;align-items:center;justify-content:center}
+.screen {aspect-ratio:784/571;display:flex;align-items:center;justify-content:center}
 .screen a {display:flex;max-width:100%;max-height:100%;cursor:zoom-in}
 .screen img {width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;min-width:0;border-radius:12px;box-shadow:0 20px 44px #183e7421,0 0 0 1px #0a3f8017}
 .tabs {flex-wrap:wrap;justify-content:center;width:fit-content;max-width:100%;margin:24px auto 8px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:11px;gap:3px}

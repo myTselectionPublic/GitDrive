@@ -2,6 +2,13 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.9.0
+
+- Simplified the dashboard to show the profile, sync status and controls, folder and repository links, storage branch and recent activity.
+- Moved connection settings, storage, history and recovery, sync safety, Windows startup, profiles, re-initialization and history removal into one tabbed Options window. Kept separate confirmations for maintenance.
+- Storage and History wait for the active sync pass. Leaving an inspection releases its session before eligible sync resumes. Updated the guide and gallery with synthetic Windows screenshots.
+- Verified a clean Release build, 36/36 isolated tests, offscreen navigation and shutdown, documentation links and the gallery at five widths.
+
 ## 1.8.2
 
 - Add a short introduction and project link to the recovery guide included in each storage snapshot.

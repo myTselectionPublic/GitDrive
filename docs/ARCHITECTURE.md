@@ -24,7 +24,7 @@ flowchart LR
 
 Core uses ordinary .NET models and pure path/string validation. Application coordinates ports without accessing the disk. Infrastructure owns the BCL watcher and reparse-point checks; platform hosts may replace SyncWorker with their own scheduler while keeping SyncEngine. Infrastructure uses portable .NET/Git APIs, but its final replacement concurrency guarantees are tested only on Windows.
 
-Desktop owns its visual assets. A canonical SVG under `Assets/` generates a committed multi-size ICO and sidebar PNG through `scripts/build-icons.ps1`. The executable's PE icon, `Window.Icon` and native tray icon share that ICO; both ICO and PNG are embedded WPF resources so single-file publishing does not need loose images. `DesktopIcons` clones the native tray image before closing its resource stream, chooses the system's small-icon dimensions and keeps its handle alive through NotifyIcon disposal. This dependency remains entirely in the Windows shell.
+Desktop owns its visual assets. A canonical SVG under `Assets/` generates a committed multi-size ICO and dashboard PNG through `scripts/build-icons.ps1`. The executable's PE icon, `Window.Icon` and native tray icon share that ICO; both ICO and PNG are embedded WPF resources so single-file publishing does not need loose images. `DesktopIcons` clones the native tray image before closing its resource stream, chooses the system's small-icon dimensions and keeps its handle alive through NotifyIcon disposal. This dependency remains entirely in the Windows shell.
 
 ## Runtime storage
 
@@ -118,7 +118,7 @@ An absent branch or an existing commit with an empty file tree returns an in-mem
 
 ## Explicit repository maintenance
 
-Desktop's Repository tools pause/dispose the worker before acquiring a maintenance session. Long scans/archive work run off the UI thread, while application exit cancels the operation, closes the review dialog and waits for cleanup. The same exclusive profile lease prevents overlap with another session.
+Desktop's maintenance tabs pause/dispose the worker before acquiring a maintenance session. Long scans/archive work run off the UI thread, while application exit cancels the operation, closes the review dialog and waits for cleanup. The same exclusive profile lease prevents overlap with another session.
 
 `ProfileMaintenance.ReinitializeAsync` is an Infrastructure operation. It validates profile identity, owned cache marker, absolute containment and reparse safety, then moves the private repository, owner marker, baseline and staging into a unique `maintenance-backups/<id>` directory. Completed moves are rolled back in reverse order if a later move fails. It never removes originals, settings, binding or remote refs. The desktop then starts ordinary sync, which can publish pending local files. Backups remain on disk for recovery and can retain previous versions. This discards opaque obsolete local state; it does not parse/migrate unsupported metadata or change the profile's bound identity.
 
@@ -226,3 +226,9 @@ Clear inherited Git working tree, index and repository overrides from child proc
 ## Storage inspection in 1.7.0
 
 SyncSession shares the private repository, workspace, baseline and object store with StorageInspector. The Application layer aggregates fingerprints and computes monthly due dates. The desktop stops its worker for interactive inspection. Scheduled checks run serially before reconciliation. Only the private profile holds integrity.json. Verification streams checked parts through a temporary compressed spool into the same bounded decoder as restore, with a discard sink.
+
+## Windows dashboard and Options (1.9.0)
+
+Each MainWindow owns a reusable OptionsWindow. The dashboard opens Explorer for the linked folder and uses an HTTP or HTTPS URI derived from the saved remote for the browser. The browser link omits user information, query, fragment and the trailing .git suffix. SSH remotes assume HTTPS on the same host. Unsupported addresses disable the link.
+
+MainWindow.Options coordinates tab selection. Connection, startup and profile controls need no inspection lease. Safety settings require explicit save or review. StoragePage and RecoveryPage derive from InspectionPage. Before either opens, finish the active pass, stop the worker and create a scoped SyncSession. When leaving a page, request cancellation and await completion before disposing the session. Resume only if the worker was running and the operation permits it. Preserve pause on interrupted verification or restore. Maintenance tabs only explain actions until the user explicitly starts the existing confirmation flow. Closing a profile releases its Options window, including windows never shown.

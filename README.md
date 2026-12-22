@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 1.8.2 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 1.9.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
@@ -11,17 +11,17 @@ Save a file in Explorer and GitDrive commits and pushes the change. Edit it on a
 
 ## Get started
 
-1. **Get the portable app.** Look for `GitDrive-1.8.2-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
-2. **Choose a repository.** Create a private personal repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one already using [storage format v2](docs/STORAGE_FORMAT.md).
+1. **Get the portable app.** Look for `GitDrive-1.9.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
+2. **Choose a repository.** Select **Set up connection**. Create a private personal repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one already using [storage format v2](docs/STORAGE_FORMAT.md).
 3. **Choose a local folder.** Start with test files. GitDrive uploads existing contents and downloads remote files. Close the window to keep syncing in the tray.
 
 **Portable by default.** Keep `profiles.json`, `GitDriveData/` and `Files/` beside the executable when upgrading or moving. Credentials stay in Windows. [Startup and profile options](docs/GUIDE.md#windows-startup-and-portable-profiles)
 
 ## Multiple profiles
 
-Open **Profiles** to connect more repositories, switch windows or pause individual syncs. One tray icon summarizes all profiles. Select **Separate tray icons** for individual indicators.
+Open **Options → Profiles → Manage profiles** to connect more repositories, switch windows or pause individual syncs. One tray icon summarizes all profiles. Select **Separate tray icons** for individual indicators.
 
-**Upgrading from AppData?** Turn off Windows startup in the old copy and quit it from the tray. In the new app choose **Profiles → Import from AppData**. Check the original folder, sign in if prompted and select **Resume**. Keep the old copy closed.
+**Upgrading from AppData?** Turn off Windows startup in the old copy and quit it from the tray. In the new app choose **Options → Profiles → Manage profiles → Import from AppData**. Check the original folder, sign in if prompted and select **Resume**. Keep the old copy closed.
 
 [![Manage portable profiles and their tray icons](site/assets/profiles.png)](site/assets/profiles.png)
 
@@ -30,7 +30,7 @@ Open **Profiles** to connect more repositories, switch windows or pause individu
 
 ## Inside the app
 
-The tray icon shows sync progress, completion, pause, pending review or an error. Hover for details. Collapse **Your connection** to see more recent activity while keeping the sync controls handy.
+The tray icon shows sync progress, completion, pause, pending review or an error. Hover for details. Use the dashboard links to open the local folder or repository. **Options** groups connection settings, storage, recovery, sync safety, Windows startup, profiles and repository maintenance in one window.
 
 | [![Create a private repository with browser sign-in](site/assets/setup.png)](site/assets/setup.png) | [![Configure safety thresholds and excluded paths](site/assets/safety.png)](site/assets/safety.png) |
 | --- | --- |
@@ -38,13 +38,13 @@ The tray icon shows sync progress, completion, pause, pending review or an error
 
 [![History and recovery showing snapshot timestamps, commit IDs and Git log subjects](site/assets/recovery.png)](site/assets/recovery.png)
 
-**History & recovery** lets you preview text, save a copy, find files deleted in the last 30 days, or restore a snapshot by date. A restore that changes remote contents creates a new commit. Recovery depends on available branch history. [Recovery guide](docs/GUIDE.md#history-and-recovery)
+**Options → History & recovery** lets you preview text, save a copy, find files deleted in the last 30 days, or restore a snapshot by date. A restore that changes remote contents creates a new commit. Recovery depends on available branch history. [Recovery guide](docs/GUIDE.md#history-and-recovery)
 
 *Screenshots show the Windows app with sample data. Select an image for full size.*
 
 ## Where is my space going?
 
-Open **Storage** to see folder sizes, the last synced payload, archive savings and private cache usage. Find identical files and inspect them in Explorer. GitDrive never deletes duplicates automatically. Run a [storage integrity check](docs/GUIDE.md#storage-and-integrity) on demand or enable monthly checks.
+Open **Options → Storage** to see folder sizes, the last synced payload, archive savings and private cache usage. Find identical files and inspect them in Explorer. GitDrive never deletes duplicates automatically. Run a [storage integrity check](docs/GUIDE.md#storage-and-integrity) on demand or enable monthly checks.
 
 [![Storage usage by folder and private cache size](site/assets/storage.png)](site/assets/storage.png)
 
@@ -61,10 +61,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v1.8.2/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v1.9.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v1.8.2/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v1.9.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

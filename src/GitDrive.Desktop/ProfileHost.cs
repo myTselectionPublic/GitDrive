@@ -111,7 +111,7 @@ internal sealed class ProfileHost(PortableProfiles store, bool preview = false) 
         Store.Startup(id, enabled);
         try { Shortcut.Apply(Store.List.Profiles.Any(p => p.Startup)); }
         catch { Store.Startup(id, old); throw; }
-        foreach (var pair in windows) pair.Value.StartupBox.IsChecked = Store.Get(pair.Key).Startup;
+        foreach (var pair in windows) pair.Value.UpdateStartup(Store.Get(pair.Key).Startup);
     }
 
     internal void Manage(MainWindow owner)

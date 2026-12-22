@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -13,24 +12,21 @@ using GitDrive.Infrastructure;
 
 namespace GitDrive.Desktop;
 
-public partial class StorageWindow : Window
+public partial class StoragePage : InspectionPage
 {
     private readonly StorageInspector inspector;
     private readonly string root;
-    private readonly CancellationTokenSource stop;
     private DuplicateGroup[] groups = [];
-    private bool busy;
-    private bool closing;
     public bool Resume { get; private set; } = true;
 
-    public StorageWindow(StorageInspector inspector, string root, CancellationToken lifetime, StorageReport? sample = null)
+    public StoragePage(StorageInspector inspector, string root, CancellationToken lifetime, StorageReport? sample = null)
     {
         this.inspector = inspector;
         this.root = root;
-        stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+        LinkLifetime(lifetime);
         InitializeComponent();
         Folder.Text = $"{root}   ·   Sync paused while viewing storage";
-        Closed += (_, _) => stop.Dispose();
+
         if (sample is null) Loaded += async (_, _) => await ScanAsync();
         else Display(sample);
     }
@@ -81,20 +77,20 @@ public partial class StorageWindow : Window
 
     private async Task RunAsync(string message, Func<CancellationToken, Task> work)
     {
-        if (busy) return;
+        if (busy || closing) return;
         busy = true;
         Tabs.IsEnabled = Refresh.IsEnabled = false;
-        CloseButton.Content = "Cancel and close";
+        CloseButton.Visibility = Visibility.Visible;
         Status.Text = message;
-        try { await work(stop.Token); }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        try { await work(StopToken); }
+        catch (OperationCanceledException) when (StopToken.IsCancellationRequested) { }
         catch (Exception ex) { Status.Text = "Check failed. " + ex.Message; }
         finally
         {
             busy = false;
             Tabs.IsEnabled = Refresh.IsEnabled = true;
-            CloseButton.Content = "Close";
-            if (closing) Close();
+            CloseButton.Visibility = Visibility.Collapsed;
+            if (closing) Finish();
         }
     }
 
@@ -147,12 +143,5 @@ public partial class StorageWindow : Window
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
-    private void Window_Closing(object? sender, CancelEventArgs e)
-    {
-        if (!busy) return;
-        closing = true;
-        e.Cancel = true;
-        stop.Cancel();
-    }
+    private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 }
