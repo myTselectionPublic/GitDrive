@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 1.6.2
+
+- Streamline the README, move detailed instructions into the user guide and include four Windows screenshots with synthetic data. Keep screenshots and the guide in the portable ZIP.
+- Prepare a responsive GitHub Pages site with an interactive screenshot gallery, storage example, setup instructions and FAQ. Deployment is manual.
+- Verify local links, browser behavior across five viewport widths, the Windows build and offline UI renders. No sync protocol changes.
+
 ## 1.6.1
 
 - Automate local annotated release tags from the committed application version. Skip unchanged versions and preserve existing tags. Document installation and verification for new clones.

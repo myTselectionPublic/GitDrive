@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GitDrive · Portable Git sync for Windows</title>
+  <meta name="description" content="Keep a Windows folder in sync through GitHub, GitLab, Codeberg or your own Git host. Browse file versions and restore snapshots with GitDrive.">
+  <meta property="og:title" content="GitDrive · Your files, backed by Git">
+  <meta property="og:description" content="A portable Windows app that syncs a folder with a Git repository you control.">
+  <meta property="og:image" content="https://mytselectionpublic.github.io/GitDrive/assets/overview.png">
+  <link rel="icon" href="assets/gitdrive.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="tour.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap">
+    <a class="brand" href="./"><img src="assets/gitdrive.svg" width="38" height="38" alt="">GitDrive</a>
+    <nav aria-label="Main"><a href="#start">Get started</a><a href="#storage">Storage</a><a href="#faq">FAQ</a><a class="source" href="https://github.com/myTselectionPublic/GitDrive">GitHub ↗</a></nav>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap intro">
+        <div class="pitch">
+          <div class="label"><span class="dot"></span> Windows x64 · Portable preview</div>
+          <h1>Your files,<br><span>backed by Git.</span></h1>
+          <p>Work in a familiar Windows folder. GitDrive syncs changes to your own Git repository and brings back earlier versions when you need them.</p>
+          <div class="actions"><a class="primary" href="https://github.com/myTselectionPublic/GitDrive/releases">View releases <span aria-hidden="true">↗</span></a><a href="#start">Get started ↓</a></div>
+          <small>1.6.2 · GPL-3.0 · No installation required</small>
+        </div>
+        <figure>
+          <div class="screen"><a id="zoom" href="assets/overview.png"><img id="shot" src="assets/overview.png" width="1064" height="881" alt="GitDrive reporting a successful sync for a sample Windows folder"></a></div>
+          <div class="tabs" aria-label="App screenshots" role="group">
+            <a href="assets/overview.png" aria-current="true" data-alt="GitDrive reporting a successful sync for a sample Windows folder">Overview</a>
+            <a href="assets/setup.png" data-alt="Create a private repository using browser sign-in">Setup</a>
+            <a href="assets/safety.png" data-alt="Sync safety limits and file exclusion patterns">Safety</a>
+            <a href="assets/recovery.png" data-alt="Four versions of a Markdown file in History and recovery">Recovery</a>
+          </div>
+          <figcaption aria-live="polite">Overview · Sample data · Select the image to enlarge</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="wrap block" id="start">
+      <div class="label">Quick start</div><h2>From a ZIP to your first sync</h2>
+      <ol>
+        <li><h3>Extract the package</h3><p>Get the Windows x64 ZIP from <a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> or <a href="https://github.com/myTselectionPublic/GitDrive#build-from-source">build it locally</a>. Keep the <code>tools</code> folder beside <code>GitDrive.Desktop.exe</code>. Launch the app.</p></li>
+        <li><h3>Pick a repository</h3><p>Create a private repository on GitHub, GitLab or Codeberg. For an existing Git host, enter its HTTPS or SSH URL and choose an empty <code>gitdrive</code> branch.</p></li>
+        <li><h3>Choose a folder</h3><p>Start with a few test files. GitDrive uploads existing files, pulls remote changes and keeps syncing in the tray when you close the window.</p></li>
+      </ol>
+    </section>
+    <section id="storage">
+      <div class="wrap block split">
+        <div>
+          <div class="label">Storage format v2</div><h2>Open your files directly in Git.</h2>
+          <p>Files up to 80 MB keep their names and paths. Larger files stay whole in Explorer. In Git, they become gzip archives split into parts of at most 50 MB.</p>
+          <p>The branch includes a PowerShell recovery script, so you can rebuild large files without GitDrive.</p>
+          <a href="https://github.com/myTselectionPublic/GitDrive/blob/main/src/GitDrive.Infrastructure/Recovery/RECOVERY.md">Read the recovery guide →</a>
+        </div>
+        <div class="tree">
+          <div class="treebar"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="5" cy="4" r="2"/><circle cx="5" cy="16" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 6v8M5 14c0-6 10-1 10-8"/></svg> gitdrive <span>Storage branch</span></div>
+          <pre aria-label="Example GitDrive branch showing a readable Markdown file and a split archive"><b>Notes/</b>
+└─ field-guide.md
+<b>.gitdrive/</b>
+├─ manifest.json
+├─ restore.ps1
+└─ archives/
+   └─ &lt;file hash&gt;/
+      ├─ content.gitdrive.gz.000001
+      └─ content.gitdrive.gz.000002</pre>
+        </div>
+      </div>
+    </section>
+    <section class="wrap block split faq" id="faq">
+      <div><div class="label">Common questions</div><h2>Before you sync</h2><a href="https://github.com/myTselectionPublic/GitDrive/blob/main/docs/GUIDE.md">Open the user guide →</a></div>
+      <div>
+        <details open><summary>Can I undo a deletion?</summary><p>Open History &amp; recovery to find files deleted in the last 30 days or browse an older snapshot. Restoring remote content creates a new commit. Recovery depends on available branch history.</p></details>
+        <details><summary>What happens if two people edit the same file?</summary><p>GitDrive keeps the remote file and saves the local edit as a conflict copy. Compare them before removing either version.</p></details>
+        <details><summary>Does private mean encrypted?</summary><p>GitDrive does not encrypt file names or contents end to end. Control access on your Git host. Deletions sync across devices, so keep an independent backup.</p></details>
+        <details><summary>Where does the portable app keep its settings?</summary><p>Create an empty <code>portable.txt</code> beside the executable before first launch for app-local settings and cache. Otherwise the profile lives in Windows LocalAppData. Credentials stay in Windows credential storage.</p></details>
+        <details><summary>How much space do I need?</summary><p>Allow for a full local folder, private checkout, backups and Git history. Check hosting quotas, including <a href="https://docs.codeberg.org/getting-started/faq/">Codeberg’s usage guidance</a>, before uploading.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a class="brand" href="./"><img src="assets/gitdrive.svg" width="30" height="30" alt="">GitDrive</a>
+    <nav aria-label="Project"><a href="https://github.com/myTselectionPublic/GitDrive/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/myTselectionPublic/GitDrive/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/myTselectionPublic/GitDrive/issues">Issues ↗</a></nav>
+  </footer>
+</body>
+</html>

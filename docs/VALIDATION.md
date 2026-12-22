@@ -9,6 +9,12 @@ Initial implementation date: 2026-12-21. This file records actual checks, rather
 - Original system Git: 2.55.0.windows.5. The v1.3.0 regression run selected bundled MinGit 2.56.1.windows.2; packaged tools also include GCM 3.1.0, gh 2.108.0 and glab 1.140.0.
 - All automated integration remotes are local, disposable bare repositories under `.tools/test-runs`. No hosting accounts are used by the automated suite. User-authorized live account diagnostics are recorded separately below.
 
+## Version 1.6.2
+
+- Release build passed with zero warnings and errors. The packaged offline UI and relocated tool tests passed. Inspected overview, repository setup, safety and file-version renders using synthetic data. Only the smoke fixtures and documentation packaging changed in the app. No sync logic changed.
+- Tested the static site in headless Edge under /GitDrive/ at 320, 390, 768, 1024 and 1440 pixels. Checked the gallery, decoded images, enlargement links, internal navigation, an FAQ toggle and document width. Parsed the manual workflow YAML and checked its upload directory. Checked local links in the README, user guide, publishing notes and site. Added the missing changelog to the portable output and rechecked packaged README and guide links.
+- No remote publication, release upload or GitHub Actions run. Hosted Pages permissions and external repository links require verification after publication.
+
 ## Version 1.6.1
 
 - Verified the annotated 1.6.0 source tag resolves to release commit 4971371. Tested the post-commit hook in an isolated Git repository with an initial version, an unchanged version, a patch increment and a collision. Exactly two tags remained at their original release commits. The Release build passed with zero warnings and errors.

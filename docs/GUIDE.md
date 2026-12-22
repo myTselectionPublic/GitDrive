@@ -1,0 +1,182 @@
+# GitDrive user and build guide
+
+[Project overview](../README.md) · [Safety](#sync-safety) · [Recovery](#history-and-recovery) · [Build from source](#build-and-verify)
+
+## Run
+
+Extract the complete `GitDrive-1.6.2-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v1.6.2/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+
+Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
+
+Earlier hashed-only repositories and baselines are unsupported, by this version. Quit older GitDrive instances and use an empty/current-format branch. **Re-initialize** can archive obsolete local state for the same profile; a different folder/remote/branch still requires a separate `--data-dir`. Existing original files in your local folder can be uploaded normally; there is no legacy reader or migration tool.
+
+### Sync safety
+
+Open **Sync safety** before connecting or while syncing. Configure per-profile thresholds and exclusions. Enter one case-insensitive pattern per line. A simple name or wildcard such as *.tmp matches components anywhere. Patterns containing / match from the folder root and * can cross folders. Excluding a folder excludes its contents. Copies already present on either side stay there. Re-including a divergent file can create a conflict copy. Exclusions do not erase Git history or prevent private Git cache downloads.
+
+GitDrive pauses before removing more than 20% of tracked paths or all of them, including incoming deletions. Renames can count as removals. It also checks for 25 extension changes per pass, 25 unusually random local overwrites in ten minutes or 1,000 MB of new/changed data in a pass after the first snapshot. These are configurable heuristics. Detection can miss attacks or flag legitimate work. Keep independent backups.
+
+Choose **Review changes** to see pending paths. Leave sync paused to investigate, correct the files and scan again, or allow the reviewed snapshot once. Ordinary retries cannot approve it.
+
+### History and recovery
+
+Open **History & recovery** on a connected profile. Sync pauses while the window is open. GitDrive fetches the configured branch. It needs network access and enough free space for the private checkout, archive verification and backups.
+
+- Select a snapshot and **Browse files**, then select a file and choose **File versions**. You can also enter its exact relative path. A rename starts a separate path history.
+- **Recently deleted** shows files absent from the current branch and deleted in the last 30 days of available history. For older files, browse an earlier snapshot.
+- **Preview** reads up to 64 KiB of UTF-8 text after verifying the file. **Save a copy** exports the complete file to a new path outside this profile and its sync folder.
+- Select a date and local time (HH:mm:ss), then **Find** for the latest snapshot at or before that time. Choose **Review snapshot restore** to restore the whole non-excluded folder, or browse to review a single file instead.
+- Check every listed removal and replacement before confirming. Preparing a restore saves copies of affected existing local files in recovery-backups under the profile, even if you cancel. These copies are private, unencrypted and retained until you remove them. Snapshot restore can remove newer files. File restore leaves other pending edits alone.
+
+Recovery uses ordinary new commits for changed remote content. A purely local repair needs no new commit. Only reachable first-parent history is available. **Remove branch history** cuts off earlier recovery points. A failed or interrupted restore can leave the branch ahead of the local folder. Check both and the private backups before resuming.
+
+### Windows startup and portable profiles
+
+Select **Start at Windows sign-in** in the sidebar to open this profile in the tray after you log in. A saved connection resumes automatically. Startup is off by default. It creates one shortcut in your Windows Startup folder, requires no service or administrator rights, and can be turned off by clearing the box. Clear it before moving or deleting the package, then select it again in the new location. The drive must be available at sign-in.
+
+The ZIP runs without installation. For a separate portable profile, create an empty **portable.txt** beside the executable before opening it. Settings, cache and baseline then live in **GitDriveData** beside the executable. An explicit --data-dir takes precedence. Keep this directory private and outside the folder you synchronize. The marker selects a separate profile and does not migrate existing settings. Folder bindings remain absolute. If the folder path changes, create a fresh profile and reconnect. Credentials remain in Windows credential storage, so expect to sign in again after moving.
+
+### Create a repository in GitDrive
+
+1. Extract and open the complete Windows package. Both official provider tools are included and selected automatically.
+2. Choose **Create a repository…**, select GitHub, GitLab or Codeberg, and choose **Sign in with your browser**. Authorize the official provider application. For GitHub, GitDrive opens the device authorization page and displays a selectable one-time code; use **Open sign-in page** if the browser did not open.
+3. Check the displayed account, enter a repository name and choose the local folder. **Private repository is checked by default.** Unchecking it explicitly requests public visibility. Existing files in the chosen folder will be uploaded.
+4. Choose **Create and connect**. GitDrive creates an empty repository in your personal account, verifies its owner, clone URL and visibility, saves the connection, and starts syncing its `gitdrive` branch automatically. No README/license/template is inserted by the creation step.
+
+If the current profile is already connected, creation opens a separate profile/window with its own folder and state under `profiles/<id>` in the current data directory. The old connection keeps running. Overlap with the current folder and private state is refused. The new profile can later be reopened using `--data-dir` with the recorded profile path.
+
+Repository creation currently supports personal accounts on **github.com**, **gitlab.com** and **codeberg.org**. Organization/group creation and self-hosted onboarding remain future work; those repositories can still be connected by URL. Names use a restricted 1–63-character letters/digits/hyphens subset. Duplicate names, denied permissions and uncertain responses show an error; GitDrive never silently connects an existing repository or automatically retries creation. Check the provider website before retrying an interrupted operation. A repository that was created successfully is retained if connection setup later fails, and its URL/profile path is shown for recovery.
+
+**Codeberg** uses bundled Git Credential Manager for [Forgejo browser authorization](https://forgejo.org/docs/v17.0/user/authentication/oauth2-provider/). This grants broad account permissions. GitDrive uses the access credential in memory for account verification and repository creation. See [Codeberg’s usage guidance](https://docs.codeberg.org/getting-started/faq/) before connecting. Codeberg serves free software contributors, generally allows 100 MB of private content and asks users to request more space in advance. Avoid general media backups.
+
+Provider tools handle OAuth and keep credentials in the OS store. GitDrive scopes their configuration to `provider-auth/` under the profile, uses their Git credential helper for subsequent HTTPS synchronization and does not change your normal global Git configuration. It rejects/removes plaintext token fallback in its own known CLI config files, then asks you to repair the Windows credential store. Passwords/tokens never go into GitDrive settings or activity messages. See [GitHub browser authentication](https://cli.github.com/manual/gh_auth_login) and [GitLab authentication](https://docs.gitlab.com/cli/authentication/).
+
+### Connect an existing repository
+
+1. Create a repository on your preferred Git host if needed. Leave the `gitdrive` branch empty, or use an existing protocol-v2 GitDrive storage branch. Keep application source code on a different branch or repository.
+2. Open `GitDrive.Desktop.exe` and enter the remote, storage branch and local folder. If you have multiple Git accounts, enter the **Git account username** that has access to this repository. It can differ from the repository owner or organization name.
+3. For HTTPS on github.com, choose **Sign in to GitHub…** and complete browser sign-in with that account, then choose **Connect and start**. For HTTPS on codeberg.org, use **Sign in to Codeberg…** to select the browser account. Other hosts and SSH use your existing Git credential tools or SSH agent. Background sync does not open credential prompts. GitDrive never asks you to paste a token into its settings. See [GitHub's GCM setup](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git).
+4. Add, change or remove files in the folder. Changes are batched, committed and pushed automatically. Other devices using the same storage branch download changes on their next pass.
+5. Closing the window keeps the application in the tray. Choose **Quit** in its tray menu to exit. Open the window to pause or resume syncing.
+
+An initial folder can contain files; they will be uploaded. If an initial remote has different content under the same name, both versions are preserved. Edits made offline remain in the local folder and are synchronized when the remote is reachable again. Local offline commits are not queued independently of a successful remote refresh in this version.
+
+By default, settings, the private checkout and the last applied baseline are under `%LOCALAPPDATA%\GitDrive`. Once connected, the folder/repository/branch identity is locked to the profile to prevent accidental rebinding of deletion history. Multiple profiles are available through separate application data directories:
+
+```powershell
+.\GitDrive.Desktop.exe --data-dir "C:\Users\you\AppData\Local\GitDrive-Work"
+.\GitDrive.Desktop.exe --background
+.\GitDrive.Desktop.exe --no-start
+```
+
+`--background` hides the window after launching and resumes a saved profile; it does not install a Windows login task. `--no-start` opens settings without starting synchronization.
+
+For connections using existing Git credentials, the account username can be changed without creating a new profile. Pause, enter the account with access, sign in, and resume. Account selection is scoped to the private GitDrive checkout through `credential.username`; other repositories' Git settings are not changed. Created repositories use their profile's provider CLI account instead; the sign-in action reauthorizes that provider and updates the verified username. A sign-in started while syncing first pauses the worker and resumes it on successful sign-in; sign-in while paused leaves syncing paused until you resume.
+
+### GitHub says “Repository not found”
+
+GitHub returns this response both for missing repositories and for accounts without access. Seeing the repository in a browser does not prove that native Git is using that browser's account. See [GitHub's troubleshooting guide](https://docs.github.com/en/repositories/creating-and-managing-repositories/troubleshooting-cloning-errors#error-repository-not-found).
+
+For a profile created through the new-repository wizard, use its in-app sign-in action to reauthorize the provider CLI account. The GCM commands below apply to connections using existing Git credentials.
+
+Pause GitDrive, set the account username, choose **Sign in to GitHub…**, and resume. To check access from a terminal without pushing:
+
+```powershell
+git credential-manager github login --username your-account --browser --force
+git -c credential.username=your-account ls-remote --heads https://github.com/OWNER/REPOSITORY.git
+```
+
+If the browser does not open, replace `--browser` with `--device --no-ui` in the login command. GCM prints a one-time code to enter at GitHub's device authorization page. Run that command in your normal interactive terminal; background-sync prompt restrictions must not be applied to this explicit device login.
+
+An empty successful `ls-remote` result is valid for an empty repository. Git's `user.name` and `user.email` select commit attribution; they do not choose the login account. If access still fails, verify repository permissions and any organization authorization requirements.
+
+## Repository tools
+
+Open **Repository tools** in the sidebar after saving a connection. Both actions stop the worker and acquire the exclusive profile lease before changing private state.
+
+- **Re-initialize** archives the owned private Git cache, baseline and staging directory under `%LOCALAPPDATA%\GitDrive\maintenance-backups\<id>`, then reconnects and starts normal synchronization. It keeps settings, profile identity and the complete local folder. Re-initialization itself does not change remote history; the subsequent normal sync can publish current local files. Backups are retained for manual recovery and consume disk space. Re-initialization is not a way to rebind a profile or read unsupported remote formats.
+- **Remove branch history…** prepares the reconciled current snapshot, including unsynced local files and conflict copies, without pushing. Review the repository, branch, file/conflict counts and commit count, then type the exact branch name. Confirmation replaces only that storage branch with one parentless commit. Other branches and tags remain. If the branch or local files change during review, prepare a new preview; branch protections may reject the operation. Successful completion resumes sync only if it was previously running. Coordinate other devices and reconnect them before further edits.
+
+A missing storage branch or an existing commit with an empty file tree is initialized from current local files, ignoring an obsolete baseline. This is different from a valid GitDrive manifest with zero files, which represents intentional deletions. A nonempty unsupported remote tree is still rejected.
+
+History removal changes branch ancestry; it does not guarantee permanent deletion or immediate quota reduction. Other branches/tags, forks, clones, hosting caches and local maintenance backups can retain old versions. Future changes create history again. See [GitHub's history-removal limitations](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). The guarded update uses Git's [explicit expected-head force-with-lease](https://git-scm.com/docs/git-push).
+
+## Large files
+
+| Original file size | Repository representation | Visible folder |
+| --- | --- | --- |
+| Up to and including 80,000,000 bytes | Ordinary file at its original path | Original file |
+| Above 80,000,000 bytes | One gzip stream, split into parts of at most 50,000,000 bytes under `.gitdrive/archives/<sha256>/content.gitdrive.gz.000001` | Original file |
+
+MB means decimal bytes. Compression happens **before** splitting. Already-compressed and random files may grow slightly, but the stored part size still stays within 50 MB. Parts form one gzip stream when concatenated in numeric order; they are not individually extractable archives. The app restores the complete file automatically and checks stored-part and original-file SHA-256 values.
+
+## Use the files without GitDrive
+
+```text
+Documents/report.docx
+Photos/photo.jpg
+.gitdrive/manifest.json
+.gitdrive/RECOVERY.md
+.gitdrive/restore.ps1
+.gitdrive/archives/<original-sha256>/content.gitdrive.gz.000001
+.gitdrive/archives/<original-sha256>/content.gitdrive.gz.000002
+```
+
+Clone/download the branch and open ordinary files directly. Normal Git adds, edits and deletes up to 80 MB are picked up by GitDrive on its next sync. User `.gitignore` and `.gitattributes` files can be stored, but do not prevent GitDrive from storing the exact file bytes. External Git clients retain their normal newline/filter behavior.
+
+For large files, the repository itself includes instructions and a standalone PowerShell recovery script. It does not need the GitDrive app or .NET 10; Windows PowerShell 5.1 is sufficient:
+
+```powershell
+powershell.exe -NoProfile -File .gitdrive/restore.ps1 -Destination C:\RecoveredGitDrive
+```
+
+Choose an empty destination outside the repository. The script copies normal files, joins/decompresses large files and verifies checksums without overwriting existing output. `.gitdrive/RECOVERY.md` also explains manual recovery using ordinary concatenation and gzip tools. The top-level `.gitdrive` name is reserved for metadata; archive parts never appear in the visible synced folder.
+
+Splitting does not remove hosting quotas. Git retains historical binary content after edits and deletions, and large pushes can still be rejected. Check your provider's [GitHub repository limits](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits) or [GitLab storage limits](https://docs.gitlab.com/user/storage_usage_quotas/). GitDrive does not use Git LFS, bypass provider quotas or automatically rewrite history.
+
+## Build and verify
+
+Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and Git for Windows. No third-party NuGet packages are needed for the source projects. `global.json` selects .NET 10.0.405 or a later installed .NET 10 feature band.
+
+```powershell
+.\scripts\build.ps1
+.\scripts\test.ps1
+.\scripts\publish.ps1
+```
+
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v1.6.2/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-1.6.2-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v1.6.2/GitDrive-1.6.2-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v1.6.2/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+
+Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
+
+The scripts also recognize an SDK installed in `.tools/dotnet-<global.json version>` or `.tools/dotnet`. Publishing restores the official Windows runtime packages and needs network access the first time. `test.ps1` runs a dependency-free executable test suite, rather than `dotnet test`. Tests use disposable local bare repositories and actual 80 MB files; they never access a hosting account. A UI smoke render is available with `GitDrive.Desktop.exe --smoke-test <absolute-output.png>`; it does not start synchronization.
+
+## Design and reproduction
+
+The executable, window/taskbar, tray and sidebar share a custom blue cloud-and-Git mark. Its editable master is `src/GitDrive.Desktop/Assets/GitDrive.svg`. The committed ICO includes 16, 20, 24, 32, 48, 64, 128 and 256 pixel frames with alpha transparency; the PNG is used in the sidebar. After editing the SVG, regenerate both Windows assets without external packages:
+
+```powershell
+powershell.exe -NoProfile -STA -File scripts/build-icons.ps1
+```
+
+The generator also writes `artifacts/icons/icon-preview.png` to inspect exact-size frames on light and dark backgrounds. Icons are embedded into the executable/resources, so no loose icon files are required beside the portable app.
+
+Start with [the regeneration specification](REGENERATE.md), then read [the architecture](ARCHITECTURE.md), [the storage protocol](STORAGE_FORMAT.md), [the implementation decisions](DECISIONS.md), [the validation record](VALIDATION.md) and [the roadmap](ROADMAP.md). Future contributors must keep those files aligned with behavior. Repository working instructions are in [AGENTS.md](../AGENTS.md).
+
+Only file contents and paths are synchronized. Empty directories, timestamps, ACLs, NTFS alternate streams, symlinks, junctions and cloud placeholders are outside format v2. Locked, unreadable, unsupported or ambiguous paths stop the pass and show an error instead of being treated as deletions. The sync folder must be a separate local folder, outside other cloud providers and the private cache. File names must be compatible with Windows. Case-only renames and file/directory conflicts can require manual resolution.
+
+Confidentiality depends on repository access and the transport. Content and filenames are not end-to-end encrypted. SHA-256 is used for integrity and content identity, not secrecy. Deleting a file from GitDrive removes it from the latest snapshot; past Git commits still contain it.
+
+License: [GNU GPL v3](../LICENSE), preserving the repository's existing license.
+
+### Source checkout tagging
+
+The scripts/post-commit hook runs after each source commit in this checkout. Git does not copy installed hooks when cloning. In a new clone with the default hooks directory and no existing post-commit hook, run the following in Git Bash from the repository root.
+
+~~~sh
+cp -n scripts/post-commit .git/hooks/post-commit
+chmod +x .git/hooks/post-commit
+~~~
+
+With an existing hook, integrate the script into that workflow or run it manually using **sh scripts/post-commit** immediately after a release commit. Verify the tag resolves to that commit. Hooks cannot undo the commit on failure. Tags stay local until explicitly pushed. This workflow is independent of synced storage repositories.

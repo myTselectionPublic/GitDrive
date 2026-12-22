@@ -42,7 +42,9 @@ public partial class MainWindow : Window
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
-        FolderBox.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive");
+        FolderBox.Text = smokeOutput is null
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "GitDrive")
+            : @"C:\GitDrive\Field notes";
         if (smokeOutput is null)
         {
             try { StartupBox.IsChecked = Startup.Apply(); }
@@ -62,6 +64,16 @@ public partial class MainWindow : Window
             {
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
                 StartupShortcut.SmokeTest(Path.Combine(dataDirectory, "shortcut-test", Guid.NewGuid().ToString("N")));
+                // Public documentation uses only these offline sample values, never a saved profile.
+                RemoteBox.Text = "https://github.com/example/field-notes.git";
+                GitUsernameBox.Text = "example";
+                LockIdentity();
+                RecoveryButton.IsEnabled = SyncButton.IsEnabled = PauseButton.IsEnabled = true;
+                StartButton.IsEnabled = IntervalBox.IsEnabled = false;
+                StartButton.Content = "Syncing enabled";
+                ShowStatus(new("Everything is up to date", Result: new(128, 0, DateTimeOffset.Now.Date.AddHours(10))));
+                Height = 920;
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
                 var visual = (FrameworkElement)Content;
                 var bitmap = new RenderTargetBitmap((int)Math.Ceiling(visual.ActualWidth), (int)Math.Ceiling(visual.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                 bitmap.Render(visual);
@@ -73,7 +85,7 @@ public partial class MainWindow : Window
                     trayBitmap.Save(Path.Combine(Path.GetDirectoryName(smokeOutput)!, "tray-icon.png"), System.Drawing.Imaging.ImageFormat.Png);
                 foreach (var sampleReview in new SafetyReview?[] { null, new(Guid.NewGuid(), "All synced files would be removed.", ["Delete from branch   example.txt"]) })
                 {
-                    var screen = new SafetyWindow(safety, sampleReview) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000 };
+                    var screen = new SafetyWindow(new(Exclusions: "*.tmp\n.cache\nDrafts/private"), sampleReview) { Owner = this, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000 };
                     screen.Show();
                     screen.UpdateLayout();
                     SaveVisual((FrameworkElement)screen.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, sampleReview is null ? "safety.png" : "review.png"));

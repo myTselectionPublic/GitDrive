@@ -42,13 +42,21 @@ public partial class RecoveryWindow : Window
         Closed += (_, _) => stop.Dispose();
         if (smoke)
         {
-            revisions = [new(new string('a', 40), DateTimeOffset.Now)];
+            var day = new DateTimeOffset(new DateTime(2026, 6, 15, 10, 0, 0));
+            revisions = [new(new string('a', 40), day)];
             Day.SelectedDate = revisions[0].Time.LocalDateTime.Date;
             Clock.Text = "23:59:59";
             Find_Click(this, new RoutedEventArgs());
             if (Rows.Items.Count != 1 || !Restore.IsEnabled || Preview.IsEnabled)
                 throw new InvalidOperationException("Snapshot lookup did not select a reviewable revision.");
-            Snapshots();
+            const string sample = "Notes/field-guide.md";
+            ShowRows("File versions", new[]
+            {
+                new Row(new("f318e7009b", day), sample, 4872),
+                new Row(new("a37c5281b6", day.AddHours(-2)), sample, 4610),
+                new Row(new("07d331f9c2", day.AddDays(-1)), sample, 3142),
+                new Row(new("779da50edf", day.AddDays(-4)), sample, 1832)
+            });
         }
         else Loaded += async (_, _) => await RunAsync(async token =>
         {

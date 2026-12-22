@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>GitDrive — a Git branch inside a cloud</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4B9DFF" />
+      <stop offset="1" stop-color="#2156D2" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#tile)" />
+  <path d="M19 48 C12 48 8 44 8 38 C8 32 12 28 18 27 C20 19 26 15 33 16 C40 16 45 21 47 28 C53 28 57 32 57 38 C57 44 53 48 46 48 Z" fill="#FFFFFF" />
+  <path d="M25 42 V30 M25 37 C25 32 39 36 39 30" fill="none" stroke="#235FD1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="25" cy="29.5" r="3.7" fill="#235FD1" />
+  <circle cx="39" cy="29.5" r="3.7" fill="#235FD1" />
+  <circle cx="25" cy="42" r="3.7" fill="#235FD1" />
+</svg>

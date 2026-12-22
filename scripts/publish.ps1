@@ -11,7 +11,22 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
     & "$PSScriptRoot/bundle-tools.ps1" -OutputDirectory $OutputDirectory
     Copy-Item -LiteralPath LICENSE -Destination (Join-Path $OutputDirectory 'LICENSE.txt')
-    Copy-Item -LiteralPath README.md -Destination (Join-Path $OutputDirectory 'README.md')
+    # Keep the illustrated README and its user guide usable offline. Source-only links point to GitHub.
+    $source = 'https://github.com/myTselectionPublic/GitDrive/blob/main/'
+    New-Item -ItemType Directory -Force -Path (Join-Path $OutputDirectory 'site/assets'),(Join-Path $OutputDirectory 'docs') | Out-Null
+    foreach ($asset in 'gitdrive.svg','overview.png','setup.png','safety.png','recovery.png') {
+        Copy-Item -LiteralPath "site/assets/$asset" -Destination (Join-Path $OutputDirectory "site/assets/$asset")
+    }
+    Copy-Item -LiteralPath CHANGELOG.md -Destination (Join-Path $OutputDirectory 'CHANGELOG.md')
+    $readme = Get-Content -LiteralPath README.md -Raw -Encoding UTF8
+    $readme = $readme.Replace('](LICENSE)', '](LICENSE.txt)').Replace('](docs/THIRD_PARTY.md)', '](THIRD-PARTY-NOTICES.md)')
+    $readme = $readme -creplace '\]\((?=docs/(?!GUIDE\.md)|global\.json|src/)', ('](' + $source)
+    Set-Content -LiteralPath (Join-Path $OutputDirectory 'README.md') -Value $readme -Encoding UTF8
+    $guide = Get-Content -LiteralPath docs/GUIDE.md -Raw -Encoding UTF8
+    $guide = $guide.Replace('](../LICENSE)', '](../LICENSE.txt)').Replace('](THIRD_PARTY.md)', '](../THIRD-PARTY-NOTICES.md)')
+    $guide = $guide -creplace '\]\(\.\./(?=AGENTS\.md)', ('](' + $source)
+    $guide = $guide -creplace '\]\((?=[A-Z_]+\.md\))', ('](' + $source + 'docs/')
+    Set-Content -LiteralPath (Join-Path $OutputDirectory 'docs/GUIDE.md') -Value $guide -Encoding UTF8
     $sdkDirectory = Split-Path -Parent $sdkExecutable
     foreach ($notice in @('LICENSE.txt', 'ThirdPartyNotices.txt')) {
         $noticePath = Join-Path $sdkDirectory $notice

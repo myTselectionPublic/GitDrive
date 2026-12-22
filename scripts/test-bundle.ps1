@@ -12,6 +12,9 @@ if ($ArchivePath) {
     Get-ChildItem -LiteralPath $packageRoot -Force | Copy-Item -Destination $probeRoot -Recurse -Force
 }
 $executable = Join-Path $probeRoot 'GitDrive.Desktop.exe'
+foreach ($relative in @('README.md','CHANGELOG.md','docs/GUIDE.md','site/assets/gitdrive.svg','site/assets/overview.png','site/assets/recovery.png','site/assets/setup.png','site/assets/safety.png')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative) -PathType Leaf)) { throw "Missing portable documentation file $relative" }
+}
 $report = Join-Path $probeRoot 'toolchain-report.json'
 function Invoke-Package([string[]]$Arguments, [int]$TimeoutSeconds, [int]$ExpectedExit = 0) {
     $start = New-Object System.Diagnostics.ProcessStartInfo

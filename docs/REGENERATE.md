@@ -36,6 +36,7 @@ Interpret `max` as macOS. Initial architecture and prototype decisions below are
 | R22 | Release 1.5.0, safety and exclusions | Implement configurable deletion, suspicious overwrite, extension and volume reviews, durable pause and one-shot approval. Preserve excluded copies on both sides. Retain portable deployment. |
 | R23 | Release 1.6.0, portable recovery | Provide per-path versions, recently deleted files (30 days), preview, independent export and date/time or single-file restore. Preserve later commits, excluded files and unrelated pending edits. Protect local contents with verified private backups. |
 | R24 | Tag each new application version immediately after committing | Create an annotated local source tag with the exact numeric version from the committed Directory.Build.props. Verify the target commit. Never replace or automatically push tags. |
+| R25 | Optimize the README with screenshots and prepare GitHub Pages | Keep a short illustrated introduction, a full user guide, and a responsive static site sharing sample-only WPF renders. Publish only site/ via manual dispatch from main. Preserve offline screenshots and guide in the Windows ZIP. See docs/PAGES.md. |
 
 ## Rebuild prompt
 
