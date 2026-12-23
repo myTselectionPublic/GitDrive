@@ -15,18 +15,18 @@ Save a file in Explorer and GitDrive commits and pushes the change. Edit it on a
 
 Both preview packages are unsigned. Back up your portable data and exit GitDrive before upgrading. See [Portable updates](docs/GUIDE.md#portable-updates-and-maintenance) for installation and rollback instructions.
 
-[Release notes and SHA-256 checksums](https://github.com/myTselectionPublic/GitDrive/releases/tag/2.0.0)
+[Release notes and SHA-256 checksums](https://github.com/myTselectionPublic/GitDrive/releases/tag/2.2.0)
 
 | Package | How to run |
 | --- | --- |
-| [Standalone ZIP](https://github.com/myTselectionPublic/GitDrive/releases/download/2.0.0/GitDrive-2.0.0-win-x64.zip) | Extract GitDrive-2.0.0-win-x64.zip and launch GitDrive.Desktop.exe. |
-| [PortableApps package](https://github.com/myTselectionPublic/GitDrive/releases/download/2.0.0/GitDrivePortable_2.0.0_English.paf.exe) | Choose GitDrivePortable_2.0.0_English.paf.exe in the platform’s **Apps → Install a New App** menu or run the installer directly. Launch GitDrive Portable. |
+| [Standalone ZIP](https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.0/GitDrive-2.2.0-win-x64.zip) | Extract GitDrive-2.2.0-win-x64.zip and launch GitDrive.Desktop.exe. |
+| [PortableApps package](https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.0/GitDrivePortable_2.2.0_English.paf.exe) | Choose GitDrivePortable_2.2.0_English.paf.exe in the platform’s **Apps → Install a New App** menu or run the installer directly. Launch GitDrive Portable. |
 
 [PortableApps layout, upgrades and local builds](docs/GUIDE.md#portableapps)
 
 ## Get started
 
-1. **Get the portable app.** Look for `GitDrive-2.0.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
+1. **Get the portable app.** Look for `GitDrive-2.2.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
 2. **Choose a repository.** Select **Set up connection**. Create a private personal repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one already using [storage format v2](docs/STORAGE_FORMAT.md).
 3. **Choose a local folder.** Start with test files. GitDrive uploads existing contents and downloads remote files. Close the window to keep syncing in the tray.
 
@@ -111,7 +111,9 @@ Open **Options → Storage** to see folder sizes, the last synced payload, archi
 
 ## Can I read the files without GitDrive?
 
-Yes. Files up to and including **80 MB** keep their original paths in Git. Larger files appear whole in Explorer. GitDrive compresses them with gzip and stores parts of at most **50 MB** under `.gitdrive/archives/`. The branch includes [standalone recovery instructions](src/GitDrive.Infrastructure/Recovery/RECOVERY.md) and a PowerShell script.
+For encrypted profiles, use a protected key backup and the [standalone recovery tool](docs/GUIDE.md#encrypted-repositories). [View the key management screen](https://mytselectionpublic.github.io/GitDrive/assets/key-management.png).
+
+For readable profiles, files up to and including **80 MB** keep their original paths in Git. Larger files appear whole in Explorer. GitDrive compresses them with gzip and stores parts of at most **50 MB** under `.gitdrive/archives/`. The branch includes [standalone recovery instructions](src/GitDrive.Infrastructure/Recovery/RECOVERY.md) and a PowerShell script.
 
 Allow disk space for the full folder, Git cache and history. Hosting quotas still apply. Review [Codeberg’s usage guidance](https://docs.codeberg.org/getting-started/faq/) before choosing it for private content.
 
