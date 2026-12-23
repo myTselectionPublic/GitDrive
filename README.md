@@ -3,9 +3,11 @@
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
 <p align="center"><strong>Windows x64</strong> · Portable preview 2.2.0 · GPL-3.0</p>
-<p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
+<p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="#encryption-and-recovery">Encryption and recovery</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
-Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
+Save a file in Explorer and GitDrive commits and pushes the change. In two-way sync, GitDrive pulls changes from other computers and keeps both copies if you edit the same file on two devices. Your local folder always contains complete files.
+
+**New in 2.1 and 2.2** · Choose [client-side encryption](#encryption-and-recovery) for a new profile, verify a key backup, authorize multiple devices and recover files from a clone without installing GitDrive.
 
 [![GitDrive showing the sync status and connection for a sample Windows folder](site/assets/overview.png)](site/assets/overview.png)
 
@@ -13,7 +15,7 @@ Save a file in Explorer and GitDrive commits and pushes the change. Edit it on a
 
 ## Choose a Windows x64 download
 
-Both preview packages are unsigned. Back up your portable data and exit GitDrive before upgrading. See [Portable updates](docs/GUIDE.md#portable-updates-and-maintenance) for installation and rollback instructions.
+Both packages include .NET, Git, Git Credential Manager, OpenSSH, the GitHub and GitLab CLIs and the standalone age recovery tool. Both preview packages are unsigned. Back up your portable data and exit GitDrive before upgrading. See [Portable updates](docs/GUIDE.md#portable-updates-and-maintenance) for installation and rollback instructions.
 
 [Release notes and SHA-256 checksums](https://github.com/myTselectionPublic/GitDrive/releases/tag/2.2.0)
 
@@ -26,13 +28,40 @@ Both preview packages are unsigned. Back up your portable data and exit GitDrive
 
 ## Get started
 
-1. **Get the portable app.** Look for `GitDrive-2.2.0-win-x64.zip` in [Releases](https://github.com/myTselectionPublic/GitDrive/releases). If a package is unavailable, [build it locally](#build-from-source). Extract the entire ZIP and run `GitDrive.Desktop.exe`. Keep the bundled `tools` folder alongside it.
-2. **Choose a repository.** Select **Set up connection**. Create a private personal repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one already using [storage format v2](docs/STORAGE_FORMAT.md).
-3. **Choose a local folder.** Start with test files. GitDrive uploads existing contents and downloads remote files. Close the window to keep syncing in the tray.
+1. **Launch GitDrive.** Use either package above. Keep the bundled `tools` folder beside the executable.
+2. **Choose storage before connecting.** Readable storage is the default. To hide filenames and contents in Git, follow [Encryption and recovery](#encryption-and-recovery) first.
+3. **Choose a repository.** Open **Options → Profiles & connection**. Create a private repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Check existing branches with **Repository browser**. Use an empty `gitdrive` branch or one that matches your profile’s [storage format](docs/STORAGE_FORMAT.md).
+4. **Choose a local folder and start syncing.** Try a few test files first. Closing the window keeps GitDrive running in the tray.
 
-**Standalone ZIP.** Keep `profiles.json`, `GitDriveData/` and `Files/` beside the executable when upgrading or moving. Credentials stay in Windows. [Startup and profile options](docs/GUIDE.md#windows-startup-and-portable-profiles)
+> [!IMPORTANT]
+> Two-way sync propagates deletions. Keep independent backups of your files. For encrypted profiles, keep a separate copy of the protected key and store its passphrase separately.
+
+## Encryption and recovery
+
+| Storage choice | What repository readers see |
+| --- | --- |
+| **Readable** (default) | Original paths and ordinary files up to 80 MB. Larger files use split gzip archives. |
+| **Encrypted** (age) | Encrypted file contents and manifest with opaque paths. Sizes, commit authors and timing remain visible. |
+
+Encryption protects the repository. Local files, profile metadata and recovery backups remain readable even when sync is locked. Protect the portable drive itself.
+
+### Set up an encrypted profile
+
+1. Open **Options → Encryption** on a new profile. Choose **Create key** with a unique passphrase, or **Import key** to use an existing protected identity.
+2. Choose **Back up key** and save the `.age` file on a separate drive outside your sync folders and `GitDriveData`. Re-enter its passphrase and choose **Verify backup**. GitDrive tests the copy by decrypting a fresh challenge before the first connection.
+3. For independent device identities, exchange only public `age1…` keys. Verify them with their owners and enter the other keys under **Authorized devices** on each computer. All devices need the same set of up to 32 public keys and access to the Git repository. Connect one device first, then the others.
+
+Encrypted profiles start locked and lock when Windows locks. Unlock the profile and resume sync. You can also choose **Lock now** or enable a 15-minute Windows inactivity lock for the current session. Pause sync to **Change passphrase**, then make and verify a new backup. Older backups still work with their original passphrases.
+
+### Convert an existing folder or rotate keys
+
+Finish syncing and pause the source. Review the folder, including files excluded from sync. **Review folder copy** copies the visible folder independently of profile filters. In a new profile, choose an empty repository, a new local folder and the desired protection. Select **Options → Encryption → Review folder copy**. GitDrive verifies a separate checkout before connecting. The original repository and history stay intact. Removing a device from the new key set cannot revoke access to earlier copies.
+
+[Key management screen](https://mytselectionpublic.github.io/GitDrive/assets/key-management.png) · [Detailed setup and migration guide](docs/GUIDE.md#encrypted-repositories) · [Restore from a clone](#can-i-read-the-files-without-gitdrive)
 
 ## Move profiles and schedule sync
+
+Keep `profiles.json`, `GitDriveData/` and `Files/` together when moving the ZIP edition. PortableApps keeps these under `Data/`. The protected key lives in `GitDriveData/profiles/<profile-id>/identity.age`. A settings export alone cannot unlock an encrypted repository. You may need to sign in to your Git host again on another computer.
 
 Use **Options → Portability** to back up or export profiles and inspect external folders. Imported connections start paused. Under **Schedule & limits**, choose daily or weekly slots, event triggers, quiet hours and transfer limits. Keep GitDrive running for scheduled passes. [Scheduling guide](docs/GUIDE.md#scheduling-and-transfer-controls)
 
@@ -74,16 +103,11 @@ GitDrive reuses verified file hashes, checks disk space and retries temporary lo
 
 Open **Options → Profiles & connection** and choose a profile to see its repository, folder and sync status. Add, rename or duplicate profiles there. Use **Options → Portability** to transfer saved profiles. One tray icon summarizes all profiles. Select **Separate tray icons** for individual indicators.
 
-**Upgrading to 2.0?** Existing portable profiles continue to work. Quit the old copy before upgrading. Standalone profile directories and their startup shortcuts are no longer supported. Keep backups of your files and old settings.
-
 [![Choose a profile and edit its connection in Options](site/assets/profiles.png)](site/assets/profiles.png)
-
-> [!IMPORTANT]
-> Two-way sync propagates deletions. Keep an independent backup. Access depends on your Git host and repository permissions. Readable storage is the default. For client-side encryption, open **Options → Encryption** before connecting a new profile and verify a separate protected key backup. Use **Review folder copy** to convert existing files into a fresh repository or rotate authorized devices. Local files and profile data remain readable. See [encrypted recovery](docs/GUIDE.md#encrypted-repositories).
 
 ## Inside the app
 
-The tray icon shows sync progress, completion, pause, pending review or an error. Hover for details. Use the dashboard links to open the local folder or repository. **Options** groups connection settings, storage, recovery, sync safety, Windows startup, profiles and repository maintenance in one window.
+The tray icon shows sync progress, completion, pause, a locked profile, pending review or an error. Hover for details. Use the dashboard links to open the local folder or repository. **Options** groups connection settings, storage, recovery, sync safety, Windows startup, profiles and repository maintenance in one window.
 
 | [![Browse repositories and check a storage branch](site/assets/browser.png)](site/assets/browser.png) | [![Performance presets and scan statistics](site/assets/performance.png)](site/assets/performance.png) |
 | --- | --- |
@@ -111,7 +135,13 @@ Open **Options → Storage** to see folder sizes, the last synced payload, archi
 
 ## Can I read the files without GitDrive?
 
-For encrypted profiles, use a protected key backup and the [standalone recovery tool](docs/GUIDE.md#encrypted-repositories). [View the key management screen](https://mytselectionpublic.github.io/GitDrive/assets/key-management.png).
+**Encrypted profiles** require a clone of the storage branch, an authorized key backup and its passphrase. Check out the commit you want in a separate clone. From the extracted GitDrive package, run the bundled tool with a new destination folder.
+
+```powershell
+.\tools\gitdrive-age.exe restore C:\snapshot D:\backup.age C:\restored
+```
+
+Enter the passphrase at the prompt. Append a relative path such as `Notes/Trip.md` to restore one file or `Notes` to restore a folder. See the [standalone recovery instructions](src/GitDrive.Infrastructure/Recovery/VAULT.md).
 
 For readable profiles, files up to and including **80 MB** keep their original paths in Git. Larger files appear whole in Explorer. GitDrive compresses them with gzip and stores parts of at most **50 MB** under `.gitdrive/archives/`. The branch includes [standalone recovery instructions](src/GitDrive.Infrastructure/Recovery/RECOVERY.md) and a PowerShell script.
 
@@ -119,7 +149,7 @@ Allow disk space for the full folder, Git cache and history. Hosting quotas stil
 
 ## Build from source
 
-On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global.json](global.json). Run from the repository root in PowerShell.
+On Windows x64, install Git for Windows, Go 1.27.5 for the age helper and the .NET 10 SDK specified in [global.json](global.json). Run from the repository root in PowerShell.
 
 ```powershell
 .\scripts\build.ps1
@@ -127,7 +157,7 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 .\scripts\publish.ps1 -OutputDirectory artifacts/v2.2.0/win-x64
 ```
 
-Building the age helper requires Go 1.27.5. The ZIP appears in `artifacts/v2.2.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v2.2.0/`. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

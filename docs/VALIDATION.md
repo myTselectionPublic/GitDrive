@@ -391,3 +391,7 @@ Tests used local repositories. Interactive installer upgrades, live hosted sync,
 ## GitHub publication for 2.2.0
 
 Confirmed the remote annotated 2.1.0 and 2.2.0 tags and their target commits. Verified both public 2.2.0 download URLs returned HTTP 200 and GitHub asset digests matched local SHA-256 checksums. Reviewed the sample screenshots. Local Edge tests opened all 21 gallery images and checked zoom targets and horizontal fit at widths of 320, 390, 768, 1024 and 1440 pixels.
+
+### README review for 2.2.0
+
+Checked the setup order, key controls and recovery instructions against the desktop implementation, guide and release notes. Verified local README targets and Markdown heading anchors. Both 2.2.0 package URLs and the public key-management screenshot returned HTTP 200. Documentation only. No application rebuild.
