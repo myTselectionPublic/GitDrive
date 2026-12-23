@@ -108,7 +108,24 @@
                 <Button x:Name="ExportKey" Content="Back up key…" Margin="0,0,8,6"/>
               </WrapPanel>
               <TextBlock Text="Sync pauses on lock. Unlock and resume after Windows locks or GitDrive exits." TextWrapping="Wrap"/>
-              <StackPanel x:Name="KeyManagement"/>
+              <CheckBox x:Name="IdleLock" Content="Lock after 15 minutes of Windows inactivity for this session" Margin="0,6,0,10"/>
+              <StackPanel x:Name="KeyManagement">
+                <WrapPanel>
+                  <Button x:Name="CheckBackup" Content="Verify backup…" Margin="0,0,8,6"/>
+                  <Button x:Name="Reprotect" Content="Change passphrase" Margin="0,0,8,6"/>
+                </WrapPanel>
+                <TextBlock Text="Choose a backup and enter its passphrase to test recovery. To change the local passphrase, pause sync and fill in both fields. Existing backups keep their old passphrases." TextWrapping="Wrap"/>
+                <TextBlock x:Name="BackupState" FontWeight="SemiBold" Margin="0,8"/>
+                <TextBlock Text="Authorized devices" FontWeight="SemiBold" Margin="0,10,0,4"/>
+                <TextBox x:Name="PublicKey" IsReadOnly="True" AutomationProperties.Name="Your public age key"/>
+                <TextBlock Text="Exchange public keys over a trusted channel. Before connecting, enter all other authorized age public keys below, one per line. Each device must have the same set. Use a fresh repository to rotate or remove keys." TextWrapping="Wrap" Margin="0,6"/>
+                <TextBox x:Name="DeviceKeys" AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Other authorized public keys"/>
+              </StackPanel>
+              <StackPanel x:Name="MigrationForm" Margin="0,12">
+                <TextBlock FontWeight="SemiBold" Text="Copy a snapshot to a new repository"/>
+                <TextBlock TextWrapping="Wrap" Margin="0,5" Text="Set an empty destination repository and a new local folder under Connection. Choose the destination protection above, then select the source folder. Pause the source first. All eligible files will be copied, without history."/>
+                <Button x:Name="Migrate" Content="Review folder copy…" HorizontalAlignment="Left"/>
+              </StackPanel>
             </StackPanel>
             <TextBlock x:Name="KeyMessage" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource Link}"/>
           </StackPanel>

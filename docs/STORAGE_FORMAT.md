@@ -198,3 +198,7 @@ Storage protocol v2 stays unchanged. All new settings, review state and recovery
 ## gitdrive-age-v1
 
 An encrypted branch contains .gitdrive/manifest.age and opaque .gitdrive/objects/<32 lowercase hex digits>/part-000000.bin streams plus public recovery instructions and script. The age-encrypted JSON has format gitdrive-age-v1, snapshot (logical v2), recipients (age X25519 public keys), and objects keyed by original SHA-256 with id and ordered parts (length and sha256). For each unique file concatenate logical v2 parts, encrypt once with age, then split at 50,000,000 bytes. Verify all hashes, authenticated EOF, encoding and lengths before installation. Only files strictly over 80,000,000 bytes use gzip before encryption. Reject mixed trees. Readable v2 stays unchanged. Use a fresh destination for conversion.
+
+## 2.2 recipient sets
+
+The age envelope and logical manifest remain unchanged. Serialize one to 32 distinct X25519 public keys in ordinal order. Encrypt each object and the manifest for the entire set. Compare the decrypted list with the local approved set before trusting any object or publishing updates. A single-key 2.1 reader rejects multi-key snapshots. Change the set by copying to a new repository with new ciphertext.

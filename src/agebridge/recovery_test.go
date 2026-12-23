@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
@@ -10,6 +11,38 @@ import (
 	"path/filepath"
 	"testing"
 )
+
+func TestDesktopSnapshot(t *testing.T) {
+	fixture := os.Getenv("GITDRIVE_TEST_CLONE")
+	if fixture == "" {
+		t.Skip("requires the isolated .NET fixture")
+	}
+	input := bufio.NewScanner(os.Stdin)
+	if !input.Scan() {
+		t.Fatal("missing fixture passphrase")
+	}
+	key, err := os.Open(filepath.Join(fixture, "backup.age"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer key.Close()
+	id, err := openKey(key, input.Text())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(fixture, "recovered")
+	if err = restore(filepath.Join(fixture, "clone"), out, nil, id); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "notes"))
+	if err != nil || string(data) != "after" {
+		t.Fatal("raw file mismatch")
+	}
+	large, err := os.Stat(filepath.Join(out, "archive"))
+	if err != nil || large.Size() != 80000001 {
+		t.Fatal("large archive mismatch")
+	}
+}
 
 func TestRecovery(t *testing.T) {
 	check := func(err error) {

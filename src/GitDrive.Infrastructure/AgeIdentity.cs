@@ -8,6 +8,38 @@ public sealed class AgeIdentity : IDisposable
 {
     private byte[]? secret;
     public string Recipient { get; }
+    private string[]? recipients;
+    public string[] Recipients => recipients?.ToArray() ?? [Recipient];
+
+    public async Task SetRecipientsAsync(IEnumerable<string> additional, CancellationToken token)
+    {
+        if (Locked) throw new IOException("Unlock first.");
+        var keys = additional.Select(k=>k.Trim()).Where(k=>k.Length>0).Append(Recipient)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (keys.Length > 32 || keys.Any(k=>k.Length!=62 || !k.StartsWith("age1",StringComparison.Ordinal)))
+            throw new ArgumentException("Enter up to 32 age public keys, one per line.");
+        await Run(new { Action="validate", Recipients=keys }, _=>Task.CompletedTask, Stream.Null, token);
+        recipients = keys;
+    }
+
+    public async Task VerifyBackupAsync(string backup, string password, CancellationToken token)
+    {
+        using var copy = await UnlockAsync(backup,password,token);
+        if (copy.Recipient != Recipient) throw new InvalidDataException("The selected backup belongs to a different key.");
+        var challenge = RandomNumberGenerator.GetBytes(32);
+        using var cipher = new MemoryStream();
+        await Seal(s=>s.WriteAsync(challenge,token).AsTask(),cipher,[Recipient],token);
+        cipher.Position=0;
+        using var restored = new MemoryStream();
+        await copy.Open(s=>cipher.CopyToAsync(s,token),restored,token);
+        if (!CryptographicOperations.FixedTimeEquals(challenge,restored.ToArray())) throw new InvalidDataException("Recovery check failed.");
+    }
+
+    public async Task ChangePasswordAsync(string path,string password,CancellationToken token)
+    {
+        using var verified = await WriteAsync(path,password,this,true,token);
+    }
+
     public bool Locked => secret == null;
     private AgeIdentity(string[] fields)
     {
@@ -21,9 +53,11 @@ public sealed class AgeIdentity : IDisposable
     private string Key => System.Text.Encoding.ASCII.GetString(secret ?? throw new IOException("Unlock this profile first."));
     public static AgeIdentity? Require(SyncProfile profile, AgeIdentity? identity)
     {
-        if (profile.EncryptionKey == null && identity == null) return null;
+        if (profile.EncryptionKey == null && identity == null && profile.DeviceKeys == null) return null;
         if (identity == null || identity.Locked || identity.Recipient != profile.EncryptionKey)
             throw new IOException("Unlock the matching encryption key first.");
+        var otherKeys = string.Join("\n",identity.Recipients.Where(k=>k!=identity.Recipient));
+        if (otherKeys != (profile.DeviceKeys ?? "")) throw new IOException("Authorized devices do not match this profile.");
         return identity;
     }
 
@@ -110,6 +144,8 @@ public sealed class AgeIdentity : IDisposable
             try
             {
                 if (current != null && verified.Recipient != current.Recipient) throw new IOException("Key verification failed.");
+                token.ThrowIfCancellationRequested();
+                if (current?.Locked == true) throw new IOException("Unlock first.");
                 File.Move(temp, path, replace);
                 return verified;
             }

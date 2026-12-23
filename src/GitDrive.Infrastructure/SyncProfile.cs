@@ -7,7 +7,7 @@ namespace GitDrive.Infrastructure;
 
 public sealed record BackupFolder(string Alias, string Folder, string? Volume = null);
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null, bool TrustedBare = false, PerformanceOptions? Performance = null, string? EncryptionKey = null)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null, bool TrustedBare = false, PerformanceOptions? Performance = null, string? EncryptionKey = null, string? DeviceKeys = null)
 {
     public IEnumerable<string> Roots() => (Sources ?? []).Select(s => s.Folder).Prepend(Folder);
 
@@ -36,6 +36,7 @@ public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder,
 
     public void Validate(string dataDirectory, bool offline = false)
     {
+        if (EncryptionKey == null && DeviceKeys != null) throw new IOException("Missing profile encryption key.");
         Performance?.Validate();
         CheckSources(dataDirectory, offline);
         if (Policy?.Rules is { } limits && (limits.UploadKiB != 0 || limits.DownloadKiB != 0) &&
@@ -181,7 +182,7 @@ internal static class ProfileIdentity
             folder = Path.GetRelativePath(root.FullName, folder);
         if (Path.IsPathFullyQualified(folder) && profile.Volume != null)
             folder = profile.Volume + "/" + Path.GetRelativePath(Path.GetPathRoot(folder)!, folder);
-        return new(profile.RemoteUrl, profile.Branch, folder, profile.EncryptionKey);
+        return new(profile.RemoteUrl, profile.Branch, folder, profile.EncryptionKey, profile.DeviceKeys);
     }
 
     public static void Verify(SyncProfile profile, string dataDirectory)
@@ -192,5 +193,5 @@ internal static class ProfileIdentity
             throw new IOException("The original profile binding does not match its settings.");
     }
 
-    private sealed record Binding(string Remote, string Branch, string Folder, string? EncryptionKey = null);
+    private sealed record Binding(string Remote, string Branch, string Folder, string? EncryptionKey = null, string? DeviceKeys = null);
 }

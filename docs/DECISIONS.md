@@ -148,3 +148,7 @@ All schedules run inside GitDrive. The app must be running and the profile enabl
 ## 2.1.0
 
 Repository protection is opt-in per profile. Use passphrase-protected age identities and no machine-bound auto-unlock. Never write secrets to settings, command arguments or logs. Allow independent recovery with the packaged helper. Do not silently downgrade an encrypted binding.
+
+## 2.2.0
+
+Use an immutable recipient set per connected profile. Change keys by starting a new repository after review. This avoids trusting incoming recipients and avoids rewriting another device's history. Passphrase replacement only changes one protected copy. Windows idle lock is an optional session setting.

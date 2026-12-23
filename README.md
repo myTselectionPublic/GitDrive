@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 2.1.0 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 2.2.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. Edit it on another computer or on the Git host, and GitDrive pulls the update. If both copies change, GitDrive keeps both.
@@ -79,7 +79,7 @@ Open **Options → Profiles & connection** and choose a profile to see its repos
 [![Choose a profile and edit its connection in Options](site/assets/profiles.png)](site/assets/profiles.png)
 
 > [!IMPORTANT]
-> Two-way sync propagates deletions. Keep an independent backup. Access depends on your Git host and repository permissions. Readable storage is the default. For client-side encryption, open **Options → Encryption** before connecting a new profile and back up the protected key separately. Local files and profile data remain readable. See [encrypted recovery](docs/GUIDE.md#encrypted-repositories).
+> Two-way sync propagates deletions. Keep an independent backup. Access depends on your Git host and repository permissions. Readable storage is the default. For client-side encryption, open **Options → Encryption** before connecting a new profile and verify a separate protected key backup. Use **Review folder copy** to convert existing files into a fresh repository or rotate authorized devices. Local files and profile data remain readable. See [encrypted recovery](docs/GUIDE.md#encrypted-repositories).
 
 ## Inside the app
 
@@ -122,10 +122,10 @@ On Windows x64, install Git for Windows and the .NET 10 SDK specified in [global
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v2.1.0/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v2.2.0/win-x64
 ```
 
-Building the age helper requires Go 1.27.5. The ZIP appears in `artifacts/v2.1.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
+Building the age helper requires Go 1.27.5. The ZIP appears in `artifacts/v2.2.0/`. It includes .NET, Git, Git Credential Manager, OpenSSH and both provider CLIs. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

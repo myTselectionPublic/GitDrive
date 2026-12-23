@@ -5,11 +5,11 @@ namespace GitDrive.Infrastructure;
 
 public sealed partial class GitRepository
 {
-    public static async Task<(string[] Branches, bool? Initialized)> InspectAsync(string data, SyncProfile profile, bool inspect, CancellationToken token)
+    public static async Task<(string[] Branches, bool? Initialized)> InspectAsync(string data, SyncProfile profile, bool inspect, CancellationToken token, AgeIdentity? identity = null)
     {
         profile.Validate(data);
         var path = Path.Combine(data, "probe-" + Guid.NewGuid().ToString("N"));
-        var repo = new GitRepository(path, profile.RemoteUrl, profile.Branch, profile.GitUsername, credentialProvider: profile.CredentialProvider);
+        var repo = new GitRepository(path, profile.RemoteUrl, profile.Branch, profile.GitUsername, credentialProvider: profile.CredentialProvider) { Encryption = identity };
         await repo.InitializeAsync(token);
         try
         {
@@ -25,6 +25,11 @@ public sealed partial class GitRepository
             {
                 VaultMap.Paths(tree.Output);
                 if (profile.EncryptionKey == null) throw new IOException("Import your key in Options → Encryption first.");
+                if (identity != null)
+                {
+                    AgeIdentity.Require(profile,identity);
+                    await repo.ReadMapAsync("FETCH_HEAD",tree.Output,token);
+                }
                 return (branches,true);
             }
             if (profile.EncryptionKey != null) throw new IOException("Choose a new empty branch for encryption.");

@@ -235,7 +235,15 @@ public partial class MainWindow : Window
                     Capture(options.Safety, sampleReview is null ? "safety" : "review");
                 }
                 var probeKey = Path.Combine(dataDirectory,Guid.NewGuid().ToString("N") + ".age");
-                try { using var probe = await AgeIdentity.CreateAsync(probeKey,Guid.NewGuid().ToString(),default); }
+                try
+                {
+                    using var probe = await AgeIdentity.CreateAsync(probeKey,Guid.NewGuid().ToString(),default);
+                    identity = probe;
+                    UpdateEncryption();
+                    Capture(options.EncryptionTab, "key-management");
+                    ForgetKey();
+                    UpdateEncryption();
+                }
                 finally { if (File.Exists(probeKey)) File.Delete(probeKey); }
                 var sampleProfile = new SyncProfile("https://example.invalid/demo.git", "gitdrive", Path.Combine(dataDirectory, "smoke-files"));
                 using (var demo = new SyncSession(sampleProfile, Path.Combine(dataDirectory, "smoke-state")))
@@ -595,6 +603,13 @@ External folders    0";
         {
             UpdateControls();
             var profile = ReadProfile();
+            await PrepareKeysAsync();
+            profile = profile with { DeviceKeys = DeviceList };
+            if (saved == null)
+            {
+                await GitRepository.InspectAsync(dataDirectory,profile,true,lifetime.Token,identity);
+                RequireRecipient();
+            }
             if (host?.Store.Get(ProfileId).Disabled == true)
                 throw new IOException("Enable this profile in Options → Portability before resuming.");
             var interval = profile.PollSeconds;
@@ -606,6 +621,7 @@ External folders    0";
             sources = profile.Sources ?? [];
             await SaveConnectionAsync(profile, start: true);
             saved = profile;
+            if (KeyLocked) throw new IOException("Session locked. Unlock again to resume.");
             options.FolderBox.Text = profile.Folder;
             worker = new SyncWorker(session.Engine, profile.Folder, TimeSpan.FromSeconds(interval), session.Storage, profile.Sources)
             {
@@ -741,7 +757,7 @@ External folders    0";
     {
         if (!int.TryParse(options.IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
         var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources,
-            Performance: ReadPerformance(), EncryptionKey: RequireRecipient(), TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
+            Performance: ReadPerformance(), EncryptionKey: RequireRecipient(), DeviceKeys: DeviceList, TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
         if (host != null)
         {
             var raw = options.FolderBox.Text.Trim();
@@ -780,6 +796,7 @@ External folders    0";
         BeginMaintenance();
         try
         {
+            await PrepareKeysAsync();
             var recipient = RequireRecipient();
             void ValidateFolder(string candidate)
             {
@@ -792,7 +809,7 @@ External folders    0";
             setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(dataDirectory)), folder, false, ValidateFolder, lifetime.Token) { Owner = DialogOwner };
             if (setupDialog.ShowDialog() != true || setupDialog.Created is null) return;
             created = setupDialog.Created;
-            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety, Policy: policy, Sources: sources, EncryptionKey: recipient);
+            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety, Policy: policy, Sources: sources, EncryptionKey: recipient, DeviceKeys: DeviceList);
             profile.Validate(dataDirectory);
             await SaveConnectionAsync(profile);
             if (exiting) return;
@@ -851,6 +868,8 @@ External folders    0";
         try
         {
             var profile = ReadProfile();
+            await PrepareKeysAsync();
+            profile = profile with { DeviceKeys = DeviceList };
             await StopAsync();
             ShowStatus(new("Rebuilding local sync state…"));
             var result = await Task.Run(() => ProfileMaintenance.ReinitializeAsync(profile, dataDirectory, lifetime.Token), lifetime.Token);
@@ -941,6 +960,8 @@ External folders    0";
         try
         {
             var profile = ReadProfile();
+            await PrepareKeysAsync();
+            profile = profile with { DeviceKeys = DeviceList };
             await StopAsync();
             await SaveConnectionAsync(profile);
             saved = profile;

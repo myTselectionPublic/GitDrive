@@ -161,3 +161,7 @@ The desktop version label must be derived from assembly informational metadata, 
 ## 2.1.0
 
 Install Go 1.27.5 for builds. Run scripts/build.ps1, scripts/test.ps1 and go test in src/agebridge. Preserve go.mod and go.sum, invoke scripts/build-age.ps1 for releases, include the helper and notices in both packages and exercise key creation after relocation. Preserve locked startup, manual and Windows-session locking, protected key import and export, encrypted history and the standalone restore command.
+
+## 2.2.0
+
+Keep public device membership with portable connection settings and binding. Require a verified independent recovery copy for first encrypted connection, challenge it using fresh random bytes, and never persist a passphrase or a machine-specific unlock dependency. Support passphrase replacement, session idle lock and explicit reviewed copies for readable conversion and recipient rotation. Preserve source files, other branches and all history. Run isolated multi-key, migration, tamper, large archive and relocation tests.

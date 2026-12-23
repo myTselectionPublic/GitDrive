@@ -304,3 +304,7 @@ Store per-profile calendar and event rules, optional catch-up, quiet hours, powe
 ## Repository encryption in 2.1
 
 Infrastructure wraps the official age library in a bundled Go executable. AgeIdentity passes one request per process through private standard streams. VaultMap adapts the logical v2 snapshot below reconciliation. Sync and history use separate leased disposable plaintext caches. Desktop controls identity lifetime. Locking stops future cryptographic operations and does not erase the visible folder or guarantee removal of in-flight buffers.
+
+## 2.2 recovery workflow
+
+SnapshotCopy freezes fingerprints from one folder and captures verified content. It checks for an empty remote before preparation and publication, uses ordinary Git push, then fetches into a second owned cache and verifies restored bytes before connecting the new profile. No remote rollback is attempted after a failed verification. AgeIdentity delegates recipient parsing and backup proof to the bundled helper. Passphrase changes verify a sibling key file before replacement.

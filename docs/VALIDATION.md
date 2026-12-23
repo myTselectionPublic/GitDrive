@@ -379,3 +379,11 @@ Remaining gaps: fresh Windows VM/clean-OS testing rather than PATH isolation; re
 ## 2.1.0
 
 Release build passed without warnings. The suite passed 60/61 on the initial run. Historical versions ran out of disk while extracting a package, then passed separately after freeing disk. Encrypted sync passed again after disposable staging was added. Go recovery tests passed for selective restore, wrong identity, damaged data and existing output. WPF rendered 44 images. The relocated ZIP passed bundled tools and smoke checks, including protected key generation. PortableApps verification was still running at commit time. No live provider, interactive Windows lock or independent security audit was performed.
+
+The 2.1 PortableApps installer subsequently passed extraction and relocated checks with the tagged 2.1 script. An initial run used the 2.2 checklist, which expected a key-management screenshot introduced in 2.2.
+
+## 2.2.0
+
+Release build succeeded without warnings. The full suite passed 62/62. After finalizing device settings and the recovery fixture, scripts/test.ps1 -Filter Encrypted passed 2/2 and the portable filter passed 5/5. A standalone Go test decrypted the protected backup and restored both raw data and an 80,000,001-byte archive from a .NET-created clone. Checked passphrase replacement, rejection of a different backup, two recipient keys, device list mismatch, changed source, nonempty destination, readable conversion and staging cleanup. WPF smoke produced 45 images. Both Windows x64 packages passed extraction and relocated tool and UI tests with system tools excluded from PATH. Generated SHA256SUMS.txt beside each version's archives.
+
+Tests used local repositories. Interactive installer upgrades, live hosted sync, Windows lock and idle transitions, physical USB removal, human console passphrase entry and an independent security audit remain unverified. Local metadata, backups and visible files remain readable. Large vaults incur full payload verification and helper process overhead.

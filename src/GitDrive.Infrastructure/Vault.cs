@@ -51,7 +51,7 @@ internal sealed record VaultMap(string Format, Manifest Snapshot, Dictionary<str
     internal void Validate(HashSet<string> paths, AgeIdentity identity)
     {
         if (Format != Protocol || Snapshot == null || Objects == null || Recipients == null ||
-            !Recipients.Contains(identity.Recipient) || Recipients.Length != 1)
+            !Recipients.SequenceEqual(identity.Recipients,StringComparer.Ordinal))
             throw new InvalidDataException("Unexpected encrypted profile or recipient list.");
         Snapshot.Validate();
         var hashes = Snapshot.Files.Values.Select(e=>e.Sha256).ToHashSet();
@@ -128,7 +128,7 @@ public sealed partial class GitRepository
     {
         var identity = Encryption!;
         if (identity.Locked) throw new IOException("Profile locked.");
-        var recipients = new[]{identity.Recipient};
+        var recipients = identity.Recipients;
         var known = previousMap?.Snapshot.Files.Values.DistinctBy(e=>e.Sha256).ToDictionary(e=>e.Sha256);
         var objects = new Dictionary<string,CipherObject>();
         var keep = new HashSet<string>(StringComparer.Ordinal) { VaultMap.PathName, RepositoryLayout.RecoveryGuide, RepositoryLayout.RecoveryScript };

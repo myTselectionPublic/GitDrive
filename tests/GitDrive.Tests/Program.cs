@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Encrypted devices, backup challenge, rotation and verified migration", TestKeyRecovery),
     ("Encrypted age sync, locked startup, history and tamper rejection", TestAge),
     ("Performance presets, parallel scans, invalidation and checkout reuse", TestPerformance),
     ("Repository browser verifies namespaces, accounts and branch layout", TestCatalog),
@@ -130,6 +131,66 @@ static async Task BenchmarkAsync(int count, int profiles, int rename, int megaby
         Check(await Hashing.FileAsync(box.At("copy.bin"), default) == expected);
         Console.WriteLine($"Profile {id} {megabytes} MB round trip {entry.Parts.Count} parts in {timer.Elapsed}");
     })));
+}
+
+static async Task TestKeyRecovery()
+{
+    using var box = new TestDirectory();
+    var pass = Guid.NewGuid().ToString();
+    var path = box.At("owner.age");
+    using var owner = await AgeIdentity.CreateAsync(path,pass,default);
+    var backup = box.At("backup.age");
+    File.Copy(path,backup);
+    await owner.VerifyBackupAsync(backup,pass,default);
+    await owner.ChangePasswordAsync(path,pass+"updated",default);
+    using var unlocked = await AgeIdentity.UnlockAsync(path,pass+"updated",default);
+    Check(unlocked.Recipient == owner.Recipient);
+    await Throws<InvalidDataException>(()=>AgeIdentity.UnlockAsync(path,pass,default));
+    using var second = await AgeIdentity.CreateAsync(box.At("second.age"),pass,default);
+    await Throws<InvalidDataException>(()=>second.VerifyBackupAsync(backup,pass,default));
+    await owner.SetRecipientsAsync([second.Recipient],default);
+    await second.SetRecipientsAsync([owner.Recipient],default);
+    var remote = box.At("private.git");
+    await Git("init","--bare","--initial-branch=gitdrive",remote);
+    var source = Directory.CreateDirectory(box.At("original")).FullName;
+    File.WriteAllText(box.At("original/notes"),"before");
+    using (var large=File.Create(box.At("original/archive"))) large.SetLength(80000001);
+    var profile = new SyncProfile(remote,"gitdrive",box.At("copied"),TrustedBare:true,EncryptionKey:owner.Recipient,DeviceKeys:second.Recipient);
+    var copy = await SnapshotCopy.ReviewAsync(source,profile,box.At("draft"),default);
+    File.WriteAllText(box.At("original/notes"),"after");
+    await Throws<IOException>(()=>copy.CopyAsync(owner,default));
+    copy = await SnapshotCopy.ReviewAsync(source,profile,box.At("draft"),default);
+    await copy.CopyAsync(owner,default);
+    Check(new FileInfo(box.At("copied/archive")).Length==80000001);
+    if (Environment.GetEnvironmentVariable("GITDRIVE_RECOVERY_TEST") is string runner)
+    {
+        await Git("clone","--branch","gitdrive",remote,box.At("clone"));
+        var start=new ProcessStartInfo(runner) { UseShellExecute=false, RedirectStandardInput=true, CreateNoWindow=true };
+        start.Environment["GITDRIVE_TEST_CLONE"]=Path.GetDirectoryName(backup);
+        using var recovery=Process.Start(start) ?? throw new IOException("Missing Go test runner.");
+        await recovery.StandardInput.WriteLineAsync(pass);
+        recovery.StandardInput.Close();
+        await recovery.WaitForExitAsync();
+        Check(recovery.ExitCode==0);
+    }
+    Check(File.ReadAllText(box.At("copied/notes"))=="after");
+    Check((await GitRepository.InspectAsync(box.At("probe"),profile,true,default,owner)).Initialized==true);
+    await Throws<IOException>(()=>GitRepository.InspectAsync(box.At("probe"),profile with {EncryptionKey=null,DeviceKeys=null},true,default));
+    var refused=await SnapshotCopy.ReviewAsync(source,profile with {Folder=box.At("refused")},box.At("draft"),default);
+    await Throws<IOException>(()=>refused.CopyAsync(owner,default));
+    using (var device=new SyncSession(profile with {Folder=box.At("device"),EncryptionKey=second.Recipient,DeviceKeys=owner.Recipient},box.At("two"),identity:second))
+    {
+        await device.Engine.SyncAsync();
+        Check(File.ReadAllText(box.At("device/notes"))=="after");
+    }
+    Check(!Directory.Exists(box.At("two/vault-staging")));
+    using var mismatch=new SyncSession(profile with { Folder=box.At("wrong"),DeviceKeys=null },box.At("mismatch"),identity:unlocked);
+    await Throws<InvalidDataException>(()=>mismatch.Engine.SyncAsync());
+    var plain=box.At("plain.git");
+    await Git("init","--bare","--initial-branch=gitdrive",plain);
+    var reverse=await SnapshotCopy.ReviewAsync(profile.Folder,profile with {RemoteUrl=plain,Folder=box.At("plain"),EncryptionKey=null,DeviceKeys=null},box.At("reverse"),default);
+    await reverse.CopyAsync(null,default);
+    Check((await Git("--git-dir",plain,"show","gitdrive:notes")).Trim()=="after");
 }
 
 static async Task TestAge()

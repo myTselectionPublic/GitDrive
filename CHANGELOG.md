@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 2.2.0
+
+- Verify an independent backup with a fresh decryption challenge. Change the local passphrase and optionally lock after 15 minutes of inactivity.
+- Authorize multiple device keys before connecting. Pin public keys in portable settings and check them against the encrypted snapshot.
+- Review a folder copy into a new repository, then verify a fresh checkout before connecting. Use this for encryption, readable export or key rotation without rewriting history.
+
 ## 2.1.0
 
 - Add optional age encryption for repository content, filenames and manifests, with protected portable identities and locked startup.
