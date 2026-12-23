@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <None Include="../../.tools/gitdrive-age.exe" Link="gitdrive-age.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
   <ItemGroup><ProjectReference Include="../GitDrive.Application/GitDrive.Application.csproj" /></ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Recovery/VAULT.md" LogicalName="GitDrive.Recovery.VAULT.md" />
+    <EmbeddedResource Include="Recovery/vault.ps1" LogicalName="GitDrive.Recovery.vault.ps1" />
     <EmbeddedResource Include="Recovery/restore.ps1" LogicalName="GitDrive.Recovery.restore.ps1" />
     <InternalsVisibleTo Include="GitDrive.Tests" />
     <EmbeddedResource Include="Recovery/RECOVERY.md" LogicalName="GitDrive.Recovery.RECOVERY.md" />

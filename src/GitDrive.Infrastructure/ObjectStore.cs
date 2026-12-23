@@ -5,7 +5,7 @@ using GitDrive.Core;
 
 namespace GitDrive.Infrastructure;
 
-public sealed class ObjectStore : IContentStore, IInterruptedArchiveCheck
+public sealed partial class ObjectStore : IContentStore, IInterruptedArchiveCheck
 {
     public PerformanceOptions Performance { get; init; } = new();
     private long reused;

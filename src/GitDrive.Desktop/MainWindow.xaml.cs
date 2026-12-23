@@ -95,6 +95,8 @@ public partial class MainWindow : Window
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
         WireBrowser();
+        templateKey = template?.EncryptionKey;
+        WireEncryption(smokeOutput == null);
         LoadPerformance(null);
         WirePortability();
         InitializeActivity(smokeOutput is null ? dataDirectory : Path.Combine(dataDirectory, "activity-test-" + Guid.NewGuid().ToString("N")));
@@ -232,6 +234,9 @@ public partial class MainWindow : Window
                     options.Safety.Content = new SafetyPage(new(Exclusions: "*.tmp\n.cache\nDrafts/private"), sampleReview);
                     Capture(options.Safety, sampleReview is null ? "safety" : "review");
                 }
+                var probeKey = Path.Combine(dataDirectory,Guid.NewGuid().ToString("N") + ".age");
+                try { using var probe = await AgeIdentity.CreateAsync(probeKey,Guid.NewGuid().ToString(),default); }
+                finally { if (File.Exists(probeKey)) File.Delete(probeKey); }
                 var sampleProfile = new SyncProfile("https://example.invalid/demo.git", "gitdrive", Path.Combine(dataDirectory, "smoke-files"));
                 using (var demo = new SyncSession(sampleProfile, Path.Combine(dataDirectory, "smoke-state")))
                 {
@@ -423,6 +428,9 @@ External folders    0";
         popup.Tabs.SelectedItem = popup.Issues;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "issues.png"));
+        popup.Tabs.SelectedItem = popup.EncryptionTab;
+        popup.UpdateLayout();
+        SaveVisual(popup, Path.Combine(output, "encryption.png"));
         popup.Tabs.SelectedItem = popup.Browser;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "browser.png"));
@@ -580,6 +588,7 @@ External folders    0";
     private async Task StartAsync(bool atLaunch = false, bool driveReturned = false)
     {
         if (worker is not null || changing || exiting) return;
+        if (KeyLocked) { ShowStatus(new("Locked. Unlock this profile under Options → Encryption.")); return; }
         changing = true;
         options.StartButton.IsEnabled = false;
         try
@@ -592,7 +601,7 @@ External folders    0";
             if (host is not null && saved is not null && File.Exists(Path.Combine(dataDirectory, "binding.json")) && !Directory.Exists(profile.Folder))
                 throw new DirectoryNotFoundException("Waiting for the missing profile folder before syncing.");
             host?.Store.EnsureAvailable(profile, !File.Exists(Path.Combine(dataDirectory, "binding.json")));
-            session = new SyncSession(profile, dataDirectory) { ConservePower = () => Conserve(profile, dataDirectory) };
+            session = new SyncSession(profile, dataDirectory, identity: identity) { ConservePower = () => Conserve(profile, dataDirectory) };
             if (host != null) session.Engine.CheckAvailability = () => host.Store.EnsureAvailable(profile);
             sources = profile.Sources ?? [];
             await SaveConnectionAsync(profile, start: true);
@@ -701,6 +710,7 @@ External folders    0";
     }
     private void UpdateControls()
     {
+        UpdateEncryption();
         if (options.SignInButton is not null && options.GitUsernameBox is not null)
         {
             var codeberg = Codeberg.Supports(options.RemoteBox.Text.Trim());
@@ -731,7 +741,7 @@ External folders    0";
     {
         if (!int.TryParse(options.IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
         var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources,
-            Performance: ReadPerformance(), TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
+            Performance: ReadPerformance(), EncryptionKey: RequireRecipient(), TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
         if (host != null)
         {
             var raw = options.FolderBox.Text.Trim();
@@ -770,6 +780,7 @@ External folders    0";
         BeginMaintenance();
         try
         {
+            var recipient = RequireRecipient();
             void ValidateFolder(string candidate)
             {
                 candidate = ResolveFolder(candidate);
@@ -781,7 +792,7 @@ External folders    0";
             setupDialog = new RepositorySetupWindow(new HostedRepositoryProvisioner(new ProviderCli(dataDirectory)), folder, false, ValidateFolder, lifetime.Token) { Owner = DialogOwner };
             if (setupDialog.ShowDialog() != true || setupDialog.Created is null) return;
             created = setupDialog.Created;
-            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety, Policy: policy, Sources: sources);
+            var profile = new SyncProfile(created.RemoteUrl, "gitdrive", ResolveFolder(setupDialog.Folder), GitUsername: created.Account.Username, CredentialProvider: created.Account.Provider, Safety: safety, Policy: policy, Sources: sources, EncryptionKey: recipient);
             profile.Validate(dataDirectory);
             await SaveConnectionAsync(profile);
             if (exiting) return;
@@ -863,7 +874,7 @@ External folders    0";
             if (worker is not null) await worker.FinishCurrentPassAsync(lifetime.Token);
             await StopAsync();
             if (exiting) return;
-            using var operation = new SyncSession(profile, dataDirectory, reviewSpools: true);
+            using var operation = new SyncSession(profile, dataDirectory, reviewSpools: true, identity: identity);
             var storageDialog = new StoragePage(operation.Storage, profile.Folder, lifetime.Token)
                 { Catalog = host?.Store };
             await InspectPageAsync(options.Storage, storageDialog);
@@ -884,7 +895,7 @@ External folders    0";
         BeginMaintenance();
         try
         {
-            using var browser = new HistoryBrowser(profile, dataDirectory);
+            using var browser = new HistoryBrowser(profile, dataDirectory, identity: identity);
             SyncSession? operation = null;
             async Task<Recovery> Exclusive(CancellationToken token)
             {
@@ -893,7 +904,7 @@ External folders    0";
                 await StopAsync();
                 token.ThrowIfCancellationRequested();
                 host?.Store.EnsureAvailable(profile);
-                operation ??= new SyncSession(profile, dataDirectory);
+                operation ??= new SyncSession(profile, dataDirectory, identity: identity);
                 if (host != null) operation.Recovery.CheckAvailability = () => host.Store.EnsureAvailable(profile);
                 options.Feedback.Text = "Sync paused for restore review until you leave History.";
                 return operation.Recovery;
@@ -933,7 +944,7 @@ External folders    0";
             await StopAsync();
             await SaveConnectionAsync(profile);
             saved = profile;
-            using var operation = new SyncSession(profile, dataDirectory);
+            using var operation = new SyncSession(profile, dataDirectory, identity: identity);
             if (host != null) operation.Engine.CheckAvailability = () => host.Store.EnsureAvailable(profile);
             ShowStatus(new("Preparing current files for history review…"));
             var preview = await Task.Run(() => operation.Engine.PrepareHistoryResetAsync(lifetime.Token), lifetime.Token);
@@ -1061,6 +1072,7 @@ External folders    0";
 
     private void SetIndicator(SyncIndicator state)
     {
+        if (KeyLocked) state = SyncIndicator.Locked;
         Indicator = state;
         options.Profiles.UpdateActions();
         host?.RefreshIcons();
@@ -1210,6 +1222,8 @@ External folders    0";
         if (authentication is not null) await authentication;
         if (maintenance is not null) await maintenance;
         await StopAsync();
+        Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged;
+        ForgetKey();
         tray?.Dispose();
         if (host is null) popupWindow.Release();
         icons.Dispose();

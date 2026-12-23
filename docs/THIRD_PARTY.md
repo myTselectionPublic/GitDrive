@@ -41,3 +41,7 @@ signing, an installer or an independent licensing audit.
 ## PortableApps edition
 
 The optional package uses PortableApps.com Installer 3.9.26 and its included NSIS compiler at build time. The PortableApps.com Platform is a separate product. GitDrive Portable is an independent build. See the [installer project](https://portableapps.com/apps/development/portableapps.com_installer) for source and licensing. Keep the launcher and installer source in Other/Source.
+
+## Encryption helper
+
+The build uses Go and [filippo.io/age](https://pkg.go.dev/filippo.io/age) v1.4.0 with dependencies pinned in src/agebridge/go.mod and go.sum. The package includes age-licenses.txt with the Go and module licenses. No Go installation is needed to run it.

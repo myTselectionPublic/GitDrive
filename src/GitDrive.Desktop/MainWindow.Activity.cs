@@ -161,7 +161,7 @@ public partial class MainWindow
             if (worker is not null) await worker.FinishCurrentPassAsync(lifetime.Token);
             await StopAsync();
             if (exiting) return;
-            using var operation = new SyncSession(profile, dataDirectory);
+            using var operation = new SyncSession(profile, dataDirectory, identity: identity);
             var backup = await Task.Run(() => operation.ResolveAsync(item, choice, lifetime.Token));
             Record(SyncEventKind.Resolved);
             ShowStatus(new(backup is null ? "Conflict reviewed. Files kept." : "Resolution backed up in " + backup));

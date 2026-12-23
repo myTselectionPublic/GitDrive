@@ -133,7 +133,7 @@ public partial class MainWindow
             var profile = new SyncProfile(remote, branch, ResolveFolder(o.FolderBox.Text.Trim()),
                 GitUsername: match ? api!.Account!.Path : current ? o.GitUsernameBox.Text.Trim() : null,
                 CredentialProvider: match ? api!.Provider : current ? credentialProvider : null,
-                Policy: policy, Sources: sources, TrustedBare: remote == bare);
+                Policy: policy, Sources: sources, EncryptionKey: use ? RequireRecipient() : null, TrustedBare: remote == bare);
             if (use && saved != null && (remote != saved.RemoteUrl || branch != saved.Branch))
                 throw new IOException("Add a new profile for another repository or branch.");
             profile.Validate(dataDirectory, offline: true);

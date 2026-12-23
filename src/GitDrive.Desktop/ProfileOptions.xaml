@@ -84,6 +84,36 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+      <TabItem x:Name="EncryptionTab" Header="Encryption">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="24,18" MaxWidth="840">
+            <TextBlock Text="Repository encryption" FontSize="{DynamicResource Text21}" FontWeight="SemiBold"/>
+            <Border Background="{DynamicResource Tint}" CornerRadius="8" Padding="16" Margin="0,14">
+              <StackPanel>
+                <TextBlock x:Name="KeyState" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="Encrypted profiles hide contents, paths and filenames in Git. Sizes, timing and commit authors remain visible. Your local folder and local profile data are readable even when locked."/>
+              </StackPanel>
+            </Border>
+            <TextBlock TextWrapping="Wrap" Text="Choose protection before connecting. For a new vault use an empty private repository. To join a vault import its protected key. Keep a separate key backup and passphrase. Losing either can make recovery impossible."/>
+            <StackPanel x:Name="KeyForm">
+              <TextBlock Text="Passphrase" FontWeight="SemiBold" Margin="0,14,0,5"/>
+              <PasswordBox x:Name="KeyPass" MaxLength="512" Padding="8" AutomationProperties.Name="Key passphrase"/>
+              <TextBlock Text="Confirm new passphrase" Margin="0,8,0,5"/>
+              <PasswordBox x:Name="KeyRepeat" MaxLength="512" Padding="8" AutomationProperties.Name="Repeat passphrase"/>
+              <WrapPanel Margin="0,14,0,6">
+                <Button x:Name="NewKey" Content="Create key" Margin="0,0,8,6"/>
+                <Button x:Name="LoadKey" Content="Import key…" Margin="0,0,8,6"/>
+                <Button x:Name="UnlockKey" Content="Unlock" Margin="0,0,8,6"/>
+                <Button x:Name="LockKey" Content="Lock now" Margin="0,0,8,6"/>
+                <Button x:Name="ExportKey" Content="Back up key…" Margin="0,0,8,6"/>
+              </WrapPanel>
+              <TextBlock Text="Sync pauses on lock. Unlock and resume after Windows locks or GitDrive exits." TextWrapping="Wrap"/>
+              <StackPanel x:Name="KeyManagement"/>
+            </StackPanel>
+            <TextBlock x:Name="KeyMessage" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource Link}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem x:Name="Browser" Header="Repository browser">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="24,18" MaxWidth="840">

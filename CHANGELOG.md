@@ -2,6 +2,11 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 2.1.0
+
+- Add optional age encryption for repository content, filenames and manifests, with protected portable identities and locked startup.
+- Bundle a standalone recovery command and license notices in both formats. Keep readable v2 as the default.
+
 ## 2.0.0
 
 - Publish the Windows ZIP and PortableApps installer, refresh the gallery and explain the upgrade from standalone profiles. Checked both download links and package digests.

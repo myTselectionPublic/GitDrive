@@ -1,5 +1,6 @@
 param([string]$OutputDirectory = 'artifacts/win-x64', [switch]$SkipArchive)
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/build-age.ps1"
 . "$PSScriptRoot/dotnet.ps1"
 Push-Location "$PSScriptRoot/.."
 try {
@@ -11,6 +12,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
     & "$PSScriptRoot/bundle-tools.ps1" -OutputDirectory $OutputDirectory
     $toolFolder = (Resolve-Path (Join-Path $OutputDirectory 'tools')).Path
+    Copy-Item -LiteralPath .tools/age-licenses.txt -Destination $OutputDirectory
+    Copy-Item -LiteralPath .tools/gitdrive-age.exe -Destination $toolFolder
     $inventory = foreach ($binary in Get-ChildItem -LiteralPath $toolFolder -File -Recurse) {
         [ordered]@{ path = $binary.FullName.Substring($toolFolder.Length + 1).Replace('\','/'); sha256 = (Get-FileHash -LiteralPath $binary.FullName -Algorithm SHA256).Hash }
     }

@@ -144,3 +144,7 @@ Use a second private repository with its own lease. Sharing the live checkout co
 ## 1.15.0 · Scheduling and transfer controls
 
 All schedules run inside GitDrive. The app must be running and the profile enabled and resumed. Windows startup remains optional. There is no background service or Task Scheduler entry.
+
+## 2.1.0
+
+Repository protection is opt-in per profile. Use passphrase-protected age identities and no machine-bound auto-unlock. Never write secrets to settings, command arguments or logs. Allow independent recovery with the packaged helper. Do not silently downgrade an encrypted binding.

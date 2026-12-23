@@ -1,0 +1,71 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"filippo.io/age"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestRecovery(t *testing.T) {
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := age.GenerateX25519Identity()
+	check(err)
+	encrypt := func(data []byte) []byte {
+		var buf bytes.Buffer
+		w, err := age.Encrypt(&buf, id.Recipient())
+		check(err)
+		_, err = w.Write(data)
+		check(err)
+		check(w.Close())
+		return buf.Bytes()
+	}
+	hash := func(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
+	src := t.TempDir()
+	root := filepath.Join(src, ".gitdrive")
+	name := "0123456789abcdef0123456789abcdef"
+	dir := filepath.Join(root, "objects", name)
+	check(os.MkdirAll(dir, 0700))
+	data := []byte("recovery fixture")
+	cipher := encrypt(data)
+	path := filepath.Join(dir, "part-000000.bin")
+	check(os.WriteFile(path, cipher, 0600))
+	var m snapshot
+	m.Format = "gitdrive-age-v1"
+	m.Snapshot.Format = "gitdrive"
+	m.Snapshot.Version = 2
+	m.Snapshot.Files = map[string]entry{"folder/test": {int64(len(data)), hash(data), "raw"}}
+	m.Objects = map[string]object{hash(data): {name, []part{{int64(len(cipher)), hash(cipher)}}}}
+	manifest, err := json.Marshal(m)
+	check(err)
+	check(os.WriteFile(filepath.Join(root, "manifest.age"), encrypt(manifest), 0600))
+	out := filepath.Join(t.TempDir(), "files")
+	check(restore(src, out, []string{"folder"}, id))
+	got, err := os.ReadFile(filepath.Join(out, "folder", "test"))
+	check(err)
+	if !bytes.Equal(got, data) {
+		t.Fatal("wrong content")
+	}
+	if restore(src, out, nil, id) == nil {
+		t.Fatal("overwriting output")
+	}
+	wrong, err := age.GenerateX25519Identity()
+	check(err)
+	if restore(src, out+"2", nil, wrong) == nil {
+		t.Fatal("wrong identity")
+	}
+	cipher[0] ^= 1
+	check(os.WriteFile(path, cipher, 0600))
+	if restore(src, out+"3", nil, id) == nil {
+		t.Fatal("corrupt payload")
+	}
+}

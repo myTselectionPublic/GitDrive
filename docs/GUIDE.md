@@ -365,7 +365,7 @@ Start with [the regeneration specification](REGENERATE.md), then read [the archi
 
 Only file contents and paths are synchronized. Empty directories, timestamps, ACLs, NTFS alternate streams, symlinks, junctions and cloud placeholders are outside format v2. Locked, unreadable, unsupported or ambiguous paths stop the pass and show an error instead of being treated as deletions. The sync folder must be a separate local folder, outside other cloud providers and the private cache. File names must be compatible with Windows. Case-only renames and file/directory conflicts can require manual resolution.
 
-Confidentiality depends on repository access and the transport. Content and filenames are not end-to-end encrypted. SHA-256 is used for integrity and content identity, not secrecy. Deleting a file from GitDrive removes it from the latest snapshot; past Git commits still contain it.
+Confidentiality depends on repository access and the transport. Readable profiles store plaintext. For encrypted profiles see the encryption instructions below. SHA-256 is used for integrity and content identity, not secrecy. Deleting a file from GitDrive removes it from the latest snapshot; past Git commits still contain it.
 
 License: [GNU GPL v3](../LICENSE), preserving the repository's existing license.
 
@@ -379,3 +379,15 @@ chmod +x .git/hooks/post-commit
 ~~~
 
 With an existing hook, integrate the script into that workflow or run it manually using **sh scripts/post-commit** immediately after a release commit. Verify the tag resolves to that commit. Hooks cannot undo the commit on failure. Tags stay local until explicitly pushed. This workflow is independent of synced storage repositories.
+
+## Encrypted repositories
+
+In a new profile open Options → Encryption before connecting. Enter and repeat a long unique passphrase, choose Create key and use Back up key to save a separate .age file offline. Use an empty private repository. To join from a second computer, enter the passphrase and import the protected backup before starting. Windows session lock and exit clear the active identity. After restarting, unlock then resume. A settings export alone cannot recover a lost key.
+
+Encryption covers the Git payload. Local files, profile metadata, recovery backups, temporary working files and exports can be read locally. Protect the entire portable drive. A crash may leave staging files until the next session. Git still reveals sizes, timing, commit authors, object reuse and history. Anyone with write access and a public recipient can substitute data. Verify the source and commit independently. Encryption cannot prevent rollback, deletion or a compromised computer.
+
+For standalone recovery check out the desired storage commit into an independent clone. Run the trusted package helper in a terminal and enter your passphrase when prompted.
+
+    tools\gitdrive-age.exe restore C:\snapshot D:\backup.age C:\new-folder
+
+Append a file or directory path using forward slashes to limit recovery. Use a fresh destination. If verification fails, discard partial output. Keep a second copy of both the repository and protected key.

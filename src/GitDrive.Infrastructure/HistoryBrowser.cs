@@ -11,8 +11,9 @@ public sealed class HistoryBrowser : IDisposable
     public Recovery Reader { get; }
     public bool Offline => git.CachedOnly;
 
-    public HistoryBrowser(SyncProfile profile, string data, bool localTest = false)
+    public HistoryBrowser(SyncProfile profile, string data, bool localTest = false, AgeIdentity? identity = null)
     {
+        AgeIdentity.Require(profile, identity);
         if (!localTest) profile.Validate(data, offline: true);
         ProfileIdentity.Verify(profile, data);
         if (!StorageLimits.Read(data).HistoryEnabled)
@@ -25,16 +26,21 @@ public sealed class HistoryBrowser : IDisposable
         lease = new(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         try
         {
-            var store = new ObjectStore(root, Path.Combine(folder, "staging"));
+            var store = new ObjectStore(root, identity == null ? Path.Combine(folder, "staging") : (vaultSpool = new VaultSpool(folder)).Root);
             git = new GitRepository(root, profile.RemoteUrl, profile.Branch, profile.GitUsername, store, profile.CredentialProvider)
-                { ProfileLease = lease, BrowserData = data, Limits = profile.Policy?.Rules };
+                { Encryption = identity, ProfileLease = lease, BrowserData = data, Limits = profile.Policy?.Rules };
             Reader = new(git, store, new LocalWorkspace(folder), new JsonSyncState(Path.Combine(folder, "unused.json")),
                 new SyncFilter(profile.Safety ?? new(), profile.Policy)) { AllowRestore = false };
         }
         catch { lease.Dispose(); throw; }
     }
 
-    public void Dispose() => lease.Dispose();
+    private readonly VaultSpool? vaultSpool;
+    public void Dispose()
+    {
+        try { vaultSpool?.Dispose(); }
+        finally { lease.Dispose(); }
+    }
 }
 
 public sealed partial class GitRepository

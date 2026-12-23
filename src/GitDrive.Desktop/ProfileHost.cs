@@ -144,7 +144,7 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
         states.OrderByDescending(s => s switch
         {
             SyncIndicator.Error => 5, SyncIndicator.Review => 4, SyncIndicator.Syncing => 3,
-            SyncIndicator.Paused => 2, SyncIndicator.Current => 1, _ => 0
+            SyncIndicator.Locked => 2, SyncIndicator.Paused => 2, SyncIndicator.Current => 1, _ => 0
         }).FirstOrDefault();
 
     private void PopulateMenu(Forms.ContextMenuStrip menu, Guid id)

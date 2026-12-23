@@ -10,7 +10,7 @@ using Forms = System.Windows.Forms;
 
 namespace GitDrive.Desktop;
 
-internal enum SyncIndicator { Ready, Syncing, Current, Paused, Review, Error }
+internal enum SyncIndicator { Ready, Syncing, Current, Paused, Review, Error, Locked }
 
 internal sealed class DesktopIcons : IDisposable
 {
@@ -27,6 +27,7 @@ internal sealed class DesktopIcons : IDisposable
     {
         SyncIndicator.Syncing => ("Synchronizing", Color.FromArgb(0, 89, 190)),
         SyncIndicator.Current => ("Up to date", Color.FromArgb(0, 135, 90)),
+        SyncIndicator.Locked => ("Encrypted profile locked", Color.FromArgb(78, 64, 160)),
         SyncIndicator.Paused => ("Sync paused", Color.FromArgb(69, 84, 108)),
         SyncIndicator.Review => ("Paused for review", Color.FromArgb(255, 184, 38)),
         SyncIndicator.Error => ("Sync needs attention", Color.FromArgb(205, 43, 61)),
@@ -68,6 +69,10 @@ internal sealed class DesktopIcons : IDisposable
             using var pen = new Pen(Color.White, 3) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             switch (state)
             {
+                case SyncIndicator.Locked:
+                    g.DrawArc(pen, 18, 15, 8, 11, 180, 180);
+                    g.FillRectangle(Brushes.White, 16, 20, 12, 8);
+                    break;
                 case SyncIndicator.Current:
                     g.DrawLines(pen, new Point[] { new(16, 22), new(20, 26), new(28, 18) });
                     break;

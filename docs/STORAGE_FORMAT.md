@@ -194,3 +194,7 @@ Storage protocol v2 stays unchanged. All new settings, review state and recovery
 ## GitDrive 1.6.0
 
 Storage protocol v2 stays unchanged. All new settings, review state and recovery workspaces remain private to the profile. The 80 MB threshold and 50 MB part cap remain unchanged.
+
+## gitdrive-age-v1
+
+An encrypted branch contains .gitdrive/manifest.age and opaque .gitdrive/objects/<32 lowercase hex digits>/part-000000.bin streams plus public recovery instructions and script. The age-encrypted JSON has format gitdrive-age-v1, snapshot (logical v2), recipients (age X25519 public keys), and objects keyed by original SHA-256 with id and ordered parts (length and sha256). For each unique file concatenate logical v2 parts, encrypt once with age, then split at 50,000,000 bytes. Verify all hashes, authenticated EOF, encoding and lengths before installation. Only files strictly over 80,000,000 bytes use gzip before encryption. Reject mixed trees. Readable v2 stays unchanged. Use a fresh destination for conversion.

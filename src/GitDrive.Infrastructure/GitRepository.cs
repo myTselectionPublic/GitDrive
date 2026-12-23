@@ -138,6 +138,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
         await InitializeAsync(cancellationToken);
         await CheckIndexLockAsync(cancellationToken);
         if (BrowserData != null) return await RefreshBrowserAsync(cancellationToken);
+        previousMap = null;
         var exists = await RunAsync(["ls-remote", "--heads", "origin", $"refs/heads/{branch}"], cancellationToken);
         if (string.IsNullOrWhiteSpace(exists.Output))
         {
@@ -165,6 +166,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
 
     private async Task<Manifest> CheckoutAsync(string revision, string treeOutput, CancellationToken cancellationToken)
     {
+        if (Encryption != null) return await CheckoutVaultAsync(revision,treeOutput,cancellationToken);
         var version = RepositoryLayout.ValidateTree(treeOutput);
         var paths = treeOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(line => line[(line.IndexOf('\t') + 1)..]).ToHashSet(StringComparer.Ordinal);
         ClearUnwantedFiles(paths);
@@ -213,6 +215,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
 
     private async Task<bool> PublishSnapshotAsync(Manifest manifest, string message, CancellationToken cancellationToken)
     {
+        if (Encryption != null) message = "GitDrive: encrypted snapshot";
         await StageSnapshotAsync(manifest, cancellationToken);
         var difference = await RunAsync(["diff", "--cached", "--quiet"], cancellationToken, allowFailure: true);
         if (difference.Code == 0) return true;
@@ -229,6 +232,7 @@ public sealed partial class GitRepository(string root, string remoteUrl, string 
     private async Task<string> StageSnapshotAsync(Manifest manifest, CancellationToken cancellationToken)
     {
         manifest.Validate();
+        if (Encryption != null) return await StageVaultAsync(manifest,cancellationToken);
         // Freeze all payloads outside the checkout before a layout change, rename or pruning.
         var frozen = new Dictionary<string, FileEntry>(StringComparer.Ordinal);
         foreach (var entry in manifest.Files.Values)

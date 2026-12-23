@@ -375,3 +375,7 @@ Remaining gaps: actual interactive authorization/OS-keyring refresh with both pr
 - The complete ZIP is the distribution artifact. scripts/test-bundle.ps1 supports extracting that ZIP directly as well as checking a directory. Publishing after the final source commit refreshes executable commit metadata and the ZIP. Existing user applications/profiles/remotes/history and machine PATH/tool installations were not changed.
 
 Remaining gaps: fresh Windows VM/clean-OS testing rather than PATH isolation; real hosted browser/credential refresh and repository creation with the bundled executables; broader SSH-agent/proxy/corporate CA scenarios; signed installation/update flow; independent public-release license/source-delivery review (upstream notices, package versions and source/build references are supplied in THIRD_PARTY.md). These are not claims of a production release or legal certification.
+
+## 2.1.0
+
+Release build passed without warnings. The suite passed 60/61 on the initial run. Historical versions ran out of disk while extracting a package, then passed separately after freeing disk. Encrypted sync passed again after disposable staging was added. Go recovery tests passed for selective restore, wrong identity, damaged data and existing output. WPF rendered 44 images. The relocated ZIP passed bundled tools and smoke checks, including protected key generation. PortableApps verification was still running at commit time. No live provider, interactive Windows lock or independent security audit was performed.

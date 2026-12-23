@@ -300,3 +300,7 @@ Add catalog-only exports, paused imports and restore, first-open settings backup
 ## 1.15.0 · Scheduling and transfer controls
 
 Store per-profile calendar and event rules, optional catch-up, quiet hours, power and cost gates, pause deadlines, retry delays and priority. Share a bounded priority queue in the desktop host. Pace direct Git HTTPS through an endpoint-restricted loopback relay only when explicitly enabled. Keep scheduling in process and the repository format unchanged.
+
+## Repository encryption in 2.1
+
+Infrastructure wraps the official age library in a bundled Go executable. AgeIdentity passes one request per process through private standard streams. VaultMap adapts the logical v2 snapshot below reconciliation. Sync and history use separate leased disposable plaintext caches. Desktop controls identity lifetime. Locking stops future cryptographic operations and does not erase the visible folder or guarantee removal of in-flight buffers.

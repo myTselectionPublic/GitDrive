@@ -7,6 +7,7 @@ using GitDrive.Infrastructure;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("Encrypted age sync, locked startup, history and tamper rejection", TestAge),
     ("Performance presets, parallel scans, invalidation and checkout reuse", TestPerformance),
     ("Repository browser verifies namespaces, accounts and branch layout", TestCatalog),
     ("Private Git caches preserve long Windows paths", TestLongPaths),
@@ -129,6 +130,48 @@ static async Task BenchmarkAsync(int count, int profiles, int rename, int megaby
         Check(await Hashing.FileAsync(box.At("copy.bin"), default) == expected);
         Console.WriteLine($"Profile {id} {megabytes} MB round trip {entry.Parts.Count} parts in {timer.Elapsed}");
     })));
+}
+
+static async Task TestAge()
+{
+    using var box = new TestDirectory();
+    var remote = box.At("test.git");
+    await Git("init","--bare","--initial-branch=gitdrive",remote);
+    var pass = Guid.NewGuid().ToString();
+    var key = box.At("identity.age");
+    using var identity = await AgeIdentity.CreateAsync(key, pass, default);
+    await Throws<InvalidDataException>(()=>AgeIdentity.UnlockAsync(key,pass+"x",default));
+    var profile = new SyncProfile(remote,"gitdrive",box.At("files"),TrustedBare:true,EncryptionKey:identity.Recipient);
+    await Throws<IOException>(()=>Task.Run(()=>{using var locked=new SyncSession(profile,box.At("state"));}));
+    using var a = new SyncSession(profile,box.At("state"),identity:identity);
+    File.WriteAllText(box.At("files/private-name.txt"),"secret message");
+    File.WriteAllText(box.At("files/empty"),"");
+    await a.Engine.SyncAsync();
+    var tree=await Git("--git-dir",remote,"ls-tree","-r","--name-only","gitdrive");
+    Check(tree.Contains("manifest.age") && !tree.Contains("private-name") && !tree.Contains("manifest.json"));
+    await a.Engine.SyncAsync();
+    Check((await Git("--git-dir",remote,"rev-list","--count","gitdrive")).Trim()=="1");
+    using var other=await AgeIdentity.UnlockAsync(key,pass,default);
+    using var b = new SyncSession(profile with { Folder=box.At("second") },box.At("b"),identity:other);
+    await b.Engine.SyncAsync();
+    Check(File.ReadAllText(box.At("second/private-name.txt"))=="secret message");
+    File.WriteAllText(box.At("files/private-name.txt"),"version two");
+    await a.Engine.SyncAsync();
+    using(var history=new HistoryBrowser(profile,box.At("state"),identity:identity))
+    {
+        var list=await history.Reader.OpenAsync(default);
+        Check(list.Count==2);
+        await history.Reader.FilesAsync(list[1],default);
+        Directory.CreateDirectory(box.At("export"));
+        await history.Reader.ExportSnapshotAsync(list[1],box.At("export"),default);
+        Check(File.ReadAllText(box.At("export/private-name.txt"))=="secret message");
+    }
+    await Git("clone","--branch","gitdrive",remote,box.At("clone"));
+    File.AppendAllText(Directory.GetFiles(box.At("clone/.gitdrive/objects"),"*.bin",SearchOption.AllDirectories)[0],"bad");
+    await Git("-C",box.At("clone"),"-c","user.name=Test","-c","user.email=test@example.invalid","commit","-am","damage");
+    await Git("-C",box.At("clone"),"push");
+    await Throws<InvalidDataException>(()=>b.Engine.SyncAsync());
+    Check(File.ReadAllText(box.At("second/private-name.txt"))=="secret message");
 }
 
 static async Task TestPerformance()

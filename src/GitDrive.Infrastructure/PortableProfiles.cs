@@ -163,7 +163,7 @@ public sealed partial class PortableProfiles : IDisposable
         var p = Get(id);
         connection = Identify(connection);
         connection.Validate(Data);
-        if (p.Connection is { } old && (old.RemoteUrl != connection.RemoteUrl || old.Branch != connection.Branch ||
+        if (p.Connection is { } old && (old.RemoteUrl != connection.RemoteUrl || old.Branch != connection.Branch || old.EncryptionKey != connection.EncryptionKey ||
             !string.Equals(Locate(old).Folder, connection.Folder, StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Use a new profile for another folder, repository or branch.");
         var updated = p with { Connection = connection, Draft = null, AwaitingReview = p.AwaitingReview && !start };

@@ -1,6 +1,6 @@
 # Roadmap and remaining scope
 
-The v1.23.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
+The v2.1.0 implementation is an evaluable Windows preview. Priorities below preserve the original Windows-first goal and portable architecture. A checked build is not equivalent to a production sync product.
 
 ## 1.16.0 · Safe removal and diagnostics
 
@@ -80,5 +80,5 @@ Do not assume native Git executable availability or unrestricted continuous back
 
 - Measure large selective sync workloads and evaluate history indexing before redesigning the backend.
 - Consider content-defined chunking or compression variants only with a versioned protocol and documented breaking changes; backwards compatibility/migration tooling is only added if requested.
-- Plan opt-in client-side encryption separately after 1.23. Keep readable v2 as the default. Evaluate an established format such as [age](https://github.com/FiloSottile/age) for encrypted files and manifests with opaque paths. Require independent recovery, key backup and restore checks, safe locked startup and authenticated decryption before writing. Document visible sizes, commit times and local plaintext. Migrate by explicit copy to a fresh repository. [Existing Git history and clones](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository) may retain plaintext. Never rewrite shared history automatically.
+- 2.1.0 implements opt-in client-side encryption. Keep readable v2 as the default. Evaluate an established format such as [age](https://github.com/FiloSottile/age) for encrypted files and manifests with opaque paths. Require independent recovery, key backup and restore checks, safe locked startup and authenticated decryption before writing. Document visible sizes, commit times and local plaintext. Migrate by explicit copy to a fresh repository. [Existing Git history and clones](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository) may retain plaintext. Never rewrite shared history automatically.
 - Large logical uploads may need a staging protocol across multiple commits to respect host push limits. Define reader visibility and cleanup before implementing it.

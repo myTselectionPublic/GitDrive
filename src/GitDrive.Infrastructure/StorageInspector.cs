@@ -90,14 +90,23 @@ public sealed partial class StorageInspector
         var current = await repository.RefreshAsync(token);
         if (current.IsUninitialized) throw new UninitializedStorageException();
         await repository.VerifyObjectsAsync(token);
-        var declared = await JsonFiles.ReadAsync<Manifest>(Path.Combine(directory, "repository", RepositoryLayout.ReadableManifest), token);
+        var declared = repository.Encryption != null ? current : await JsonFiles.ReadAsync<Manifest>(Path.Combine(directory, "repository", RepositoryLayout.ReadableManifest), token);
         declared.Validate();
         var archives = current.Files.Where(p => p.Value.Encoding == "gzip").DistinctBy(p => p.Value.Sha256).ToArray();
         var parts = 0;
         foreach (var (name, entry) in archives)
         {
             progress?.Report("Verifying archive for " + name);
-            try { await content.VerifyArchiveAsync(entry, token); }
+            try
+            {
+                if (repository.Encryption == null) await content.VerifyArchiveAsync(entry, token);
+                else
+                {
+                    var path = Path.Combine(directory,"staging","verify-"+Guid.NewGuid().ToString("N"));
+                    try { await content.RestoreAsync(entry,path,token); }
+                    finally { if (File.Exists(path)) File.Delete(path); }
+                }
+            }
             catch (InvalidDataException ex) { throw new InvalidDataException($"Archive check failed for {name}. {ex.Message}", ex); }
             parts += entry.Parts.Count;
         }

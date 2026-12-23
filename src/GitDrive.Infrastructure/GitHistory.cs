@@ -39,6 +39,13 @@ public sealed partial class GitRepository
     public async Task<Dictionary<string, HistoricalFile>> IndexAsync(string revision, CancellationToken token)
     {
         if (!history.Contains(revision)) throw new IOException("Unknown revision.");
+        if (Encryption != null)
+        {
+            var listing = await TreeAsync(revision,token);
+            if (listing.Length == 0) return new();
+            var map = await ReadMapAsync(revision,listing,token);
+            return map.Snapshot.Files.ToDictionary(k=>k.Key,k=>new HistoricalFile(k.Value.Sha256,k.Value.Length));
+        }
         if (BrowserData == null) return await ReadTreeIndexAsync(revision, token);
         var path = Path.Combine(IndexRoot, revision + ".json");
         if (await CachedAsync<Dictionary<string, HistoricalFile>>(path, token) is { } known &&

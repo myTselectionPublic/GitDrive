@@ -7,7 +7,7 @@ namespace GitDrive.Infrastructure;
 
 public sealed record BackupFolder(string Alias, string Folder, string? Volume = null);
 
-public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null, bool TrustedBare = false, PerformanceOptions? Performance = null)
+public sealed record SyncProfile(string RemoteUrl, string Branch, string Folder, int PollSeconds = 60, string? GitUsername = null, string? CredentialProvider = null, SafetyOptions? Safety = null, SyncPolicy? Policy = null, BackupFolder[]? Sources = null, string? Location = null, string? Volume = null, bool TrustedBare = false, PerformanceOptions? Performance = null, string? EncryptionKey = null)
 {
     public IEnumerable<string> Roots() => (Sources ?? []).Select(s => s.Folder).Prepend(Folder);
 
@@ -106,8 +106,9 @@ public sealed class SyncSession : IDisposable
     public Recovery Recovery { get; }
     public StorageInspector Storage { get; }
 
-    public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false, bool reviewSpools = false)
+    public SyncSession(SyncProfile profile, string dataDirectory, bool allowLocalRemoteForTests = false, bool reviewSpools = false, AgeIdentity? identity = null)
     {
+        AgeIdentity.Require(profile, identity);
         if (!allowLocalRemoteForTests) profile.Validate(dataDirectory);
         else profile.CheckSources(dataDirectory);
         dataDirectory = Path.GetFullPath(dataDirectory);
@@ -130,8 +131,8 @@ public sealed class SyncSession : IDisposable
                 { Performance = profile.Performance ?? new(), AllowDeferral = policy.Mode == SyncMode.TwoWay, Sources = profile.Sources ?? [], PreserveExtras = policy.Mode == SyncMode.Download,
                   Cache = new HashCache(Path.Combine(dataDirectory, "hash-cache.json")), Monitor = monitor, BackupRoot = Path.Combine(dataDirectory, "recovery-backups") };
             if (!reviewSpools) SpoolCleanup.Sweep(Path.Combine(dataDirectory, "staging"));
-            var content = StorageContent = new ObjectStore(repositoryRoot, Path.Combine(dataDirectory, "staging")) { Monitor = monitor, Performance = profile.Performance ?? new() };
-            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Monitor = monitor, ProfileLease = lease, Limits = policy.Rules };
+            var content = StorageContent = new ObjectStore(repositoryRoot, identity == null ? Path.Combine(dataDirectory, "staging") : (vaultSpool = new VaultSpool(dataDirectory)).Root) { Monitor = monitor, Performance = profile.Performance ?? new() };
+            var repository = new GitRepository(repositoryRoot, profile.RemoteUrl, profile.Branch, profile.GitUsername, content, profile.CredentialProvider) { Encryption = identity, Monitor = monitor, ProfileLease = lease, Limits = policy.Rules };
             var state = new JsonSyncState(Path.Combine(dataDirectory, "baseline.json"), profile.Sources);
             Storage = new(dataDirectory, workspace, repository, content, state, filter) { Profile = profile };
             Recovery = new(repository, content, workspace, state, filter) { Journal = new SyncJournal(dataDirectory, profile.Folder, "restore.json"), AllowRestore = policy.Mode == SyncMode.TwoWay };
@@ -142,7 +143,12 @@ public sealed class SyncSession : IDisposable
         catch { lease.Dispose(); throw; }
     }
 
-    public void Dispose() => lease.Dispose();
+    private readonly VaultSpool? vaultSpool;
+    public void Dispose()
+    {
+        try { vaultSpool?.Dispose(); }
+        finally { lease.Dispose(); }
+    }
 
 }
 
@@ -175,7 +181,7 @@ internal static class ProfileIdentity
             folder = Path.GetRelativePath(root.FullName, folder);
         if (Path.IsPathFullyQualified(folder) && profile.Volume != null)
             folder = profile.Volume + "/" + Path.GetRelativePath(Path.GetPathRoot(folder)!, folder);
-        return new(profile.RemoteUrl, profile.Branch, folder);
+        return new(profile.RemoteUrl, profile.Branch, folder, profile.EncryptionKey);
     }
 
     public static void Verify(SyncProfile profile, string dataDirectory)
@@ -186,5 +192,5 @@ internal static class ProfileIdentity
             throw new IOException("The original profile binding does not match its settings.");
     }
 
-    private sealed record Binding(string Remote, string Branch, string Folder);
+    private sealed record Binding(string Remote, string Branch, string Folder, string? EncryptionKey = null);
 }

@@ -21,6 +21,13 @@ public sealed partial class GitRepository
             await repo.RunAsync(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", "refs/heads/" + profile.Branch], token);
             var tree = await repo.RunAsync(["ls-tree", "-r", "-z", "FETCH_HEAD"], token);
             if (tree.Output.Length == 0) return (branches, false);
+            if (tree.Output.Contains("\t" + VaultMap.PathName + "\0", StringComparison.Ordinal))
+            {
+                VaultMap.Paths(tree.Output);
+                if (profile.EncryptionKey == null) throw new IOException("Import your key in Options → Encryption first.");
+                return (branches,true);
+            }
+            if (profile.EncryptionKey != null) throw new IOException("Choose a new empty branch for encryption.");
             var version = RepositoryLayout.ValidateTree(tree.Output);
             var json = await repo.RunAsync(["show", "FETCH_HEAD:" + RepositoryLayout.ReadableManifest], token);
             var manifest = JsonSerializer.Deserialize<Manifest>(json.Output, JsonFiles.Options) ?? throw new InvalidDataException();
