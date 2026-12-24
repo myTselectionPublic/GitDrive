@@ -7,7 +7,7 @@
 
 Save a file in Explorer and GitDrive commits and pushes the change. In two-way sync, GitDrive pulls changes from other computers and keeps both copies if you edit the same file on two devices. Your local folder always contains complete files.
 
-**2.2.1 packaging** · Both portable builds compress the desktop executable and check that every installed file stays below 100 MB. The complete ZIP and PortableApps installer can be larger.
+**2.2.1 packaging** · Both portable builds compress the desktop executable and check that every installed file stays below 100 MB. The desktop executable is 75.92 MB. The complete ZIP is 169.44 MB and the PortableApps installer is 131.12 MB.
 
 **New in 2.1 and 2.2** · Choose [client-side encryption](#encryption-and-recovery) for a new profile, verify a key backup, authorize multiple devices and recover files from a clone without installing GitDrive.
 
@@ -19,12 +19,12 @@ Save a file in Explorer and GitDrive commits and pushes the change. In two-way s
 
 Both packages include .NET, Git, Git Credential Manager, OpenSSH, the GitHub and GitLab CLIs and the standalone age recovery tool. Both preview packages are unsigned. Back up your portable data and exit GitDrive before upgrading. See [Portable updates](docs/GUIDE.md#portable-updates-and-maintenance) for installation and rollback instructions.
 
-[Published 2.2.0 release notes and SHA-256 checksums](https://github.com/myTselectionPublic/GitDrive/releases/tag/2.2.0)
+[Published 2.2.1 release notes and SHA-256 checksums](https://github.com/myTselectionPublic/GitDrive/releases/tag/2.2.1)
 
 | Package | How to run |
 | --- | --- |
-| [Standalone ZIP](https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.0/GitDrive-2.2.0-win-x64.zip) | Extract GitDrive-2.2.0-win-x64.zip and launch GitDrive.Desktop.exe. |
-| [PortableApps package](https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.0/GitDrivePortable_2.2.0_English.paf.exe) | Choose GitDrivePortable_2.2.0_English.paf.exe in the platform’s **Apps → Install a New App** menu or run the installer directly. Launch GitDrive Portable. |
+| [Standalone ZIP](https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.1/GitDrive-2.2.1-win-x64.zip) | Extract GitDrive-2.2.1-win-x64.zip and launch GitDrive.Desktop.exe. |
+| [PortableApps package](https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.1/GitDrivePortable_2.2.1_English.paf.exe) | Choose GitDrivePortable_2.2.1_English.paf.exe in the platform’s **Apps → Install a New App** menu or run the installer directly. Launch GitDrive Portable. |
 
 [PortableApps layout, upgrades and local builds](docs/GUIDE.md#portableapps)
 
