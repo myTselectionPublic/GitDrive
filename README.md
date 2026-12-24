@@ -2,10 +2,12 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 2.2.0 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 2.2.1 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="#encryption-and-recovery">Encryption and recovery</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. In two-way sync, GitDrive pulls changes from other computers and keeps both copies if you edit the same file on two devices. Your local folder always contains complete files.
+
+**2.2.1 packaging** · Both portable builds compress the desktop executable and check that every installed file stays below 100 MB. The complete ZIP and PortableApps installer can be larger.
 
 **New in 2.1 and 2.2** · Choose [client-side encryption](#encryption-and-recovery) for a new profile, verify a key backup, authorize multiple devices and recover files from a clone without installing GitDrive.
 
@@ -17,7 +19,7 @@ Save a file in Explorer and GitDrive commits and pushes the change. In two-way s
 
 Both packages include .NET, Git, Git Credential Manager, OpenSSH, the GitHub and GitLab CLIs and the standalone age recovery tool. Both preview packages are unsigned. Back up your portable data and exit GitDrive before upgrading. See [Portable updates](docs/GUIDE.md#portable-updates-and-maintenance) for installation and rollback instructions.
 
-[Release notes and SHA-256 checksums](https://github.com/myTselectionPublic/GitDrive/releases/tag/2.2.0)
+[Published 2.2.0 release notes and SHA-256 checksums](https://github.com/myTselectionPublic/GitDrive/releases/tag/2.2.0)
 
 | Package | How to run |
 | --- | --- |
@@ -154,10 +156,10 @@ On Windows x64, install Git for Windows, Go 1.27.5 for the age helper and the .N
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v2.2.0/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v2.2.1/win-x64
 ```
 
-The ZIP appears in `artifacts/v2.2.0/`. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v2.2.1/`. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

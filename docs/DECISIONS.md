@@ -152,3 +152,7 @@ Repository protection is opt-in per profile. Use passphrase-protected age identi
 ## 2.2.0
 
 Use an immutable recipient set per connected profile. Change keys by starting a new repository after review. This avoids trusting incoming recipients and avoids rewriting another device's history. Passphrase replacement only changes one protected copy. Windows idle lock is an optional session setting.
+
+## 2.2.1
+
+Use .NET single-file compression so the desktop executable stays below 100 MB without requiring an installed runtime or trimming WPF dependencies. The limit covers installed files, including the PortableApps launcher. The ZIP and installer are delivery containers. Keep reports outside the package to avoid changing runtime files or including build-machine paths. Compression can add startup work.

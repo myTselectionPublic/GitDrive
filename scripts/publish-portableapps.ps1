@@ -41,6 +41,7 @@ try {
 
 & $compiler /V2 "$source/GitDrivePortable.nsi"
 if ($LASTEXITCODE -or !(Test-Path "$package/GitDrivePortable.exe")) { throw 'Portable launcher compilation failed.' }
+& "$PSScriptRoot/check-package-size.ps1" -PackageDirectory $package -ReportPath "$output/GitDrivePortable-$version-sizes.csv"
 $process = Start-Process -FilePath $builder -ArgumentList ('"{0}"' -f $package) -WindowStyle Hidden -PassThru
 if (!$process.WaitForExit(1200000)) { throw "Packaging timed out. Check $output and the PortableApps installer log." }
 $artifact = Get-ChildItem -LiteralPath $output -Filter "GitDrivePortable_$version*.paf.exe" -File

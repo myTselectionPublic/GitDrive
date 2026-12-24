@@ -21,6 +21,7 @@ if ($portableApps) {
 } else {
     Get-ChildItem -LiteralPath $packageRoot -Force | Copy-Item -Destination $probeRoot -Recurse -Force
 }
+& "$PSScriptRoot/check-package-size.ps1" -PackageDirectory $probeRoot
 $app = if ($portableApps) { "$probeRoot/App/GitDrive" } else { $probeRoot }
 $state = if ($portableApps) { "$probeRoot/Data" } else { $probeRoot }
 $executable = if ($portableApps) { "$probeRoot/GitDrivePortable.exe" } else { "$app/GitDrive.Desktop.exe" }

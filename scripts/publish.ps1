@@ -8,7 +8,7 @@ try {
         throw 'Publish to a fresh directory. This one contains a portable profile or marker.'
     }
     $sdkExecutable = Get-GitDriveDotnet
-    & $sdkExecutable publish src/GitDrive.Desktop --configuration Release --runtime win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:RequireBundledTools=true' '-p:DebugType=None' --output $OutputDirectory
+    & $sdkExecutable publish src/GitDrive.Desktop --configuration Release --runtime win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:EnableCompressionInSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:RequireBundledTools=true' '-p:DebugType=None' --output $OutputDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
     & "$PSScriptRoot/bundle-tools.ps1" -OutputDirectory $OutputDirectory
     $toolFolder = (Resolve-Path (Join-Path $OutputDirectory 'tools')).Path
@@ -41,10 +41,14 @@ try {
         if (Test-Path -LiteralPath $noticePath) { Copy-Item -LiteralPath $noticePath -Destination (Join-Path $OutputDirectory "DOTNET-$notice") }
     }
     Copy-Item -LiteralPath docs/THIRD_PARTY.md -Destination (Join-Path $OutputDirectory 'THIRD-PARTY-NOTICES.md')
-    if (-not $SkipArchive) {
+    $outputRoot = (Get-Item -LiteralPath $OutputDirectory).FullName
+    $version = ([xml](Get-Content -LiteralPath Directory.Build.props -Raw)).Project.PropertyGroup.Version
+    if ($SkipArchive) {
+        & "$PSScriptRoot/check-package-size.ps1" -PackageDirectory $outputRoot
+    } else {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $outputRoot = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd('\', '/')
-        $version = ([xml](Get-Content -LiteralPath Directory.Build.props -Raw)).Project.PropertyGroup.Version
+        $sizeReport = Join-Path (Split-Path -Parent $outputRoot) "GitDrive-$version-win-x64-sizes.csv"
+        & "$PSScriptRoot/check-package-size.ps1" -PackageDirectory $outputRoot -ReportPath $sizeReport
         $archive = Join-Path (Split-Path -Parent $outputRoot) "GitDrive-$version-win-x64.zip"
         if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
         [IO.Compression.ZipFile]::CreateFromDirectory($outputRoot, $archive, [IO.Compression.CompressionLevel]::Optimal, $false)

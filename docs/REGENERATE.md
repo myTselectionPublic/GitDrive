@@ -165,3 +165,7 @@ Install Go 1.27.5 for builds. Run scripts/build.ps1, scripts/test.ps1 and go tes
 ## 2.2.0
 
 Keep public device membership with portable connection settings and binding. Require a verified independent recovery copy for first encrypted connection, challenge it using fresh random bytes, and never persist a passphrase or a machine-specific unlock dependency. Support passphrase replacement, session idle lock and explicit reviewed copies for readable conversion and recipient rotation. Preserve source files, other branches and all history. Run isolated multi-key, migration, tamper, large archive and relocation tests.
+
+## 2.2.1
+
+Publish Windows x64 through scripts/publish.ps1 with self-contained single-file output, EnableCompressionInSingleFile and native library extraction enabled. PortableApps uses the same desktop publish and checks the full tree again after building its launcher. Keep the existing tool suite, portable data paths and storage formats. Run scripts/check-package-size.ps1 recursively against staged and extracted packages, including extensionless tools. Emit a sorted sibling CSV for each release package. Warn above 90,000,000 bytes and reject any installed file from 100,000,000 bytes upward. Enforce these thresholds with scripts/test-package-size.ps1 in the main test script. Measure archive containers separately.

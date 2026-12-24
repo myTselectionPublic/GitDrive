@@ -395,3 +395,11 @@ Confirmed the remote annotated 2.1.0 and 2.2.0 tags and their target commits. Ve
 ### README review for 2.2.0
 
 Checked the setup order, key controls and recovery instructions against the desktop implementation, guide and release notes. Verified local README targets and Markdown heading anchors. Both 2.2.0 package URLs and the public key-management screenshot returned HTTP 200. Documentation only. No application rebuild.
+
+## 2.2.1
+
+The Windows x64 release build passed without warnings. Both publish scripts produced the same 75,919,977-byte desktop executable, down from 174,188,642 bytes in 2.2.0. All 369 staged ZIP entries and all 381 staged PortableApps entries matched their size reports after extraction. The PortableApps extractor also emitted installer support files, so the second size check covered 389 files. No installed file reached the warning threshold. The complete ZIP is 169,443,514 bytes. The PortableApps installer grew from 111,136,548 to 131,117,021 bytes. Both are distribution containers.
+
+The boundary test used an extensionless nested file at 90,000,000, 90,000,001, 99,999,999, 100,000,000 and 100,000,001 bytes. It verified warning and rejection behavior and CSV paths and sizes. Both relocated packages passed the no-system-tools checks for startup, bundled Git synchronization, WPF screens and protected key creation. The packaged age helpers matched the helper used for encrypted sync and recovery tests. No cold-start benchmark, interactive installer upgrade or live provider test was performed.
+
+The full suite passed 62/62 including two-device sync, large-file boundaries, history, encryption, key recovery and standalone restoration. The five package size cases were run separately and are now included in scripts/test.ps1.

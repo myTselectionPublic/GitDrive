@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 2.2.1
+
+- Compress the self-contained Windows desktop executable in both portable editions. All bundled tools remain available offline.
+- Report installed file sizes in CSV, warn above 90 MB and block any file at or above 100 MB. Check extracted packages again after relocation.
+- Verified the 75.92 MB desktop executable in both relocated packages. All 62 regression checks and five size boundary cases passed.
+
 ## 2.2.0
 
 - Verify an independent backup with a fresh decryption challenge. Change the local passphrase and optionally lock after 15 minutes of inactivity.

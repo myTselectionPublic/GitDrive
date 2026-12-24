@@ -1,5 +1,6 @@
 param([string]$Filter)
 $ErrorActionPreference = 'Stop'
+& "$PSScriptRoot/test-package-size.ps1"
 & "$PSScriptRoot/build-age.ps1"
 . "$PSScriptRoot/dotnet.ps1"
 Push-Location "$PSScriptRoot/.."
