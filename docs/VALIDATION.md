@@ -409,3 +409,7 @@ The full suite passed 62/62 including two-device sync, large-file boundaries, hi
 Release build passed without warnings. The desktop smoke test generated 43 images and checked the two section headings, all 17 remaining pages and the absence of both retired pages. Visually checked the sidebar at its default size. All 19 gallery images passed Edge navigation tests at five widths. Checked 44 local README references. Both the ZIP and PortableApps installer passed relocated startup, UI and local Git checks with system tools excluded. Largest installed file was 75,898,488 bytes.
 
 The full run passed 61/62 including the direct connection probe and verified pre-restore copy checks. The abandoned index lock fixture was newer than unrelated active Git processes. Changed only the test timestamp to predate system boot and reran the private index locks test successfully. All five size boundary cases passed. No live repository or user data was used for tests.
+
+### GitHub publication for 2.2.2
+
+Confirmed the annotated remote tag targets 39aea69. Published the pending 2.2.1 release, then 2.2.2 as latest. Both 2.2.2 assets matched local SHA-256 digests and both public download links returned HTTP 200. Tested 19 gallery images, zoom targets and horizontal fit in Edge at widths of 320, 390, 768, 1024 and 1440 pixels.
