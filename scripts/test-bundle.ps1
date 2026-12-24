@@ -25,7 +25,7 @@ if ($portableApps) {
 $app = if ($portableApps) { "$probeRoot/App/GitDrive" } else { $probeRoot }
 $state = if ($portableApps) { "$probeRoot/Data" } else { $probeRoot }
 $executable = if ($portableApps) { "$probeRoot/GitDrivePortable.exe" } else { "$app/GitDrive.Desktop.exe" }
-foreach ($relative in @('age-licenses.txt','tools/gitdrive-age.exe','README.md','CHANGELOG.md','docs/GUIDE.md','site/assets/gitdrive.svg','site/assets/overview.png','site/assets/recovery.png','site/assets/setup.png','site/assets/safety.png','site/assets/dashboard.png','site/assets/dashboard-dark.png','site/assets/capacity.png','site/assets/storage.png','site/assets/profiles.png','site/assets/sync-options.png','site/assets/portability.png','site/assets/schedule.png','site/assets/backups.png','site/assets/diagnostics.png')) {
+foreach ($relative in @('age-licenses.txt','tools/gitdrive-age.exe','README.md','CHANGELOG.md','docs/GUIDE.md','site/assets/gitdrive.svg','site/assets/overview.png','site/assets/recovery.png','site/assets/setup.png','site/assets/safety.png','site/assets/dashboard.png','site/assets/dashboard-dark.png','site/assets/capacity.png','site/assets/storage.png','site/assets/profiles.png','site/assets/sync-options.png','site/assets/portability.png','site/assets/schedule.png','site/assets/diagnostics.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $app $relative) -PathType Leaf)) { throw "Missing portable documentation file $relative" }
 }
 $report = Join-Path $probeRoot 'toolchain-report.json'
@@ -60,7 +60,7 @@ if (Test-Path (Join-Path $probeRoot 'profiles.json')) { throw 'Packaged profile 
 Invoke-Package @('--smoke-test', (Join-Path $probeRoot 'portable-smoke.png')) 180
 if (!(Test-Path "$state/GitDriveData/shortcut-test")) { throw 'Wrong default profile location.' }
 if ($portableApps -and (Test-Path "$app/GitDriveData")) { throw 'State leaked into the replaceable App directory.' }
-foreach ($relative in @('profiles.png','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','dashboard.png','dashboard-dark.png','timeline.png','issues.png','key-management.png','encryption.png','browser.png','performance.png','updates.png','preferences.png','capacity.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','diagnostics.png','backups.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
+foreach ($relative in @('profiles.png','create-repository-codeberg-review.png','safety.png','review.png','recovery.png','dashboard.png','dashboard-dark.png','timeline.png','issues.png','key-management.png','encryption.png','performance.png','updates.png','preferences.png','capacity.png','storage.png','duplicates.png','integrity.png','connection.png','activity.png','sync-options.png','schedule.png','diagnostics.png','portability.png','conflicts.png','startup.png','repair.png','removal.png','tray-Ready.png','tray-Current.png','tray-Syncing.png','tray-Paused.png','tray-Review.png','tray-Error.png')) {
     if (-not (Test-Path -LiteralPath (Join-Path $probeRoot $relative))) { throw "Missing smoke output $relative" }
 }
 $incompleteRoot = Join-Path $probeRoot 'incomplete-package'

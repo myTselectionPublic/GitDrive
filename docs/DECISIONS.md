@@ -156,3 +156,7 @@ Use an immutable recipient set per connected profile. Change keys by starting a 
 ## 2.2.1
 
 Use .NET single-file compression so the desktop executable stays below 100 MB without requiring an installed runtime or trimming WPF dependencies. The limit covers installed files, including the PortableApps launcher. The ZIP and installer are delivery containers. Keep reports outside the package to avoid changing runtime files or including build-machine paths. Compression can add startup work.
+
+## 2.2.2
+
+Simplify the Options sidebar by grouping existing pages under App settings and Status & monitoring. Remove repository discovery and backup retention management while keeping direct connections, personal repository creation and history recovery. Existing trusted bare folder bindings remain usable. New connections use remote URLs. Existing recovery files are left untouched.

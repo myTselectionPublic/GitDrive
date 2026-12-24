@@ -97,7 +97,7 @@ public partial class StoragePage
         await RunAsync("Checking private cache ownership…", async token =>
         {
             Cleanups.ItemsSource = await Task.Run(() => inspector.Review(token), token);
-            Status.Text = "Estimates overlap. Only one selection can be removed. Recovery backups are managed separately.";
+            Status.Text = "Estimates overlap. Only one selection can be removed. Pre-restore copies are excluded from cleanup.";
         });
 
     private async void Clear_Click(object sender, RoutedEventArgs e)

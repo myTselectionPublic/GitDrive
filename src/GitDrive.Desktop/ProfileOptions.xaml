@@ -18,12 +18,17 @@
         <Style TargetType="TabItem">
           <Setter Property="Template">
             <Setter.Value><ControlTemplate TargetType="TabItem">
-              <Border x:Name="Row" Background="#142B46" Padding="12,3" Width="210">
-                <Border x:Name="Tile" CornerRadius="6" Padding="12,4" Background="Transparent">
-                  <ContentPresenter ContentSource="Header" TextElement.Foreground="White"/>
+              <StackPanel Width="210">
+                <TextBlock x:Name="Section" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#A7CBF8"
+                           FontSize="{DynamicResource Text12}" FontWeight="SemiBold" Margin="24,10,4,5"/>
+                <Border x:Name="Row" Background="#142B46" Padding="12,2">
+                  <Border x:Name="Tile" CornerRadius="6" Padding="12,4" Background="Transparent">
+                    <ContentPresenter ContentSource="Header" TextElement.Foreground="White"/>
+                  </Border>
                 </Border>
-              </Border>
+              </StackPanel>
               <ControlTemplate.Triggers>
+                <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="Section" Property="Visibility" Value="Collapsed"/></Trigger>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#264766"/></Trigger>
                 <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tile" Property="Background" Value="#235FBC"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Tile" Property="Opacity" Value=".48"/></Trigger>
@@ -38,7 +43,7 @@
             <Border DockPanel.Dock="Left" Background="#142B46" Padding="0,22,0,0">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
                 <TextBlock Text="Options" FontSize="{DynamicResource Text22}" FontWeight="SemiBold" Foreground="White" Margin="24,0,0,3"/>
-                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#C3D7EE" Margin="24,0,18,14" MaxWidth="166" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"/>
+                <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="#C3D7EE" Margin="24,0,18,4" MaxWidth="166" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left"/>
                 <TabPanel IsItemsHost="True"/>
               </StackPanel></ScrollViewer>
             </Border>
@@ -50,7 +55,7 @@
           </DockPanel>
         </ControlTemplate>
       </TabControl.Template>
-      <TabItem x:Name="Connection" Header="Profiles &amp; connection">
+      <TabItem x:Name="Connection" Tag="App settings" Header="Profiles &amp; connection">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="24,18" MaxWidth="840">
             <local:ProfileBar x:Name="Profiles" Visibility="Collapsed"/>
@@ -128,47 +133,6 @@
               </StackPanel>
             </StackPanel>
             <TextBlock x:Name="KeyMessage" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource Link}"/>
-          </StackPanel>
-        </ScrollViewer>
-      </TabItem>
-      <TabItem x:Name="Browser" Header="Repository browser">
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="24,18" MaxWidth="840">
-            <TextBlock Text="Find a repository" FontSize="{DynamicResource Text21}" FontWeight="SemiBold"/>
-            <TextBlock Margin="0,6,0,10" TextWrapping="Wrap" Text="Verify an account to browse, or enter an HTTPS or SSH address below. Pause this profile before changing its connection."/>
-            <StackPanel x:Name="BrowserForm">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" x:Name="CatalogLogin" Content="Sign in again" Margin="8,0,0,0"/>
-                <Button DockPanel.Dock="Right" x:Name="CatalogLoad" Content="Verify and list" Margin="8,0,0,0"/>
-                <ComboBox x:Name="CatalogService" AutomationProperties.Name="Service"/>
-              </DockPanel>
-              <DockPanel x:Name="ServerPanel" Margin="0,8,0,0">
-                <TextBox DockPanel.Dock="Right" x:Name="ServerUser" Width="155" ToolTip="Server username" AutomationProperties.Name="Server username"/>
-                <TextBox x:Name="ServerHost" Margin="0,0,8,0" ToolTip="HTTPS server origin" Text="https://" AutomationProperties.Name="Server URL"/>
-              </DockPanel>
-              <TextBlock x:Name="CatalogAccount" Margin="0,10,0,6" TextWrapping="Wrap"/>
-              <TextBox x:Name="CatalogFilter" ToolTip="Search by name, owner, visibility or permission" AutomationProperties.Name="Search repositories"/>
-              <ListBox x:Name="CatalogResults" Height="128" Margin="0,6,0,10" AutomationProperties.Name="Repositories"/>
-              <TextBlock Text="Create in a namespace" FontWeight="SemiBold" Margin="0,0,0,6"/>
-              <DockPanel>
-                <Button DockPanel.Dock="Right" x:Name="CatalogCreate" Content="Create" Margin="8,0,0,0"/>
-                <CheckBox DockPanel.Dock="Right" x:Name="CatalogPrivate" Content="Private" IsChecked="True" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                <ComboBox DockPanel.Dock="Left" x:Name="CatalogOwner" Width="175" Margin="0,0,8,0" AutomationProperties.Name="Namespace"/>
-                <TextBox x:Name="CatalogName" AutomationProperties.Name="New repository name" ToolTip="New repository name"/>
-              </DockPanel>
-              <TextBlock Text="Repository and storage branch" FontWeight="SemiBold" Margin="0,16,0,6"/>
-              <DockPanel>
-                <Button DockPanel.Dock="Right" x:Name="CatalogBare" Content="Bare folder…" Margin="8,0,0,0"/>
-                <TextBox x:Name="CatalogUrl" AutomationProperties.Name="Remote address"/>
-              </DockPanel>
-              <DockPanel Margin="0,8,0,10">
-                <Button DockPanel.Dock="Right" x:Name="CatalogUse" Content="Check and use" Margin="8,0,0,0"/>
-                <Button DockPanel.Dock="Right" x:Name="CatalogList" Content="List branches" Margin="8,0,0,0"/>
-                <ComboBox IsEditable="True" x:Name="CatalogBranch" Text="gitdrive" AutomationProperties.Name="Storage branch"/>
-              </DockPanel>
-              <Button Content="Clear account selection" HorizontalAlignment="Left" x:Name="CatalogClear"/>
-            </StackPanel>
-            <TextBlock x:Name="CatalogStatus" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Link}" Text="Use a dedicated branch. Check and use downloads the selected snapshot for review."/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
@@ -298,6 +262,7 @@
           </ScrollViewer>
         </DockPanel>
       </TabItem>
+      <TabItem x:Name="Safety" Header="Sync safety"/>
       <TabItem x:Name="PerformanceTab" Header="Performance">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="24,18" MaxWidth="840">
@@ -325,82 +290,6 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
-      <TabItem x:Name="Issues" Header="Sync issues">
-        <DockPanel Margin="28,24">
-          <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Sync issues" Style="{StaticResource Heading}"/>
-            <TextBlock Style="{StaticResource Description}" Text="Resolve the cause, then retry. Each retry checks the entire profile before publishing. Reports omit names, paths and error text."/>
-          </StackPanel>
-          <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock x:Name="IssueAdvice" TextWrapping="Wrap" Margin="0,14" Text="No unresolved issues in this session."/>
-            <WrapPanel>
-              <Button x:Name="RetryIssue" Content="Retry selected" Margin="0,4,8,4"/>
-              <Button x:Name="RetryIssues" Content="Retry all" Margin="0,4,8,4"/>
-              <Button x:Name="IssueFolder" Content="Open folder" Margin="0,4,8,4"/>
-              <Button x:Name="IssueExport" Content="Export report…" Margin="0,4"/>
-            </WrapPanel>
-          </StackPanel>
-          <ListBox x:Name="IssueList" AutomationProperties.Name="Current sync issues" Padding="8"/>
-        </DockPanel>
-      </TabItem>
-      <TabItem x:Name="Activity" Header="Sync activity">
-        <DockPanel Margin="28">
-          <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Sync activity" Style="{StaticResource Heading}"/>
-            <TextBlock x:Name="CurrentTransfer" Text="Waiting for the next scan" TextTrimming="CharacterEllipsis" Margin="0,10,0,16" Foreground="{DynamicResource Link}"/>
-            <TextBlock x:Name="QueueTitle" Text="No pending changes" FontSize="{DynamicResource Text16}" FontWeight="SemiBold"/>
-            <ListBox x:Name="Queue" Height="132" Padding="8" Margin="0,8,0,18" BorderBrush="{DynamicResource Line}"/>
-            <TextBlock Text="Activity history" FontSize="{DynamicResource Text18}" FontWeight="SemiBold"/>
-            <TextBlock Text="Last 1,000 sync events in local time. Export includes matching events only, with no paths, account names or raw errors." Style="{StaticResource Description}" Margin="0,6,0,12"/>
-            <DockPanel Margin="0,0,0,10">
-              <Button DockPanel.Dock="Right" x:Name="Export" Content="Export diagnostics..." Margin="8,0,0,0"/>
-              <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,12,0"/>
-              <TextBox x:Name="Search" AutomationProperties.Name="Search sync events"/>
-            </DockPanel>
-          </StackPanel>
-          <ListBox x:Name="Events" Padding="8" BorderBrush="{DynamicResource Line}"/>
-        </DockPanel>
-      </TabItem>
-      <TabItem x:Name="Conflicts" Header="Conflicts">
-        <DockPanel Margin="28">
-          <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Conflicts" Style="{StaticResource Heading}"/>
-            <TextBlock Text="GitDrive preserves simultaneous edits. The remote version keeps its name and your local edit is saved beside it. When one side deleted a file, the surviving edit is kept." Style="{StaticResource Description}"/>
-          </StackPanel>
-          <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock x:Name="ConflictInfo" TextWrapping="Wrap" Margin="0,16"/>
-            <TextBlock Text="Keep both leaves the files as they are. Choosing a side backs up the current files before applying the selection. Normal sync publishes the result." Style="{StaticResource Description}"/>
-            <StackPanel x:Name="Choices" IsEnabled="False" Orientation="Horizontal">
-              <Button x:Name="Both" Content="Keep both" Background="#286FE3" Foreground="White"/>
-              <Button x:Name="Local" Content="Keep local" Margin="10,0"/>
-              <Button x:Name="Remote" Content="Keep remote"/>
-            </StackPanel>
-          </StackPanel>
-          <ListBox x:Name="Reviews" DisplayMemberPath="Path" Padding="10" BorderBrush="{DynamicResource Line}"/>
-        </DockPanel>
-      </TabItem>
-      <TabItem x:Name="Storage" Header="Storage" IsEnabled="False"/>
-      <TabItem x:Name="History" Header="History &amp; recovery" IsEnabled="False"/>
-      <TabItem x:Name="Backups" Header="Recovery backups">
-        <StackPanel Margin="24">
-          <TextBlock FontSize="{DynamicResource Text22}" FontWeight="SemiBold" Text="Local recovery backups"/>
-          <TextBlock TextWrapping="Wrap" Margin="0,8,0,14" Text="Manage verified private copies created with 1.17 or later. Older or incomplete folders stay untouched. Protected copies always stay. Zero disables a limit. Cleanup requires a paused profile and explicit confirmation."/>
-          <WrapPanel>
-            <StackPanel><TextBlock Text="Days"/><ComboBox Width="100" x:Name="Days"/></StackPanel>
-            <StackPanel Margin="14,0"><TextBlock Text="Latest operations"/><TextBox Width="130" x:Name="Latest"/></StackPanel>
-            <StackPanel><TextBlock Text="Total MB"/><TextBox Width="112" x:Name="SizeLimit"/></StackPanel>
-          </WrapPanel>
-          <WrapPanel Margin="0,12">
-            <Button Content="Load backups" x:Name="LoadCopies"/>
-            <Button Content="Save limits and preview" x:Name="SaveLimits" Margin="8,0"/>
-            <Button Content="Toggle protection" x:Name="ProtectCopy"/>
-          </WrapPanel>
-          <ListBox x:Name="Copies" Height="206" BorderThickness="0" Padding="6"/>
-          <TextBlock x:Name="RetentionStatus" TextWrapping="Wrap" Margin="0,12"/>
-          <Button HorizontalAlignment="Left" x:Name="CleanCopies" Content="Remove reviewed copies…" Background="#9A452C" Foreground="White"/>
-        </StackPanel>
-      </TabItem>
-      <TabItem x:Name="Safety" Header="Sync safety"/>
       <TabItem x:Name="Portability" Header="Portability">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="28,22">
@@ -475,19 +364,6 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
-      <TabItem x:Name="Diagnostics" Header="Diagnostics">
-        <StackPanel Margin="24">
-          <TextBlock FontSize="{DynamicResource Text22}" FontWeight="SemiBold" Text="Connection diagnostics"/>
-          <TextBlock Margin="0,8,0,14" TextWrapping="Wrap" Text="Check the saved profile and read access. An active sync finishes first. Reports omit paths, accounts, repository addresses and Git output."/>
-          <WrapPanel>
-            <Button x:Name="RunChecks" Content="Run checks"/>
-            <Button x:Name="SaveChecks" Content="Export report…" Margin="8,0" IsEnabled="False"/>
-          </WrapPanel>
-          <TextBlock x:Name="CheckResults" Margin="0,15" LineHeight="24" TextWrapping="Wrap"/>
-          <TextBlock TextWrapping="Wrap" Text="After an interrupted restore or history removal, compare the remote branch, local folder and private recovery-backups. Save independent copies before resuming."/>
-          <Button x:Name="ReviewInterruption" HorizontalAlignment="Left" Margin="0,12" Content="Acknowledge interruption…"/>
-        </StackPanel>
-      </TabItem>
       <TabItem x:Name="Repair" Header="Re-initialize" IsEnabled="False">
         <StackPanel Margin="28" MaxWidth="620" HorizontalAlignment="Left">
           <TextBlock Text="Re-initialize" Style="{StaticResource Heading}"/>
@@ -501,6 +377,75 @@
           <TextBlock Style="{StaticResource Description}" Text="Replace the storage branch with one snapshot of the current files. Earlier versions will no longer be available for recovery on this branch. Other branches and tags stay unchanged."/>
           <TextBlock Style="{StaticResource Description}" Text="Old data may still exist in clones, tags and provider caches. Review the snapshot and type the branch name to confirm."/>
           <Button x:Name="RemoveHistoryButton" Content="Review history removal..." Background="{DynamicResource WarnFill}" Foreground="#943F33" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="Activity" Tag="Status &amp; monitoring" Header="Sync activity">
+        <DockPanel Margin="28">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Sync activity" Style="{StaticResource Heading}"/>
+            <TextBlock x:Name="CurrentTransfer" Text="Waiting for the next scan" TextTrimming="CharacterEllipsis" Margin="0,10,0,16" Foreground="{DynamicResource Link}"/>
+            <TextBlock x:Name="QueueTitle" Text="No pending changes" FontSize="{DynamicResource Text16}" FontWeight="SemiBold"/>
+            <ListBox x:Name="Queue" Height="132" Padding="8" Margin="0,8,0,18" BorderBrush="{DynamicResource Line}"/>
+            <TextBlock Text="Activity history" FontSize="{DynamicResource Text18}" FontWeight="SemiBold"/>
+            <TextBlock Text="Last 1,000 sync events in local time. Export includes matching events only, with no paths, account names or raw errors." Style="{StaticResource Description}" Margin="0,6,0,12"/>
+            <DockPanel Margin="0,0,0,10">
+              <Button DockPanel.Dock="Right" x:Name="Export" Content="Export diagnostics..." Margin="8,0,0,0"/>
+              <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,12,0"/>
+              <TextBox x:Name="Search" AutomationProperties.Name="Search sync events"/>
+            </DockPanel>
+          </StackPanel>
+          <ListBox x:Name="Events" Padding="8" BorderBrush="{DynamicResource Line}"/>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="Issues" Header="Sync issues">
+        <DockPanel Margin="28,24">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Sync issues" Style="{StaticResource Heading}"/>
+            <TextBlock Style="{StaticResource Description}" Text="Resolve the cause, then retry. Each retry checks the entire profile before publishing. Reports omit names, paths and error text."/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="IssueAdvice" TextWrapping="Wrap" Margin="0,14" Text="No unresolved issues in this session."/>
+            <WrapPanel>
+              <Button x:Name="RetryIssue" Content="Retry selected" Margin="0,4,8,4"/>
+              <Button x:Name="RetryIssues" Content="Retry all" Margin="0,4,8,4"/>
+              <Button x:Name="IssueFolder" Content="Open folder" Margin="0,4,8,4"/>
+              <Button x:Name="IssueExport" Content="Export report…" Margin="0,4"/>
+            </WrapPanel>
+          </StackPanel>
+          <ListBox x:Name="IssueList" AutomationProperties.Name="Current sync issues" Padding="8"/>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="Conflicts" Header="Conflicts">
+        <DockPanel Margin="28">
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="Conflicts" Style="{StaticResource Heading}"/>
+            <TextBlock Text="GitDrive preserves simultaneous edits. The remote version keeps its name and your local edit is saved beside it. When one side deleted a file, the surviving edit is kept." Style="{StaticResource Description}"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock x:Name="ConflictInfo" TextWrapping="Wrap" Margin="0,16"/>
+            <TextBlock Text="Keep both leaves the files as they are. Choosing a side backs up the current files before applying the selection. Normal sync publishes the result." Style="{StaticResource Description}"/>
+            <StackPanel x:Name="Choices" IsEnabled="False" Orientation="Horizontal">
+              <Button x:Name="Both" Content="Keep both" Background="#286FE3" Foreground="White"/>
+              <Button x:Name="Local" Content="Keep local" Margin="10,0"/>
+              <Button x:Name="Remote" Content="Keep remote"/>
+            </StackPanel>
+          </StackPanel>
+          <ListBox x:Name="Reviews" DisplayMemberPath="Path" Padding="10" BorderBrush="{DynamicResource Line}"/>
+        </DockPanel>
+      </TabItem>
+      <TabItem x:Name="Storage" Header="Storage" IsEnabled="False"/>
+      <TabItem x:Name="History" Header="History &amp; recovery" IsEnabled="False"/>
+      <TabItem x:Name="Diagnostics" Header="Diagnostics">
+        <StackPanel Margin="24">
+          <TextBlock FontSize="{DynamicResource Text22}" FontWeight="SemiBold" Text="Connection diagnostics"/>
+          <TextBlock Margin="0,8,0,14" TextWrapping="Wrap" Text="Check the saved profile and read access. An active sync finishes first. Reports omit paths, accounts, repository addresses and Git output."/>
+          <WrapPanel>
+            <Button x:Name="RunChecks" Content="Run checks"/>
+            <Button x:Name="SaveChecks" Content="Export report…" Margin="8,0" IsEnabled="False"/>
+          </WrapPanel>
+          <TextBlock x:Name="CheckResults" Margin="0,15" LineHeight="24" TextWrapping="Wrap"/>
+          <TextBlock TextWrapping="Wrap" Text="After an interrupted restore or history removal, compare the remote branch, local folder and private recovery-backups. Save independent copies before resuming."/>
+          <Button x:Name="ReviewInterruption" HorizontalAlignment="Left" Margin="0,12" Content="Acknowledge interruption…"/>
         </StackPanel>
       </TabItem>
     </TabControl>

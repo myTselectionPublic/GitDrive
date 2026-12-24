@@ -94,7 +94,6 @@ public partial class MainWindow : Window
         var version = typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "development";
         VersionText.Text = $"Preview {version} · GPL-3.0";
         this.dataDirectory = dataDirectory;
-        WireBrowser();
         templateKey = template?.EncryptionKey;
         WireEncryption(smokeOutput == null);
         LoadPerformance(null);
@@ -412,6 +411,11 @@ public partial class MainWindow : Window
         dashboard.Hide();
         var sample = sampleHost.Window(store.List.Profiles[0].Id);
         var popup = sample.options;
+        var pages = popup.Tabs.Items.Cast<System.Windows.Controls.TabItem>().ToArray();
+        if (pages.Length != 17 || pages[0] != popup.Connection || pages[11] != popup.Activity ||
+            !pages.Select(t => t.Tag).OfType<string>().SequenceEqual(new[] { "App settings", "Status & monitoring" }) ||
+            pages.Any(t => t.Name is "Browser" or "Backups"))
+            throw new IOException("Unexpected Options sections.");
         sampleHost.Options.WindowStartupLocation = WindowStartupLocation.Manual;
         sampleHost.Options.Left = sampleHost.Options.Top = -20000;
         sampleHost.Options.ShowActivated = false;
@@ -439,9 +443,6 @@ External folders    0";
         popup.Tabs.SelectedItem = popup.EncryptionTab;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "encryption.png"));
-        popup.Tabs.SelectedItem = popup.Browser;
-        popup.UpdateLayout();
-        SaveVisual(popup, Path.Combine(output, "browser.png"));
         popup.Tabs.SelectedItem = popup.PerformanceTab;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "performance.png"));
@@ -455,14 +456,6 @@ External folders    0";
         SaveVisual(popup, Path.Combine(output, "diagnostics.png"));
         if (!Directory.EnumerateFiles(store.BackupDirectory, "profiles-*.json").Any())
             throw new IOException("Manual settings backup failed.");
-        popup.Tabs.SelectedItem = popup.Backups;
-        popup.Days.SelectedItem = 90;
-        popup.Latest.Text = "20";
-        popup.SizeLimit.Text = "500";
-        popup.RetentionStatus.Text = "3 operations  ·  1 marked for removal";
-        popup.Copies.ItemsSource = new[] { "Keep    Field notes    128,470 bytes", "Protected    Maps    18,024,000 bytes", "Remove    Notes    135,222 bytes" };
-        popup.UpdateLayout();
-        SaveVisual(popup, Path.Combine(output, "backups.png"));
         popup.Tabs.SelectedItem = popup.SyncOptions;
         popup.Timing.SelectedIndex = (int)SyncTiming.Interval;
         popup.Minutes.Text = "43";
@@ -757,7 +750,7 @@ External folders    0";
     {
         if (!int.TryParse(options.IntervalBox.Text, out var interval)) throw new ArgumentException("Enter a polling interval in seconds.");
         var profile = new SyncProfile(options.RemoteBox.Text.Trim(), options.BranchBox.Text.Trim(), ResolveFolder(options.FolderBox.Text.Trim()), interval, options.GitUsernameBox.Text.Trim(), credentialProvider, safety, policy, sources,
-            Performance: ReadPerformance(), EncryptionKey: RequireRecipient(), DeviceKeys: DeviceList, TrustedBare: (trustedPath ?? (saved?.TrustedBare == true ? saved.RemoteUrl : null)) == options.RemoteBox.Text.Trim());
+            Performance: ReadPerformance(), EncryptionKey: RequireRecipient(), DeviceKeys: DeviceList, TrustedBare: saved?.TrustedBare == true && saved.RemoteUrl == options.RemoteBox.Text.Trim());
         if (host != null)
         {
             var raw = options.FolderBox.Text.Trim();

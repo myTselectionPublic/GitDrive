@@ -2,7 +2,7 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 2.2.1 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 2.2.2 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="#encryption-and-recovery">Encryption and recovery</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. In two-way sync, GitDrive pulls changes from other computers and keeps both copies if you edit the same file on two devices. Your local folder always contains complete files.
@@ -32,7 +32,7 @@ Both packages include .NET, Git, Git Credential Manager, OpenSSH, the GitHub and
 
 1. **Launch GitDrive.** Use either package above. Keep the bundled `tools` folder beside the executable.
 2. **Choose storage before connecting.** Readable storage is the default. To hide filenames and contents in Git, follow [Encryption and recovery](#encryption-and-recovery) first.
-3. **Choose a repository.** Open **Options → Profiles & connection**. Create a private repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Check existing branches with **Repository browser**. Use an empty `gitdrive` branch or one that matches your profile’s [storage format](docs/STORAGE_FORMAT.md).
+3. **Choose a repository.** Open **Options → Profiles & connection**. Create a private repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one that matches your profile’s [storage format](docs/STORAGE_FORMAT.md).
 4. **Choose a local folder and start syncing.** Try a few test files first. Closing the window keeps GitDrive running in the tray.
 
 > [!IMPORTANT]
@@ -109,11 +109,12 @@ Open **Options → Profiles & connection** and choose a profile to see its repos
 
 ## Inside the app
 
-The tray icon shows sync progress, completion, pause, a locked profile, pending review or an error. Hover for details. Use the dashboard links to open the local folder or repository. **Options** groups connection settings, storage, recovery, sync safety, Windows startup, profiles and repository maintenance in one window.
+The tray icon shows sync progress, completion, pause, a locked profile, pending review or an error. Hover for details. Use the dashboard links to open the local folder or repository. The **Options** sidebar has two sections.
 
-| [![Browse repositories and check a storage branch](site/assets/browser.png)](site/assets/browser.png) | [![Performance presets and scan statistics](site/assets/performance.png)](site/assets/performance.png) |
-| --- | --- |
-| **Repository browser** · Verify your account, choose a namespace and check the storage branch. | **Performance** · Review scan statistics and adjust hashing, verification and compression. |
+- **App settings** covers profiles, connections, encryption, sync rules, scheduling, safety, performance, portability, startup, updates and repository maintenance.
+- **Status & monitoring** shows sync activity, issues, conflicts, storage, history and diagnostics.
+
+[![Performance presets and scan statistics](site/assets/performance.png)](site/assets/performance.png)
 
 | [![Create a private repository with browser sign-in](site/assets/setup.png)](site/assets/setup.png) | [![Configure safety thresholds and excluded paths](site/assets/safety.png)](site/assets/safety.png) |
 | --- | --- |
@@ -121,11 +122,9 @@ The tray icon shows sync progress, completion, pause, a locked profile, pending 
 
 [![History and recovery showing snapshot timestamps, commit IDs and Git log subjects](site/assets/recovery.png)](site/assets/recovery.png)
 
-**Options → History & recovery** supports offline browsing after a successful history fetch. Search by file, author, message or date. Compare two snapshots, preview images or text, export a snapshot or restore selected files. **Recovery backups** lets you protect or review local copies before cleanup. A restore that changes remote contents creates a new commit. Recovery depends on available branch history. [Recovery guide](docs/GUIDE.md#history-and-recovery)
+**Options → History & recovery** supports offline browsing after a successful history fetch. Search by file, author, message or date. Compare two snapshots, preview images or text, export a snapshot or restore selected files. GitDrive saves verified copies of affected local files before a restore. A restore that changes remote contents creates a new commit. Recovery depends on available branch history. [Recovery guide](docs/GUIDE.md#history-and-recovery)
 
-| [![Connection diagnostics](site/assets/diagnostics.png)](site/assets/diagnostics.png) | [![Local recovery backups](site/assets/backups.png)](site/assets/backups.png) |
-| --- | --- |
-| **Diagnostics** · Check the saved profile and export a report. | **Recovery backups** · Protect selected copies and preview cleanup. |
+[![Connection diagnostics](site/assets/diagnostics.png)](site/assets/diagnostics.png)
 
 *Screenshots show the Windows app with sample data. Select an image for full size.*
 
@@ -156,10 +155,10 @@ On Windows x64, install Git for Windows, Go 1.27.5 for the age helper and the .N
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v2.2.1/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v2.2.2/win-x64
 ```
 
-The ZIP appears in `artifacts/v2.2.1/`. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v2.2.2/`. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

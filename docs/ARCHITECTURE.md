@@ -308,3 +308,7 @@ Infrastructure wraps the official age library in a bundled Go executable. AgeIde
 ## 2.2 recovery workflow
 
 SnapshotCopy freezes fingerprints from one folder and captures verified content. It checks for an empty remote before preparation and publication, uses ordinary Git push, then fetches into a second owned cache and verifies restored bytes before connecting the new profile. No remote rollback is attempted after a failed verification. AgeIdentity delegates recipient parsing and backup proof to the bundled helper. Passphrase changes verify a sibling key file before replacement.
+
+## 2.2.2 · Options
+
+The WPF tab template renders section labels on the first item of each group. All 17 pages share the original TabControl and busy-state gates. The provider repository catalog and recovery copy retention manager are retired. The connection flow still probes the branch independently. Restore operations keep the existing verified file copies without registering them for cleanup.

@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 2.2.2
+
+- Split Options into App settings and Status & monitoring. Remove Repository browser and Recovery backups.
+- Keep direct connections, personal repository creation, history and verified pre-restore copies. Existing files and trusted profile bindings stay in place.
+- Verified the two-section sidebar and both relocated packages. The suite passed 61 checks initially and the private lock test passed separately after correcting its fixture.
+
 ## 2.2.1
 
 - Compress the self-contained Windows desktop executable in both portable editions. All bundled tools remain available offline.

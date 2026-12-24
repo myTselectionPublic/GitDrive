@@ -10,7 +10,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Encrypted devices, backup challenge, rotation and verified migration", TestKeyRecovery),
     ("Encrypted age sync, locked startup, history and tamper rejection", TestAge),
     ("Performance presets, parallel scans, invalidation and checkout reuse", TestPerformance),
-    ("Repository browser verifies namespaces, accounts and branch layout", TestCatalog),
+    ("Direct connection verifies branch layout and isolates its probe", TestConnectionProbe),
     ("Private Git caches preserve long Windows paths", TestLongPaths),
     ("Portable update selection, digest guards, rollback and preference restore", TestUpdates),
     ("Recovery from all five persisted transaction boundaries", TestAllPhases),
@@ -19,7 +19,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("Space reservations, provider sizes and quota thresholds", TestCapacity),
     ("History footprint, stale cleanup, disabling and private optimization", TestCacheReview),
     ("Concurrent history, offline reuse, comparison, selective restore and export", TestBrowser),
-    ("Recovery backup protection, stale review and verified cleanup", TestBackupRetention),
+    ("Pre-restore copies preserve prior versions and reject changing files", TestRestoreCopies),
     ("Final pass, profile diagnostics, interrupted maintenance and drive loss", TestSafeRemoval),
     ("Event-only scheduling, missed interval and power gate", TestTriggers),
     ("Direct HTTPS limiter restricts the endpoint and relays both directions", TestRelay),
@@ -262,22 +262,10 @@ static async Task TestPerformance()
     Check(session.ReusedParts >= 6 && File.ReadAllText(box.At("data/repository/b")) == "preserve");
 }
 
-static async Task TestCatalog()
+static async Task TestConnectionProbe()
 {
     using var box = new TestDirectory();
     var data = box.At("data");
-    var mock = new ScriptedProviderCommands();
-    var api = new RepositoryCatalog(data, "gitlab", "", runner: mock);
-    const string user = """{"username":"alice","id":7}""";
-    const string groups = """[{"full_path":"team/sub","id":8}]""";
-    const string project = """{"path_with_namespace":"team/sub/docs","http_url_to_repo":"https://gitlab.com/team/sub/docs.git","namespace":{"id":8},"visibility":"private","permissions":{"group_access":{"access_level":30}}}""";
-    foreach (var json in new[] { user, groups, user, groups, project, user, "[" + project + "]", user.Replace("alice","bob") })
-        mock.Responses.Enqueue(new(0, json));
-    await api.ConnectAsync(false, null, default);
-    var result = await api.CreateAsync((await api.OwnersAsync(default))[1], "docs", true, default);
-    Check(result.Permission == "write" && mock.Calls.Last().Input!.Contains("namespace_id"));
-    Check((await api.BrowseAsync(default)).Single() == result);
-    await Throws<IOException>(() => api.BrowseAsync(default));
     var bare = box.At("test.git");
     await Git("init", "--bare", "--initial-branch=gitdrive", bare);
     var profile = new SyncProfile(bare, "gitdrive", box.At("visible"), TrustedBare: true);
@@ -593,27 +581,20 @@ static async Task TestBrowser()
     Check((await Git("--git-dir", remote, "show", "gitdrive:other")).Trim() == "stay");
 }
 
-static async Task TestBackupRetention()
+static async Task TestRestoreCopies()
 {
     using var box = new TestDirectory();
-    var folder = box.At("local");
-    var local = new LocalWorkspace(folder, true) { BackupRoot = box.At("state/recovery-backups") };
-    var retention = new BackupRetention(box.At("state"));
-    File.WriteAllText(box.At("local/note"), "save");
-    for (int i = 0; i < 3; i++)
-        await local.BackupAsync(["note"], await local.ScanAsync(default), default);
-    var all = await retention.PreviewAsync(default);
-    Check(all.Length == 3 && all.All(x => !x.Remove));
-    await retention.SaveAsync(new(Keep: 1, Protected: [all[2].Id]), default);
-    await Throws<IOException>(() => retention.CleanAsync(all, default));
-    var preview = await retention.PreviewAsync(default);
-    Check(preview.Single(x => x.Remove).Id == all[1].Id);
-    var target = box.At($"state/recovery-backups/{all[1].Id:N}/note");
-    File.WriteAllText(target, "edit");
-    await Throws<IOException>(() => retention.CleanAsync(preview, default));
-    File.WriteAllText(target, "save");
-    await retention.CleanAsync(preview, default);
-    Check(!File.Exists(target) && (await retention.PreviewAsync(default)).Length == 2);
+    var local = new LocalWorkspace(box.At("local"), true) { BackupRoot = box.At("state/recovery-backups") };
+    var note = box.At("local/note");
+    File.WriteAllText(note, "first");
+    var original = await local.ScanAsync(default);
+    var first = await local.BackupAsync(["note"], original, default);
+    File.WriteAllText(note, "second");
+    await Throws<IOException>(() => local.BackupAsync(["note"], original, default));
+    var second = await local.BackupAsync(["note"], await local.ScanAsync(default), default);
+    Check(first != second && File.ReadAllText(Path.Combine(first!, "note")) == "first");
+    Check(File.ReadAllText(Path.Combine(second!, "note")) == "second" && File.ReadAllText(note) == "second");
+    Check(!Directory.Exists(box.At("state/backup-catalog")));
 }
 
 static async Task TestSafeRemoval()
@@ -1247,7 +1228,9 @@ static async Task TestIndexLock()
     await File.WriteAllTextAsync(path, "preserve");
     await Throws<IOException>(() => session.Engine.SyncAsync());
     Check(File.Exists(path), "Fresh lock moved");
-    File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+    // A Git process that predates the lock may own it. Model an abandoned lock from before boot.
+    var abandoned = DateTime.UtcNow.AddMilliseconds(-Environment.TickCount64).AddMinutes(-5);
+    File.SetLastWriteTimeUtc(path, abandoned);
     using (var held = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         await Throws<IOException>(() => session.Engine.SyncAsync());
     var owner = box.At("a-state/repository.owner");
@@ -1264,7 +1247,7 @@ static async Task TestIndexLock()
         var archived = Directory.GetFiles(Path.GetDirectoryName(path)!, "index.lock.orphan-*").Single();
         Check(await File.ReadAllTextAsync(archived) == "preserve");
         await File.WriteAllBytesAsync(path, []);
-        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+        File.SetLastWriteTimeUtc(path, abandoned);
         await session.Engine.SyncAsync();
         Check(!File.Exists(path) && File.Exists(archived));
     }

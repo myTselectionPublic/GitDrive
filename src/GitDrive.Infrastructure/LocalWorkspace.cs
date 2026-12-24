@@ -171,7 +171,6 @@ public sealed class LocalWorkspace : IRecoveryWorkspace, IIncrementalWorkspace, 
             if (await Hashing.FileAsync(destination, token) != expected[path])
                 throw new IOException($"Backup verification failed for {path}.");
         }
-        if (backup != null) await BackupRetention.RegisterAsync(backup, requested, expected, token);
         return backup;
     }
 
