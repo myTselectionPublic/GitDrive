@@ -35,10 +35,8 @@ public partial class MainWindow : Window
         ProfileCaption.Text = (symbol + " " + name).Trim();
         ProfileCaption.ToolTip = name;
     }
-    internal void EditConnection()
-    {
-        ShowOptions(options.Connection);
-    }
+    internal void ManageProfiles() => ShowOptions(options.ProfilesTab);
+    internal void EditConnection() => ShowOptions(ReadyForConnection ? options.Connection : options.EncryptionTab);
     internal void RequestSync()
     {
         if (review is not null) ShowWindow();
@@ -190,7 +188,6 @@ public partial class MainWindow : Window
                         throw new InvalidOperationException("Tab failed to open: " + name);
                     SaveVisual((FrameworkElement)popupWindow.Content, Path.Combine(Path.GetDirectoryName(smokeOutput)!, name + ".png"));
                 }
-                Capture(options.Connection, "connection");
                 driveTimer.Stop();
         progressTimer.Stop();
                 Record(SyncEventKind.Completed, new(128, 0, DateTimeOffset.UtcNow));
@@ -236,11 +233,26 @@ public partial class MainWindow : Window
                 var probeKey = Path.Combine(dataDirectory,Guid.NewGuid().ToString("N") + ".age");
                 try
                 {
-                    using var probe = await AgeIdentity.CreateAsync(probeKey,Guid.NewGuid().ToString(),default);
+                    var password = Guid.NewGuid().ToString();
+                    using var probe = await AgeIdentity.CreateAsync(probeKey,password,default);
                     identity = probe;
                     UpdateEncryption();
                     Capture(options.EncryptionTab, "key-management");
+                    if (ReadyForConnection || options.ProtectionChoice.IsVisible)
+                        throw new IOException("Unverified key allowed setup.");
+                    var backup = probeKey + ".backup";
+                    File.Copy(probeKey,backup);
+                    try { await VerifyKeyBackupAsync(backup,password); }
+                    finally { File.Delete(backup); }
+                    UpdateEncryption();
+                    if (!ReadyForConnection || RequireRecipient() != probe.Recipient)
+                        throw new IOException("Verified key did not allow setup.");
                     ForgetKey();
+                    verifiedKey = null;
+                    templateKey = probe.Recipient;
+                    ChooseProtection(Protection.Readable);
+                    if (ReadyForConnection) throw new IOException("An encrypted template allowed readable storage.");
+                    templateKey = null;
                     UpdateEncryption();
                 }
                 finally { if (File.Exists(probeKey)) File.Delete(probeKey); }
@@ -327,7 +339,7 @@ public partial class MainWindow : Window
                 if (saved is null)
                 {
                     if (host is not null)
-                        SummaryText.Text = "Set up a connection or import a profile from Options.";
+                        SummaryText.Text = "Choose encryption before connecting a repository, or import a profile from Options.";
                     return;
                 }
                 safety = saved.Safety ?? new();
@@ -412,7 +424,8 @@ public partial class MainWindow : Window
         var sample = sampleHost.Window(store.List.Profiles[0].Id);
         var popup = sample.options;
         var pages = popup.Tabs.Items.Cast<System.Windows.Controls.TabItem>().ToArray();
-        if (pages.Length != 17 || pages[0] != popup.Connection || pages[11] != popup.Activity ||
+        if (pages.Length != 18 || pages[0] != popup.ProfilesTab || pages[1] != popup.EncryptionTab ||
+            pages[2] != popup.Connection || pages[12] != popup.Activity ||
             !pages.Select(t => t.Tag).OfType<string>().SequenceEqual(new[] { "App settings", "Status & monitoring" }) ||
             pages.Any(t => t.Name is "Browser" or "Backups"))
             throw new IOException("Unexpected Options sections.");
@@ -440,9 +453,6 @@ External folders    0";
         popup.Tabs.SelectedItem = popup.Issues;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "issues.png"));
-        popup.Tabs.SelectedItem = popup.EncryptionTab;
-        popup.UpdateLayout();
-        SaveVisual(popup, Path.Combine(output, "encryption.png"));
         popup.Tabs.SelectedItem = popup.PerformanceTab;
         popup.UpdateLayout();
         SaveVisual(popup, Path.Combine(output, "performance.png"));
@@ -496,6 +506,8 @@ External folders    0";
         if (popup.Profiles.Picker.Items.Count != 2 || popup.Profiles.Picker.SelectedValue is not Guid current || current != sample.ProfileId)
             throw new IOException("Missing profile selection.");
         popup.GitUsernameBox.Text = "sample-user";
+        sample.ManageProfiles();
+        popup.UpdateLayout();
         popup.Profiles.Picker.SelectedValue = second;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         var work = sampleHost.Window(second);
@@ -521,6 +533,30 @@ External folders    0";
         if (!travel.options.IsVisible || travel.IsVisible || travel.Connected || travel.options.RemoteBox.Text.Length != 0 ||
             travel.options.FolderBox.Text == popup.FolderBox.Text || store.Get(travel.ProfileId).Name != "Travel")
             throw new IOException("New profile did not open a separate draft in Options.");
+        var setup = travel.options;
+        setup.UpdateLayout();
+        if (!setup.EncryptionTab.IsSelected || !setup.ProtectionChoice.IsVisible || travel.ReadyForConnection)
+            throw new IOException("New profile skipped encryption.");
+        SaveVisual(setup, Path.Combine(output, "encryption.png"));
+        setup.Tabs.SelectedItem = setup.Connection;
+        setup.UpdateLayout();
+        if (setup.RemoteBox.IsVisible || setup.CreateRepositoryButton.IsVisible)
+            throw new IOException("Unconfigured profile showed connection controls.");
+        try { travel.RequireRecipient(); throw new InvalidOperationException("Protection choice was bypassed."); }
+        catch (IOException) { }
+        Click(setup.ReviewProtection);
+        Click(setup.ChooseEncrypted);
+        if (travel.ReadyForConnection || setup.KeyForm.Visibility != Visibility.Visible)
+            throw new IOException("Encrypted setup bypassed key creation.");
+        Click(setup.ChooseReadable);
+        setup.UpdateLayout();
+        if (!setup.Connection.IsSelected || !setup.RemoteBox.IsVisible || travel.RequireRecipient() != null)
+            throw new IOException("Readable setup failed.");
+        setup.RemoteBox.Text = "https://github.com/example/travel.git";
+        setup.FolderBox.Text = @"C:\GitDrive\Travel";
+        setup.UpdateLayout();
+        SaveVisual(setup, Path.Combine(output, "connection.png"));
+        travel.ManageProfiles();
         Click(travel.options.Profiles.Rename);
         travel.options.Profiles.NameBox.Text = "Trips";
         Click(travel.options.Profiles.Apply);
@@ -532,7 +568,7 @@ External folders    0";
         Click(popup.Profiles.Apply);
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         var copy = sampleHost.Window(store.List.Profiles[^1].Id);
-        if (!copy.options.IsVisible || copy.Connected || copy.IsVisible || copy.options.RemoteBox.Text != store.Get(sample.ProfileId).Connection!.RemoteUrl ||
+        if (!copy.options.EncryptionTab.IsSelected || !copy.options.IsVisible || copy.Connected || copy.IsVisible || copy.options.RemoteBox.Text != store.Get(sample.ProfileId).Connection!.RemoteUrl ||
             copy.options.FolderBox.Text == sample.saved!.Folder) throw new IOException("Duplicate profile did not open an isolated draft.");
         copy.options.Hide();
         await sampleHost.RemoveAsync(copy.ProfileId);
@@ -774,12 +810,11 @@ External folders    0";
             host.NewRepository(this);
             return;
         }
+        if (!ReadyForConnection) { EditConnection(); return; }
         onboarding = CreateRepositoryAsync();
         await onboarding;
         onboarding = null;
     }
-
-    internal void CreateInProfile() => CreateRepository_Click(this, new RoutedEventArgs());
 
     private async Task CreateRepositoryAsync()
     {

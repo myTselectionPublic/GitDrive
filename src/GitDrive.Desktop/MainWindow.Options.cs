@@ -43,12 +43,12 @@ public partial class MainWindow
         };
     }
 
-    private void Options_Click(object sender, RoutedEventArgs e) => ShowOptions(options.Connection);
+    private void Options_Click(object sender, RoutedEventArgs e) => ManageProfiles();
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
         if (saved is null || host?.Store.Get(ProfileId).AwaitingReview == true)
-            ShowOptions(options.Connection);
+            EditConnection();
         else await StartAsync();
     }
 
@@ -142,7 +142,7 @@ public partial class MainWindow
         SyncButton.Visibility = PauseButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         ConnectButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         ConnectButton.IsEnabled = !Busy;
-        ConnectButton.Content = !connected ? "Set up connection" :
+        ConnectButton.Content = !connected ? (ReadyForConnection ? "Set up connection" : "Choose encryption") :
             host?.Store.Get(ProfileId).AwaitingReview == true ? "Review connection" : "Resume";
     }
 

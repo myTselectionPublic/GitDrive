@@ -2,6 +2,12 @@
 
 Each completed change set is summarized here, validated and committed to Git. Versions follow the policy in [AGENTS.md](AGENTS.md): PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, MAJOR for breaking changes. Application and storage-protocol versions are separate.
 
+## 2.3.0
+
+- Split Profiles, Encryption and Connection into separate pages in Options. Adding or duplicating a profile opens Encryption.
+- Require an explicit readable or encrypted choice before first connection, repository creation or folder copy. Encrypted setup requires a verified key backup.
+- Show the selected protection next to the repository settings and move Review folder copy there. Saved connections retain their existing settings.
+
 ## 2.2.2
 
 - Split Options into App settings and Status & monitoring. Remove Repository browser and Recovery backups.

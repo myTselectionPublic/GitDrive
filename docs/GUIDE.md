@@ -4,7 +4,7 @@
 
 ## Run
 
-Extract the complete `GitDrive-2.2.2-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v2.2.2/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
+Extract the complete `GitDrive-2.3.0-win-x64.zip`, then open `GitDrive.Desktop.exe`. For a local build, the executable is at `artifacts/v2.3.0/win-x64/GitDrive.Desktop.exe`. **Git, Git Credential Manager, SSH, GitHub CLI, GitLab CLI and .NET are included; users do not need to install them separately.** Keep the `tools` folder beside the executable. Moving only the executable produces an incomplete package and a repair message.
 
 Bundled versions: Git for Windows MinGit 2.56.1.windows.2 (GCM 3.1.0), gh 2.108.0 and glab 1.140.0. GitDrive uses these copies directly, without changing system PATH or installing global tools. A development build can still use installed tools; publishing creates the complete package. See [third-party notices and source references](THIRD_PARTY.md).
 
@@ -12,7 +12,7 @@ Earlier hashed-only repositories and baselines remain unsupported. Use a current
 
 ### PortableApps
 
-In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_2.2.2_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
+In the [release downloads](https://github.com/myTselectionPublic/GitDrive/releases), look for GitDrivePortable_2.3.0_English.paf.exe. This is an independently packaged Windows x64 build. Open it directly or use **Apps → Install a New App** in the PortableApps.com Platform. Choose your PortableApps directory, then launch **GitDrive Portable** from the menu or open GitDrivePortable.exe.
 
 | Inside GitDrivePortable | Contents |
 | --- | --- |
@@ -31,7 +31,7 @@ To build, install [PortableApps.com Installer](https://portableapps.com/apps/dev
 
     .\scripts\publish-portableapps.ps1 -InstallerDirectory C:\BuildTools\PortableApps.comInstaller
 
-This publishes into a fresh artifacts/v2.2.2/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
+This publishes into a fresh artifacts/v2.3.0/PortableApps directory, compiles the root launcher using the supplied NSIS compiler and creates the English .paf.exe. Choose a fresh -OutputDirectory when rebuilding. To test it, run scripts/test-bundle.ps1 with -ArchivePath pointing to the .paf.exe and -InstallerDirectory pointing to the same build utility. Distribute only the generated installer after checking the [third-party obligations](THIRD_PARTY.md).
 
 ### Portable profiles and removable drives
 
@@ -106,7 +106,7 @@ Open **Options → Updates**. **Check now** lists up to 30 recent GitHub release
 
 ### Options navigation
 
-**App settings** contains profile configuration and repository maintenance. Use **Profiles & connection** to enter an HTTPS or SSH URL and a branch, or create a personal repository. GitDrive checks the branch before the first sync. Existing profiles bound to trusted bare directories retain that binding.
+**App settings** contains profile configuration and repository maintenance. Choose **Profiles → Add profile** or select an unused profile. On **Encryption**, choose **Set up encryption** and verify a key backup, or select **Continue without encryption**. Then use **Connection** to enter an HTTPS or SSH URL and a branch, or create a personal repository. GitDrive checks the branch before the first sync. Existing profiles bound to trusted bare directories retain that binding.
 
 **Status & monitoring** contains Sync activity, Sync issues, Conflicts, Storage, History & recovery and Diagnostics. You can move between these pages and settings in the same Options window.
 
@@ -136,7 +136,7 @@ The running window, taskbar and notification area use the GitDrive cloud with a 
 
 The dashboard shows sync status, recent activity and the current branch. Select the local folder to open Explorer or the repository to open its web page. GitDrive strips the clone suffix and translates common SSH addresses to HTTPS. Hosts with a separate web address may require manual navigation.
 
-Select **Set up connection** on a new profile or open **Options → Profiles & connection**. Use **Pause** before changing the polling interval. The dashboard keeps **Pause**, **Resume**, **Sync now** and **Review changes** available when applicable. Opening Options alone leaves sync running. The storage, recovery and maintenance tabs require a saved connection.
+Select **Choose encryption** on a new profile. Open **Options → Connection** after choosing protection. Use **Pause** before changing the polling interval. The dashboard keeps **Pause**, **Resume**, **Sync now** and **Review changes** available when applicable. Opening Options alone leaves sync running. The storage, recovery and maintenance tabs require a saved connection.
 
 ### Sync and backup
 
@@ -211,9 +211,9 @@ Recovery uses ordinary new commits for changed remote content. A purely local re
 
 ### Windows startup and portable profiles
 
-Extract to a writable folder. GitDrive saves connections in `profiles.json` beside the executable. Private caches, baselines, locks, integrity records and recovery backups live in `GitDriveData/profiles/<id>/`. Keep this data private. GitDrive can run multiple independent sync workers in one Windows application. Open **Options → Profiles & connection** or choose **Manage profiles** from the tray.
+Extract to a writable folder. GitDrive saves connections in `profiles.json` beside the executable. Private caches, baselines, locks, integrity records and recovery backups live in `GitDriveData/profiles/<id>/`. Keep this data private. GitDrive can run multiple independent sync workers in one Windows application. Open **Options → Profiles** or choose **Manage profiles** from the tray.
 
-- Select a profile in the picker above the connection form. Its name stays visible beside the other tabs. Switching profiles leaves their workers running independently. **Add profile** opens a name field in place. Enter a name or keep the suggestion, then select **Create profile**. Paste an existing URL or create a repository. **Duplicate** creates a setup draft with the same connection details and safety options. Choose a separate folder and confirm the connection before syncing.
+- Select a profile in the picker on **Profiles**. Its name stays visible beside the other tabs. Switching profiles leaves their workers running independently. **Add profile** opens a name field in place. Enter a name or keep the suggestion, then select **Create profile**. GitDrive opens **Encryption**. Choose protection before entering a URL or creating a repository. If you quit before connecting, choose again on your next launch. A saved key requires unlocking and verification. **Duplicate** creates a setup draft with the same connection details and safety options. Choose a separate folder and confirm the connection before syncing.
 - **Rename** changes the display name. The connection form always belongs to the selected profile. Pause to change the username or polling interval and resume to save. The folder, repository and branch stay bound to the baseline. **Remove** requires a paused profile and leaves its files, private directory and remote history intact.
 - Use **Dashboard**, **Open folder**, **Sync now** and **Pause** or **Resume** for the selected profile. The shared tray icon prioritizes errors, reviews, transfers, pauses and successful syncs in that order. Select **Separate tray icons** for one icon per profile. Closing a window leaves sync running. **Quit all profiles** exits the application.
 - **Options → Windows startup → Start at Windows sign-in** applies to the selected profile. One Windows Startup shortcut starts the package in the background. Only opted-in profiles sync at sign-in. A normal foreground launch resumes connected profiles, except imports awaiting review. Clear all startup choices before moving the package and select them again at the new location.
@@ -229,7 +229,7 @@ Quit all profiles first. Back up the entire package before replacing program fil
 ### Create a repository in GitDrive
 
 1. Extract and open the complete Windows package. Both official provider tools are included and selected automatically.
-2. Choose **Options → Profiles & connection → Create a repository…**, select GitHub, GitLab or Codeberg, and choose **Sign in with your browser**. Authorize the official provider application. For GitHub, GitDrive opens the device authorization page and displays a selectable one-time code; use **Open sign-in page** if the browser did not open.
+2. Choose protection under **Encryption**, then select **Connection → Create a repository…**, select GitHub, GitLab or Codeberg, and choose **Sign in with your browser**. Authorize the official provider application. For GitHub, GitDrive opens the device authorization page and displays a selectable one-time code; use **Open sign-in page** if the browser did not open.
 3. Check the displayed account, enter a repository name and choose the local folder. **Private repository is checked by default.** Unchecking it explicitly requests public visibility. Existing files in the chosen folder will be uploaded.
 4. Choose **Create and connect**. GitDrive creates an empty repository in your personal account, verifies its owner, clone URL and visibility, saves the connection, and starts syncing its `gitdrive` branch automatically. No README/license/template is inserted by the creation step.
 
@@ -345,9 +345,9 @@ Install the [.NET 10 x64 SDK](https://dotnet.microsoft.com/en-us/download/dotnet
 .\scripts\publish.ps1
 ```
 
-To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v2.2.2/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-2.2.2-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
+To publish without overwriting an executable that is currently running, use `scripts/publish.ps1 -OutputDirectory artifacts/v2.3.0/win-x64`. Quit the old application from its tray menu before opening a new build for the same profile. Publishing downloads checksum-pinned official tool archives into ignored `.tools/tool-downloads`, preserves the complete distributions/notices under `tools/`, and produces `GitDrive-2.3.0-win-x64.zip` beside the output directory. Repeat publishes reuse verified downloads; `-SkipArchive` skips only ZIP creation during local development.
 
-Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v2.2.2/GitDrive-2.2.2-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v2.2.2/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
+Run `scripts/test-bundle.ps1 -ArchivePath artifacts/v2.3.0/GitDrive-2.3.0-win-x64.zip` after publishing (or use `-PackageDirectory artifacts/v2.3.0/win-x64` for an already-extracted tree). It relocates the package into a path containing spaces/non-ASCII text, strips system tools from child PATH, checks native versions/GCM/CLI helpers and shell resolution, performs isolated local synchronization, renders the UI and rejects an executable copied without its tools. No user profile or hosted account is used. The packaged `--verify-tools <report.json>` command runs the same offline native/local-sync diagnostic without a window. Diagnostic files remain under the supplied report directory for inspection.
 
 Each completed change set updates [CHANGELOG.md](../CHANGELOG.md), increments the version in `Directory.Build.props`, runs appropriate validation, and is committed to Git. Use PATCH for compatible fixes/refinements/maintenance, MINOR for compatible features, and MAJOR for breaking changes. The desktop reads its version from assembly metadata. Immediately after a version change, create an annotated local tag using the exact version, such as 1.6.0. The complete workflow is recorded in [AGENTS.md](../AGENTS.md).
 
@@ -384,7 +384,7 @@ With an existing hook, integrate the script into that workflow or run it manuall
 
 ## Encrypted repositories
 
-In a new profile open Options → Encryption before connecting. Enter and repeat a long unique passphrase, choose Create key and use Back up key to save a separate .age file offline. Use an empty private repository. To join from a second computer, enter the passphrase and import the protected backup before starting. Windows session lock and exit clear the active identity. After restarting, unlock then resume. A settings export alone cannot recover a lost key.
+In a new profile select **Encryption → Set up encryption** before connecting. Enter and repeat a long unique passphrase, choose Create key and use Back up key to save a separate .age file offline. Use an empty private repository. To join from a second computer, enter the passphrase and import the protected backup before starting. Windows session lock and exit clear the active identity. After restarting, unlock then resume. A settings export alone cannot recover a lost key.
 
 Encryption covers the Git payload. Local files, profile metadata, recovery backups, temporary working files and exports can be read locally. Protect the entire portable drive. A crash may leave staging files until the next session. Git still reveals sizes, timing, commit authors, object reuse and history. Anyone with write access and a public recipient can substitute data. Verify the source and commit independently. Encryption cannot prevent rollback, deletion or a compromised computer.
 
@@ -399,5 +399,5 @@ Append a file or directory path using forward slashes to limit recovery. Use a f
 1. On a new profile create or import a key. Write down the passphrase separately. Choose Back up key and save to a separate drive outside all sync folders and GitDriveData. Re-enter the backup passphrase, choose Verify backup and select that copy. The app tests a fresh encrypted challenge before allowing an initial encrypted connection. Repeat this check if you restart before connecting.
 2. For independent device keys create one protected identity per device. On each device paste all the other public age1 keys under Authorized devices, one per line. Verify the complete list with the owners over a trusted channel. Each device must use the same set of up to 32 keys. Connect one device first, then the others. Each also needs Git access. Only public keys go into profile settings. Keep the matching identity.age separate from exported settings. The ZIP stores it under GitDriveData/profiles/<profile-id>. PortableApps uses Data/GitDriveData/profiles/<profile-id>.
 3. Pause sync to test recovery again or change your passphrase. Enter and repeat the new passphrase, then choose Change passphrase. Save and test a new backup. Older protected copies still work with their original passphrases. For the current app session you can enable lock after 15 minutes of Windows inactivity.
-4. To change protection or rotate devices, finish syncing on all computers, pause the source and verify the source folder has everything you want. Create a separate destination profile. Set the address of an empty private repository, a branch and a new local folder that does not exist. Select the destination keys, or leave it readable only if you intend to expose all files to repository readers. Under Encryption choose Review folder copy, select the source, then review the destination, file count, sample paths and protection before confirming. This copies the visible folder independently of profile filters. Review sensitive and excluded files first. Allow room for staging and a new copy. No history or other backup roots are copied.
+4. To change protection or rotate devices, finish syncing on all computers, pause the source and verify the source folder has everything you want. Create a separate destination profile. Choose protection under **Encryption** and verify any key backup. Under **Connection**, set the address of an empty private repository, a branch and a new local folder that does not exist. Choose **Review folder copy**, select the source, then review the destination, file count, sample paths and protection before confirming. This copies the visible folder independently of profile filters. Review sensitive and excluded files first. Allow room for staging and a new copy. No history or other backup roots are copied.
 5. The app checks the uploaded snapshot using an independent checkout and verifies the new folder before connecting. Inspect the result before resuming. Failure after upload can leave remote or local files. Inspect them before retrying. Keep the original until you have a separate tested backup. Remove former users from the Git host and stop using the old branch. A rotated key cannot revoke old copies or erase plaintext already in history. If a key has been shared, generate fresh keys for every holder who will retain access.

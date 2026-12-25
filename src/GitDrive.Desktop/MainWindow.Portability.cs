@@ -107,7 +107,7 @@ public partial class MainWindow
                 await host.LoadTransferAsync(dialog.FileName, restore);
                 if (restore) return;
                 options.Profiles.Refresh();
-                options.PortableStatus.Text = "Imported. Select a profile in Profiles & connection and review it before resuming.";
+                options.PortableStatus.Text = "Imported. Select a profile in Profiles and review it before resuming.";
             }
             catch (Exception ex) { options.PortableStatus.Text = ex.Message; }
         }

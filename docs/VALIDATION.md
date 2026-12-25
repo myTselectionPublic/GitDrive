@@ -413,3 +413,9 @@ The full run passed 61/62 including the direct connection probe and verified pre
 ### GitHub publication for 2.2.2
 
 Confirmed the annotated remote tag targets 39aea69. Published the pending 2.2.1 release, then 2.2.2 as latest. Both 2.2.2 assets matched local SHA-256 digests and both public download links returned HTTP 200. Tested 19 gallery images, zoom targets and horizontal fit in Edge at widths of 320, 390, 768, 1024 and 1440 pixels.
+
+## 2.3.0
+
+Release build completed with zero warnings and errors. All 62 regression checks, the recovery helper tests and five size boundary cases passed. The Windows UI smoke run produced 43 images. Checked the page order, profile switching, Add and Duplicate routing, hidden connection controls and rejected recipient selection before a choice, explicit readable setup, encrypted template protection and a real backup verification challenge. Reviewed Profiles, Encryption and Connection screenshots. Local links in README, guide and site resolved.
+
+Built both Windows x64 packages and generated SHA256SUMS.txt. Both passed relocated startup, bundled tools, local sync and WPF checks with system tools excluded. Largest installed file was 75,901,051 bytes. No live provider sign-in, remote repository creation or manual file picker interaction was tested. No external publication in this step.

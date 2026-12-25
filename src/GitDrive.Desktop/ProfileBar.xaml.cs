@@ -39,7 +39,7 @@ public partial class ProfileBar : System.Windows.Controls.UserControl
             {
                 var state = p.Disabled ? "Disabled" : p.Connection is null ? "Not connected" : DesktopIcons.Describe(host.Window(p.Id).Indicator).Text;
                 return new Choice(p.Id, (p.Symbol + " " + p.Name).Trim(), state + (p.Startup ? "  |  Starts at sign-in" : "  |  Manual startup"),
-                    p.Connection?.Folder ?? "Choose a folder to connect", p.Color);
+                    p.Connection?.Folder ?? "Choose encryption before connecting", p.Color);
             }).ToArray();
             Picker.SelectedValue = owner.ProfileId;
         }
@@ -68,7 +68,7 @@ public partial class ProfileBar : System.Windows.Controls.UserControl
     private void Selection_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (refreshing || Picker.SelectedValue is not Guid id || id == owner.ProfileId) return;
-        host.Window(id).EditConnection();
+        host.Window(id).ManageProfiles();
         if (IsVisible) Refresh();
     }
 

@@ -35,7 +35,7 @@
           <div class="screen"><a id="zoom" href="assets/overview.png"><img id="shot" src="assets/overview.png" width="784" height="571" alt="GitDrive reporting a successful sync for a sample Windows folder"></a></div>
           <div class="tabs" aria-label="App screenshots" role="group">
             <a href="assets/overview.png" aria-current="true" data-alt="GitDrive reporting a successful sync for a sample Windows folder">Overview</a>
-            <a href="assets/encryption.png" data-alt="Repository encryption settings for a readable profile">Encryption</a>
+            <a href="assets/encryption.png" data-alt="Choose encrypted or readable storage before connecting">Encryption</a>
             <a href="assets/key-management.png" data-alt="Unlocked sample profile with backup verification, idle lock and authorized devices">Key management</a>
             <a href="assets/performance.png" data-alt="Performance options for parallel hashing, full verification and compression">Performance</a>
             <a href="assets/dashboard.png" data-alt="All profiles with group controls, planned transfers and individual profile actions">All profiles</a>
@@ -43,7 +43,7 @@
             <a href="assets/timeline.png" data-alt="Activity filtered by filename across profiles">Activity</a>
             <a href="assets/issues.png" data-alt="Sync issues with guidance and retry actions for a busy spreadsheet">Sync issues</a>
             <a href="assets/updates.png" data-alt="Portable update checks, version selection, rollback and tool verification">Updates</a>
-            <a href="assets/profiles.png" data-alt="Choose a profile and view its connection in Options">Connection</a>
+            <a href="assets/profiles.png" data-alt="Choose or add a profile in Options">Profiles</a>
             <a href="assets/setup.png" data-alt="Create a private repository using browser sign-in">Setup</a>
             <a href="assets/sync-options.png" data-alt="Portable backup settings with an additional source and scheduled preview">Backup</a>
             <a href="assets/portability.png" data-alt="PortableApps data locations, per-profile appearance and settings export">Portability</a>
@@ -62,7 +62,7 @@
       <div class="label">Quick start</div><h2>From download to first sync</h2>
       <ol>
         <li><h3>Choose a package</h3><p>Extract the <a href="https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.2/GitDrive-2.2.2-win-x64.zip">portable ZIP</a> and run <code>GitDrive.Desktop.exe</code>. Keep the tools folder beside it. The desktop executable is 75.90 MB and includes the .NET runtime. For the PortableApps menu, use the <a href="https://github.com/myTselectionPublic/GitDrive/releases/download/2.2.2/GitDrivePortable_2.2.2_English.paf.exe">.paf.exe installer</a> and launch GitDrive Portable.</p></li>
-        <li><h3>Pick a repository</h3><p>For encryption, open <strong>Options → Encryption</strong> first. Create or import a key and verify a separate backup. Use <strong>Profiles &amp; connection</strong> to create a repository or enter an HTTPS or SSH URL. Check the dedicated <code>gitdrive</code> branch before connecting.</p></li>
+        <li><h3>Pick a repository</h3><p>In 2.3.0, open <strong>Options → Profiles</strong>, then <strong>Encryption</strong>. Verify a key backup or choose to continue without encryption. Use <strong>Connection</strong> to create a repository or enter an HTTPS or SSH URL. Check the dedicated <code>gitdrive</code> branch before connecting.</p></li>
         <li><h3>Choose a folder</h3><p>Start with a few test files. GitDrive uploads existing files, pulls remote changes and keeps syncing in the tray when you close the window.</p></li>
       </ol>
     </section>
@@ -99,7 +99,7 @@
         <details><summary>What happens if two people edit the same file?</summary><p>GitDrive keeps the remote file and saves the local edit as a conflict copy. Compare them before removing either version.</p></details>
         <details><summary>Can I back up existing folders?</summary><p>Choose Backup only in Options → Sync &amp; backup. Add folders in place, filter files and run manually or on an interval. Backup keeps branch-only files. Mirrors ask before deleting or replacing destination files.</p></details>
         <details><summary>How do I recover encrypted files?</summary><p>Keep a verified key backup and your passphrase separately. Use the standalone recovery tool from the ZIP with a clone of the repository. To rotate keys, copy the folder to a new repository using <strong>Review folder copy</strong>. <a href="https://github.com/myTselectionPublic/GitDrive/blob/main/docs/GUIDE.md#encrypted-repositories">Read the recovery guide →</a></p></details>
-        <details><summary>Where are the Options controls in 2.2.2?</summary><p>In Options, use <strong>App settings</strong> to configure profiles, encryption and sync rules. Use <strong>Status &amp; monitoring</strong> for activity, conflicts, storage, history and diagnostics. Enter a repository URL or create a repository under <strong>Profiles &amp; connection</strong>.</p></details>
+        <details><summary>Where are the Options controls?</summary><p>In Options, use <strong>App settings</strong> to configure profiles, encryption and sync rules. Use <strong>Status &amp; monitoring</strong> for activity, conflicts, storage, history and diagnostics. In 2.3.0, go to <strong>Connection</strong> after choosing encryption. In 2.2.2, use <strong>Profiles &amp; connection</strong>.</p></details>
         <details><summary>Does private mean encrypted?</summary><p>A private repository limits access on your Git host. For client-side encryption, choose <strong>Options → Encryption</strong> before connecting a new profile. GitDrive encrypts contents and paths with age. Sizes and commit activity remain visible. Local folders and backups stay readable.</p></details>
         <details><summary>Can I manage several repositories at once?</summary><p>Open <strong>All profiles</strong> from a profile window or the tray to see transfers, search recent activity and pause the group. Resume all leaves individually paused profiles stopped. Choose Preferences to set the theme, text size and quiet hours.</p></details>
         <details><summary>How do I update GitDrive?</summary><p>Back up your portable data and exit GitDrive before upgrading. Version 2.2.2 keeps existing portable profiles. If you used a standalone profile directory, disable its startup shortcut and set up a portable profile. Use <strong>Options → Updates</strong> to check GitHub for releases and verify downloads. The ZIP edition keeps the previous application files for rollback. For PortableApps, run the downloaded installer and select your existing location. <a href="https://github.com/myTselectionPublic/GitDrive/blob/main/docs/GUIDE.md#portable-updates-and-maintenance">Read the update guide →</a></p></details>

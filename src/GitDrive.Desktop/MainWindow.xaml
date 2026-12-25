@@ -17,7 +17,7 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="15,0,0,0">
             <Button x:Name="PauseButton" Content="Pause" Click="Pause_Click" Visibility="Collapsed" Margin="0,0,8,0"/>
             <Button x:Name="SyncButton" Content="Sync now" Click="Sync_Click" Background="#286FE3" Foreground="White" Visibility="Collapsed"/>
-            <Button x:Name="ConnectButton" Content="Set up connection" Click="Connect_Click" Background="#286FE3" Foreground="White"/>
+            <Button x:Name="ConnectButton" Content="Choose encryption" Click="Connect_Click" Background="#286FE3" Foreground="White"/>
           </StackPanel>
           <StackPanel>
             <DockPanel><Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="#8B9AAF" Margin="0,0,10,0"/>

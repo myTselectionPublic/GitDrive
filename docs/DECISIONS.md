@@ -160,3 +160,7 @@ Use .NET single-file compression so the desktop executable stays below 100 MB wi
 ## 2.2.2
 
 Simplify the Options sidebar by grouping existing pages under App settings and Status & monitoring. Remove repository discovery and backup retention management while keeping direct connections, personal repository creation and history recovery. Existing trusted bare folder bindings remain usable. New connections use remote URLs. Existing recovery files are left untouched.
+
+## 2.3.0 • Protection before connection
+
+Users could connect a profile before finding the encryption settings. Separate the three steps in Options and require an explicit choice. An incomplete, keyless draft asks again after restart so it cannot silently resume a readable setup. An existing protected key still requires unlocking. Keep the same portable profile schema and avoid a second settings dialog.

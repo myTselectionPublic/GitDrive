@@ -88,7 +88,6 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
             var name = "Repository " + Guid.NewGuid().ToString("N")[..6];
             var next = Add(name);
             next.EditConnection();
-            next.CreateInProfile();
         }
         catch (Exception ex) { System.Windows.MessageBox.Show(owner, ex.Message, "New profile"); }
     }
@@ -126,7 +125,7 @@ internal sealed partial class ProfileHost(PortableProfiles store, bool preview =
     internal void Manage(MainWindow owner)
     {
         if (exiting) return;
-        owner.EditConnection();
+        owner.ManageProfiles();
     }
 
     internal void NotifySync(MainWindow window, string title, string message)

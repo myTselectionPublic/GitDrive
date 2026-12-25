@@ -14,6 +14,11 @@ public partial class MainWindow
     private string? templateKey;
     private int lockGeneration;
     private string? verifiedKey;
+    private enum Protection { Undecided, Readable, Encrypted }
+    private Protection choice;
+    private bool ReadyForConnection => Connected || (identity != null
+        ? !identity.Locked && verifiedKey == identity.Recipient
+        : !KeyLocked && choice == Protection.Readable);
     private readonly System.Windows.Threading.DispatcherTimer idleLock = new() { Interval=TimeSpan.FromSeconds(30) };
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -69,22 +74,22 @@ public partial class MainWindow
             await PrepareKeysAsync();
             profile = profile with { DeviceKeys = DeviceList };
             SnapshotCopy.CheckSource(picker.FolderName,host?.Store.Data ?? dataDirectory);
-            options.KeyMessage.Text = "Reviewing files…";
+            options.CopyMessage.Text = "Reviewing files…";
             var copy = await SnapshotCopy.ReviewAsync(picker.FolderName,profile,dataDirectory,lifetime.Token);
             var mode = identity == null ? "READABLE • file names and contents will be public to repository readers" : "Encrypted";
             var details = string.Join("\n",copy.Paths.Take(8)) + (copy.Count>8 ? "\n…" : "");
             if (MessageBox.Show(DialogOwner,$"{mode}\n{picker.FolderName}\n→ {profile.RemoteUrl} ({profile.Branch})\n→ {profile.Folder}\n\n{copy.Count} files • {copy.Bytes:N0} bytes\n{details}\n\nCopy and verify? The remote copy may remain if verification fails.",
                 "Copy to new repository",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)
-            { options.KeyMessage.Text="Copy cancelled."; return; }
-            options.KeyMessage.Text = "Copying and verifying the new repository…";
+            { options.CopyMessage.Text="Copy cancelled."; return; }
+            options.CopyMessage.Text = "Copying and verifying the new repository…";
             await copy.CopyAsync(identity,lifetime.Token);
             RequireRecipient();
             await SaveConnectionAsync(profile);
             saved=profile;
             LockIdentity();
-            options.KeyMessage.Text="Verified and connected. Review your new folder before starting sync.";
+            options.CopyMessage.Text="Verified and connected. Review your new folder before starting sync.";
         }
-        catch (Exception ex) { options.KeyMessage.Text=ex.Message; }
+        catch (Exception ex) { options.CopyMessage.Text=ex.Message; }
         finally { EndMaintenance(); }
     }
     private string KeyPath => Path.Combine(dataDirectory,"identity.age");
@@ -93,6 +98,7 @@ public partial class MainWindow
     private string? RequireRecipient()
     {
         if (KeyLocked || identity?.Locked == true) throw new IOException("Unlock this profile under Options → Encryption.");
+        if (!ReadyForConnection) throw new IOException("Choose storage protection and verify any encryption key under Options → Encryption before connecting.");
         if (saved != null) AgeIdentity.Require(saved,identity);
         return identity?.Recipient;
     }
@@ -108,6 +114,11 @@ public partial class MainWindow
                 await LockAsync();
         };
         var o = options;
+        o.ProfileContinue.Click += (_,_) => EditConnection();
+        o.ReviewProtection.Click += (_,_) => o.Tabs.SelectedItem = o.EncryptionTab;
+        o.ChooseEncrypted.Click += (_,_) => ChooseProtection(Protection.Encrypted);
+        o.ChooseReadable.Click += (_,_) => ChooseProtection(Protection.Readable);
+        o.KeyContinue.Click += (_,_) => EditConnection();
         o.CheckBackup.Click += async (_,_) => await KeyAction("check");
         o.Reprotect.Click += async (_,_) => await KeyAction("protect");
         o.Migrate.Click += async (_,_) => await MigrateAsync();
@@ -147,17 +158,47 @@ public partial class MainWindow
         ShowStatus(new("Locked. Unlock and resume to synchronize."));
     }
 
+    private void ChooseProtection(Protection protection)
+    {
+        if (Busy || Connected || identity != null || KeyLocked) return;
+        choice = protection;
+        options.KeyPass.Clear();
+        options.KeyRepeat.Clear();
+        options.KeyMessage.Text = "";
+        UpdateControls();
+        if (protection == Protection.Readable) EditConnection();
+        else options.KeyPass.Focus();
+    }
+
     private void UpdateEncryption()
     {
         var o = options;
         var exists = File.Exists(KeyPath);
         var draft = saved == null && identity == null && !exists;
+        var ready = ReadyForConnection;
+        var encrypted = identity != null || KeyLocked;
+        var canChoose = draft && templateKey == null;
+        o.ProfileContinue.Content = ready ? "Open connection" : "Choose encryption";
+        o.ProfileNext.Text = Connected ? (encrypted ? "Encrypted repository" : "Readable repository") :
+            ready ? "Next • Connect your repository" : "Next • Choose encryption before connecting";
+        o.KeyHeading.Text = Connected ? "Repository encryption" : "Step 2 of 3 • Choose encryption";
+        o.ProtectionChoice.Visibility = canChoose ? Visibility.Visible : Visibility.Collapsed;
+        o.EncryptionDetails.Visibility = Connected || encrypted || choice == Protection.Encrypted
+            ? Visibility.Visible : Visibility.Collapsed;
+        o.KeyContinue.Visibility = !Connected && ready && encrypted ? Visibility.Visible : Visibility.Collapsed;
+        o.ConnectionForm.Visibility = ready ? Visibility.Visible : Visibility.Collapsed;
+        o.ReviewProtection.Content = ready ? "Review encryption" : "Open encryption";
+        o.ConnectionProtection.Text = !ready
+            ? encrypted ? "Unlock your key and verify a separate backup before connecting." :
+                "Choose encryption or explicitly continue without it before setting up a repository."
+            : (Connected ? "" : "Step 3 of 3 • ") + (encrypted ? "Encrypted repository" :
+                "No encryption • Repository readers can see filenames and contents.");
+        o.VaultHint.Visibility = o.KeyForm.Visibility = Connected && !encrypted ? Visibility.Collapsed : Visibility.Visible;
         o.NewKey.IsEnabled = draft && templateKey == null;
         o.LoadKey.IsEnabled = draft || (saved?.EncryptionKey != null && !exists && identity == null);
         o.UnlockKey.IsEnabled = exists && identity == null;
         o.LockKey.IsEnabled = o.ExportKey.IsEnabled = identity != null;
-        o.KeyForm.Visibility = saved?.EncryptionKey == null && saved != null ? Visibility.Collapsed : Visibility.Visible;
-        o.MigrationForm.Visibility = saved == null ? Visibility.Visible : Visibility.Collapsed;
+        o.MigrationForm.Visibility = !Connected && ready ? Visibility.Visible : Visibility.Collapsed;
         o.KeyManagement.Visibility = identity == null ? Visibility.Collapsed : Visibility.Visible;
         o.PublicKey.Text = identity?.Recipient ?? "";
         o.DeviceKeys.IsReadOnly = saved != null;
@@ -165,8 +206,17 @@ public partial class MainWindow
         o.BackupState.Text = identity != null && verifiedKey == identity.Recipient ? "Backup verified in this session." : "Check a separate backup before relying on recovery.";
         o.KeyState.Text = identity != null ? "Unlocked • " + identity.Recipient :
             KeyLocked ? "Locked • Enter your passphrase or import the matching backup." :
-            saved == null ? "Readable by default • Create or import a key before connecting." :
+            saved == null ? "Create or import a key, then back it up and verify the backup." :
             "Readable repository • Use a new profile and an empty repository to enable encryption.";
+    }
+
+    private async Task VerifyKeyBackupAsync(string source, string password)
+    {
+        var key = identity!;
+        await key.VerifyBackupAsync(source,password,lifetime.Token);
+        if (identity != key) return;
+        verifiedKey = key.Recipient;
+        options.KeyMessage.Text = Connected ? "Recovery challenge passed." : "Backup verified. Continue to Connection.";
     }
 
     private async Task KeyAction(string action)
@@ -210,9 +260,7 @@ public partial class MainWindow
             if (action == "check")
             {
                 CheckBackupLocation(source);
-                var key = identity!;
-                await key.VerifyBackupAsync(source,password,lifetime.Token);
-                if (identity == key) { verifiedKey = key.Recipient; o.KeyMessage.Text="Recovery challenge passed."; }
+                await VerifyKeyBackupAsync(source,password);
                 return;
             }
             if (action == "create" && password != repeat) throw new ArgumentException("Passphrases must match.");
@@ -234,13 +282,19 @@ public partial class MainWindow
                 SafeFileSystem.RejectReparsePoints(KeyPath);
                 File.Copy(source,KeyPath,false);
             }
+            choice = Protection.Encrypted;
             identity = candidate;
             idleLock.Start();
             candidate = null;
-            o.KeyMessage.Text = "Back up the key outside GitDrive before syncing. Losing the key or passphrase prevents recovery.";
-            ShowStatus(new("Encryption unlocked. Start or resume synchronization."));
+            o.KeyMessage.Text = "Keep a backup outside GitDrive. Enter its passphrase and select Verify backup.";
+            ShowStatus(new(Connected ? "Encryption unlocked. Start or resume synchronization." : "Verify your key backup before connecting."));
         }
         catch (Exception ex) { o.KeyMessage.Text = ex.Message; }
-        finally { candidate?.Dispose(); EndMaintenance(); }
+        finally
+        {
+            candidate?.Dispose();
+            EndMaintenance();
+            if (o.KeyMessage.Text.Length > 0) o.EncryptionScroll.ScrollToTop();
+        }
     }
 }

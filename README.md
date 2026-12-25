@@ -2,12 +2,12 @@
 
 <h1 align="center">GitDrive</h1>
 <p align="center">Sync a Windows folder through a Git repository you control.</p>
-<p align="center"><strong>Windows x64</strong> · Portable preview 2.2.2 · GPL-3.0</p>
+<p align="center"><strong>Windows x64</strong> · Portable preview 2.3.0 · GPL-3.0</p>
 <p align="center"><a href="https://github.com/myTselectionPublic/GitDrive/releases">Releases</a> · <a href="#get-started">Get started</a> · <a href="#encryption-and-recovery">Encryption and recovery</a> · <a href="docs/GUIDE.md">User guide</a> · <a href="CHANGELOG.md">What changed</a></p>
 
 Save a file in Explorer and GitDrive commits and pushes the change. In two-way sync, GitDrive pulls changes from other computers and keeps both copies if you edit the same file on two devices. Your local folder always contains complete files.
 
-**New in 2.2.2** · Options now separates **App settings** from **Status & monitoring**. Enter a URL or create a repository under **Profiles & connection**. Browse snapshots and restore files under **History & recovery**.
+**New in 2.3.0** · Set up a profile in three steps inside Options. **Profiles → Encryption → Connection**. Choose whether Git can show your files before creating or connecting a repository.
 
 **Portable packages** · Both editions keep each installed file below 100 MB. The desktop executable is 75.90 MB. The complete ZIP is 169.30 MB and the PortableApps installer is 131.02 MB.
 
@@ -33,8 +33,8 @@ Both packages include .NET, Git, Git Credential Manager, OpenSSH, the GitHub and
 ## Get started
 
 1. **Launch GitDrive.** Use either package above. Keep the bundled `tools` folder beside the executable.
-2. **Choose storage before connecting.** Readable storage is the default. To hide filenames and contents in Git, follow [Encryption and recovery](#encryption-and-recovery) first.
-3. **Choose a repository.** Open **Options → Profiles & connection**. Create a private repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one that matches your profile’s [storage format](docs/STORAGE_FORMAT.md).
+2. **Choose protection.** Select or add a profile under **Options → Profiles**. On **Encryption**, choose **Set up encryption** and [verify your key backup](#encryption-and-recovery), or choose **Continue without encryption** to keep files readable by repository users.
+3. **Choose a repository.** Open **Options → Connection**. Create a private repository on GitHub, GitLab or Codeberg with browser sign-in, or connect an existing HTTPS or SSH remote. Use an empty `gitdrive` branch or one that matches your profile’s [storage format](docs/STORAGE_FORMAT.md).
 4. **Choose a local folder and start syncing.** Try a few test files first. Closing the window keeps GitDrive running in the tray.
 
 > [!IMPORTANT]
@@ -44,14 +44,16 @@ Both packages include .NET, Git, Git Credential Manager, OpenSSH, the GitHub and
 
 | Storage choice | What repository readers see |
 | --- | --- |
-| **Readable** (default) | Original paths and ordinary files up to 80 MB. Larger files use split gzip archives. |
+| **Readable** | Original paths and ordinary files up to 80 MB. Larger files use split gzip archives. |
 | **Encrypted** (age) | Encrypted file contents and manifest with opaque paths. Sizes, commit authors and timing remain visible. |
 
 Encryption protects the repository. Local files, profile metadata and recovery backups remain readable even when sync is locked. Protect the portable drive itself.
 
 ### Set up an encrypted profile
 
-1. Open **Options → Encryption** on a new profile. Choose **Create key** with a unique passphrase, or **Import key** to use an existing protected identity.
+[![Choose encrypted or readable storage before connecting](site/assets/encryption.png)](site/assets/encryption.png)
+
+1. Select **Set up encryption** under **Options → Encryption** on a new profile. Choose **Create key** with a unique passphrase, or **Import key** to use an existing protected identity.
 2. Choose **Back up key** and save the `.age` file on a separate drive outside your sync folders and `GitDriveData`. Re-enter its passphrase and choose **Verify backup**. GitDrive tests the copy by decrypting a fresh challenge before the first connection.
 3. For independent device identities, exchange only public `age1…` keys. Verify them with their owners and enter the other keys under **Authorized devices** on each computer. All devices need the same set of up to 32 public keys and access to the Git repository. Connect one device first, then the others.
 
@@ -59,7 +61,7 @@ Encrypted profiles start locked and lock when Windows locks. Unlock the profile 
 
 ### Convert an existing folder or rotate keys
 
-Finish syncing and pause the source. Review the folder, including files excluded from sync. **Review folder copy** copies the visible folder independently of profile filters. In a new profile, choose an empty repository, a new local folder and the desired protection. Select **Options → Encryption → Review folder copy**. GitDrive verifies a separate checkout before connecting. The original repository and history stay intact. Removing a device from the new key set cannot revoke access to earlier copies.
+Finish syncing and pause the source. Review the folder, including files excluded from sync. **Review folder copy** copies the visible folder independently of profile filters. In a new profile, choose protection first. In **Connection**, enter an empty repository and a new local folder, then select **Review folder copy**. GitDrive verifies a separate checkout before connecting. The original repository and history stay intact. Removing a device from the new key set cannot revoke access to earlier copies.
 
 [Key management screen](https://mytselectionpublic.github.io/GitDrive/assets/key-management.png) · [Detailed setup and migration guide](docs/GUIDE.md#encrypted-repositories) · [Restore from a clone](#can-i-read-the-files-without-gitdrive)
 
@@ -105,9 +107,9 @@ GitDrive reuses verified file hashes, checks disk space and retries temporary lo
 
 ## Multiple profiles
 
-Open **Options → Profiles & connection** and choose a profile to see its repository, folder and sync status. Add, rename or duplicate profiles there. Use **Options → Portability** to transfer saved profiles. One tray icon summarizes all profiles. Select **Separate tray icons** for individual indicators.
+Open **Options → Profiles** to select, add, rename or duplicate a profile. Choose **Open connection** to see its repository and folder. Use **Options → Portability** to transfer saved profiles. One tray icon summarizes all profiles. Select **Separate tray icons** for individual indicators.
 
-[![Choose a profile and edit its connection in Options](site/assets/profiles.png)](site/assets/profiles.png)
+[![Manage profiles in Options](site/assets/profiles.png)](site/assets/profiles.png)
 
 ## Inside the app
 
@@ -157,10 +159,10 @@ On Windows x64, install Git for Windows, Go 1.27.5 for the age helper and the .N
 ```powershell
 .\scripts\build.ps1
 .\scripts\test.ps1
-.\scripts\publish.ps1 -OutputDirectory artifacts/v2.2.2/win-x64
+.\scripts\publish.ps1 -OutputDirectory artifacts/v2.3.0/win-x64
 ```
 
-The ZIP appears in `artifacts/v2.2.2/`. [Build and verification details](docs/GUIDE.md#build-and-verify)
+The ZIP appears in `artifacts/v2.3.0/`. [Build and verification details](docs/GUIDE.md#build-and-verify)
 
 ## Project documentation
 

@@ -55,84 +55,129 @@
           </DockPanel>
         </ControlTemplate>
       </TabControl.Template>
-      <TabItem x:Name="Connection" Tag="App settings" Header="Profiles &amp; connection">
+      <TabItem x:Name="ProfilesTab" Tag="App settings" Header="Profiles">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="24,18" MaxWidth="840">
             <local:ProfileBar x:Name="Profiles" Visibility="Collapsed"/>
-            <DockPanel Margin="0,6,0,10">
-              <Button DockPanel.Dock="Right" x:Name="CreateRepositoryButton" Content="Create a repository..." Padding="12,7" Background="{DynamicResource Tint}" Foreground="{DynamicResource Link}"/>
-              <TextBlock Text="Connection" FontSize="{DynamicResource Text21}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            </DockPanel>
-            <TextBlock Text="Repository URL" Margin="0,0,0,6" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" />
-            <TextBox x:Name="RemoteBox" AutomationProperties.Name="Repository URL" ToolTip="HTTPS or SSH. GitHub and Codeberg HTTPS supports browser sign-in below." />
-            <TextBlock Text="Git account username (optional)" Margin="0,10,0,6" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" />
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <TextBox x:Name="GitUsernameBox" AutomationProperties.Name="Git account username" ToolTip="Choose the account with access to this repository. Leave blank to use Git's default saved account." />
-              <Button x:Name="SignInButton" Grid.Column="1" Content="Sign in to GitHub…" IsEnabled="False" Margin="8,0,0,0" />
-            </Grid>
-            <Grid Margin="0,10,0,0">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="150" /></Grid.ColumnDefinitions>
-              <StackPanel><TextBlock Text="Storage branch" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" Margin="0,0,0,6" /><TextBox x:Name="BranchBox" Text="gitdrive" AutomationProperties.Name="Storage branch" /></StackPanel>
-              <StackPanel Grid.Column="2"><TextBlock Text="Check remote (seconds)" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" Margin="0,0,0,6" /><TextBox x:Name="IntervalBox" Text="60" AutomationProperties.Name="Poll interval in seconds" /></StackPanel>
-            </Grid>
-            <TextBlock Text="GitDrive folder" Margin="0,10,0,6" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" />
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <TextBox x:Name="FolderBox" AutomationProperties.Name="GitDrive folder" />
-              <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse…" Margin="8,0,0,0" />
-            </Grid>
-            <TextBlock x:Name="ConnectionHint" Text="Files up to 80 MB keep their original Git paths. Larger files use recoverable split archives." Foreground="{DynamicResource Muted}" FontSize="{DynamicResource Text12}" Margin="0,10,0,0" TextWrapping="Wrap" />
-            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-              <Button x:Name="StartButton" Content="Connect and start" Background="#286FE3" Foreground="White"/>
-              <Button x:Name="SyncSelected" Content="Sync now" Visibility="Collapsed" Margin="0,0,10,0" Background="#286FE3" Foreground="White"/>
-              <Button x:Name="PauseSettings" Content="Pause" Margin="10,0,0,0"/>
-            </StackPanel>
+            <TextBlock Text="Setting up a new profile" FontSize="{DynamicResource Text18}" FontWeight="SemiBold" Margin="0,14,0,8"/>
+            <TextBlock TextWrapping="Wrap" Text="1. Add a profile or select an unused one.&#10;2. Choose encryption before connecting. For encrypted files, verify a key backup.&#10;3. Open Connection to create or link a repository and choose a local folder."/>
+            <TextBlock x:Name="ProfileNext" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,20,0,0"/>
+            <Button x:Name="ProfileContinue" Content="Choose encryption" HorizontalAlignment="Left" Margin="0,12,0,0" Background="#286FE3" Foreground="White"/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>
       <TabItem x:Name="EncryptionTab" Header="Encryption">
+        <ScrollViewer x:Name="EncryptionScroll" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="24,18" MaxWidth="840">
+            <TextBlock x:Name="KeyHeading" FontSize="{DynamicResource Text21}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <StackPanel x:Name="ProtectionChoice">
+              <TextBlock Text="Choose how to store your files before connecting. To change this later, copy your files to a new profile and repository." TextWrapping="Wrap" Margin="0,10,0,18"/>
+              <UniformGrid Columns="2">
+                <Border Background="{DynamicResource Paper}" CornerRadius="10" Margin="0,0,6,0" Padding="16">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Bottom" x:Name="ChooseEncrypted" Content="Set up encryption" Margin="0,16,0,0" Background="#286FE3" Foreground="White"/>
+                    <StackPanel>
+                      <TextBlock Text="Encrypted" FontSize="{DynamicResource Text18}" FontWeight="SemiBold"/>
+                      <TextBlock Text="Hide filenames, paths and contents in Git. Create or import a key, then verify a separate backup before connecting." TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <Border Background="{DynamicResource Paper}" CornerRadius="10" Margin="6,0,0,0" Padding="16">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Bottom" x:Name="ChooseReadable" Content="Continue without encryption" Margin="0,16,0,0"/>
+                    <StackPanel>
+                      <TextBlock Text="Readable in Git" FontSize="{DynamicResource Text18}" FontWeight="SemiBold"/>
+                      <TextBlock Text="Anyone with repository access can read your files and filenames, even in a private repository. No key is required." TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </UniformGrid>
+            </StackPanel>
+            <Button x:Name="KeyContinue" Content="Continue to connection" HorizontalAlignment="Left" Margin="0,12,0,0" Background="#286FE3" Foreground="White"/>
+            <TextBlock x:Name="KeyMessage" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource Link}"/>
+            <StackPanel x:Name="EncryptionDetails">
+              <Border Background="{DynamicResource Tint}" CornerRadius="8" Padding="16" Margin="0,14">
+                <StackPanel>
+                  <TextBlock x:Name="KeyState" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="Encrypted profiles hide contents, paths and filenames in Git. Sizes, timing and commit authors remain visible. Your local folder and local profile data are readable even when locked."/>
+                </StackPanel>
+              </Border>
+              <TextBlock x:Name="VaultHint" TextWrapping="Wrap" Text="For a new vault, use an empty private repository. To join a vault import its protected key. Keep a separate key backup and passphrase. Losing either can make recovery impossible."/>
+              <StackPanel x:Name="KeyForm">
+                <TextBlock Text="Passphrase" FontWeight="SemiBold" Margin="0,14,0,5"/>
+                <PasswordBox x:Name="KeyPass" MaxLength="512" Padding="8" AutomationProperties.Name="Key passphrase"/>
+                <TextBlock Text="Confirm new passphrase" Margin="0,8,0,5"/>
+                <PasswordBox x:Name="KeyRepeat" MaxLength="512" Padding="8" AutomationProperties.Name="Repeat passphrase"/>
+                <WrapPanel Margin="0,14,0,6">
+                  <Button x:Name="NewKey" Content="Create key" Margin="0,0,8,6"/>
+                  <Button x:Name="LoadKey" Content="Import key…" Margin="0,0,8,6"/>
+                  <Button x:Name="UnlockKey" Content="Unlock" Margin="0,0,8,6"/>
+                  <Button x:Name="LockKey" Content="Lock now" Margin="0,0,8,6"/>
+                  <Button x:Name="ExportKey" Content="Back up key…" Margin="0,0,8,6"/>
+                </WrapPanel>
+                <TextBlock Text="Sync pauses on lock. Unlock and resume after Windows locks or GitDrive exits." TextWrapping="Wrap"/>
+                <CheckBox x:Name="IdleLock" Content="Lock after 15 minutes of Windows inactivity for this session" Margin="0,6,0,10"/>
+                <StackPanel x:Name="KeyManagement">
+                  <WrapPanel>
+                    <Button x:Name="CheckBackup" Content="Verify backup…" Margin="0,0,8,6"/>
+                    <Button x:Name="Reprotect" Content="Change passphrase" Margin="0,0,8,6"/>
+                  </WrapPanel>
+                  <TextBlock Text="Choose a backup and enter its passphrase to test recovery. To change the local passphrase, pause sync and fill in both fields. Existing backups keep their old passphrases." TextWrapping="Wrap"/>
+                  <TextBlock x:Name="BackupState" FontWeight="SemiBold" Margin="0,8"/>
+                  <TextBlock Text="Authorized devices" FontWeight="SemiBold" Margin="0,10,0,4"/>
+                  <TextBox x:Name="PublicKey" IsReadOnly="True" AutomationProperties.Name="Your public age key"/>
+                  <TextBlock Text="Exchange public keys over a trusted channel. Before connecting, enter all other authorized age public keys below, one per line. Each device must have the same set. Use a fresh repository to rotate or remove keys." TextWrapping="Wrap" Margin="0,6"/>
+                  <TextBox x:Name="DeviceKeys" AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Other authorized public keys"/>
+                </StackPanel>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="Connection" Header="Connection">
         <ScrollViewer VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="24,18" MaxWidth="840">
-            <TextBlock Text="Repository encryption" FontSize="{DynamicResource Text21}" FontWeight="SemiBold"/>
-            <Border Background="{DynamicResource Tint}" CornerRadius="8" Padding="16" Margin="0,14">
-              <StackPanel>
-                <TextBlock x:Name="KeyState" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="Encrypted profiles hide contents, paths and filenames in Git. Sizes, timing and commit authors remain visible. Your local folder and local profile data are readable even when locked."/>
-              </StackPanel>
+            <Border Background="{DynamicResource Tint}" CornerRadius="8" Padding="14" Margin="0,0,0,12">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="ReviewProtection" Content="Encryption" Margin="12,0,0,0"/>
+                <TextBlock x:Name="ConnectionProtection" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              </DockPanel>
             </Border>
-            <TextBlock TextWrapping="Wrap" Text="Choose protection before connecting. For a new vault use an empty private repository. To join a vault import its protected key. Keep a separate key backup and passphrase. Losing either can make recovery impossible."/>
-            <StackPanel x:Name="KeyForm">
-              <TextBlock Text="Passphrase" FontWeight="SemiBold" Margin="0,14,0,5"/>
-              <PasswordBox x:Name="KeyPass" MaxLength="512" Padding="8" AutomationProperties.Name="Key passphrase"/>
-              <TextBlock Text="Confirm new passphrase" Margin="0,8,0,5"/>
-              <PasswordBox x:Name="KeyRepeat" MaxLength="512" Padding="8" AutomationProperties.Name="Repeat passphrase"/>
-              <WrapPanel Margin="0,14,0,6">
-                <Button x:Name="NewKey" Content="Create key" Margin="0,0,8,6"/>
-                <Button x:Name="LoadKey" Content="Import key…" Margin="0,0,8,6"/>
-                <Button x:Name="UnlockKey" Content="Unlock" Margin="0,0,8,6"/>
-                <Button x:Name="LockKey" Content="Lock now" Margin="0,0,8,6"/>
-                <Button x:Name="ExportKey" Content="Back up key…" Margin="0,0,8,6"/>
-              </WrapPanel>
-              <TextBlock Text="Sync pauses on lock. Unlock and resume after Windows locks or GitDrive exits." TextWrapping="Wrap"/>
-              <CheckBox x:Name="IdleLock" Content="Lock after 15 minutes of Windows inactivity for this session" Margin="0,6,0,10"/>
-              <StackPanel x:Name="KeyManagement">
-                <WrapPanel>
-                  <Button x:Name="CheckBackup" Content="Verify backup…" Margin="0,0,8,6"/>
-                  <Button x:Name="Reprotect" Content="Change passphrase" Margin="0,0,8,6"/>
-                </WrapPanel>
-                <TextBlock Text="Choose a backup and enter its passphrase to test recovery. To change the local passphrase, pause sync and fill in both fields. Existing backups keep their old passphrases." TextWrapping="Wrap"/>
-                <TextBlock x:Name="BackupState" FontWeight="SemiBold" Margin="0,8"/>
-                <TextBlock Text="Authorized devices" FontWeight="SemiBold" Margin="0,10,0,4"/>
-                <TextBox x:Name="PublicKey" IsReadOnly="True" AutomationProperties.Name="Your public age key"/>
-                <TextBlock Text="Exchange public keys over a trusted channel. Before connecting, enter all other authorized age public keys below, one per line. Each device must have the same set. Use a fresh repository to rotate or remove keys." TextWrapping="Wrap" Margin="0,6"/>
-                <TextBox x:Name="DeviceKeys" AcceptsReturn="True" MinLines="2" MaxLines="4" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Other authorized public keys"/>
+            <StackPanel x:Name="ConnectionForm">
+              <DockPanel Margin="0,6,0,10">
+                <Button DockPanel.Dock="Right" x:Name="CreateRepositoryButton" Content="Create a repository..." Padding="12,7" Background="{DynamicResource Tint}" Foreground="{DynamicResource Link}"/>
+                <TextBlock Text="Connection" FontSize="{DynamicResource Text21}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBlock Text="Repository URL" Margin="0,0,0,6" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" />
+              <TextBox x:Name="RemoteBox" AutomationProperties.Name="Repository URL" ToolTip="HTTPS or SSH. GitHub and Codeberg HTTPS supports browser sign-in below." />
+              <TextBlock Text="Git account username (optional)" Margin="0,10,0,6" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" />
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBox x:Name="GitUsernameBox" AutomationProperties.Name="Git account username" ToolTip="Choose the account with access to this repository. Leave blank to use Git's default saved account." />
+                <Button x:Name="SignInButton" Grid.Column="1" Content="Sign in to GitHub…" IsEnabled="False" Margin="8,0,0,0" />
+              </Grid>
+              <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="18" /><ColumnDefinition Width="150" /></Grid.ColumnDefinitions>
+                <StackPanel><TextBlock Text="Storage branch" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" Margin="0,0,0,6" /><TextBox x:Name="BranchBox" Text="gitdrive" AutomationProperties.Name="Storage branch" /></StackPanel>
+                <StackPanel Grid.Column="2"><TextBlock Text="Check remote (seconds)" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" Margin="0,0,0,6" /><TextBox x:Name="IntervalBox" Text="60" AutomationProperties.Name="Poll interval in seconds" /></StackPanel>
+              </Grid>
+              <TextBlock Text="GitDrive folder" Margin="0,10,0,6" FontWeight="SemiBold" FontSize="{DynamicResource Text12}" />
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBox x:Name="FolderBox" AutomationProperties.Name="GitDrive folder" />
+                <Button x:Name="BrowseButton" Grid.Column="1" Content="Browse…" Margin="8,0,0,0" />
+              </Grid>
+              <TextBlock x:Name="ConnectionHint" Text="Check the repository, branch and local folder before connecting. These settings are fixed after setup." Foreground="{DynamicResource Muted}" FontSize="{DynamicResource Text12}" Margin="0,10,0,0" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                <Button x:Name="StartButton" Content="Connect and start" Background="#286FE3" Foreground="White"/>
+                <Button x:Name="SyncSelected" Content="Sync now" Visibility="Collapsed" Margin="0,0,10,0" Background="#286FE3" Foreground="White"/>
+                <Button x:Name="PauseSettings" Content="Pause" Margin="10,0,0,0"/>
               </StackPanel>
               <StackPanel x:Name="MigrationForm" Margin="0,12">
                 <TextBlock FontWeight="SemiBold" Text="Copy a snapshot to a new repository"/>
-                <TextBlock TextWrapping="Wrap" Margin="0,5" Text="Set an empty destination repository and a new local folder under Connection. Choose the destination protection above, then select the source folder. Pause the source first. All eligible files will be copied, without history."/>
+                <TextBlock TextWrapping="Wrap" Margin="0,5" Text="Set an empty destination repository and a new local folder above, then select the source folder. Pause the source first. All eligible files will be copied, without history."/>
                 <Button x:Name="Migrate" Content="Review folder copy…" HorizontalAlignment="Left"/>
               </StackPanel>
             </StackPanel>
-            <TextBlock x:Name="KeyMessage" TextWrapping="Wrap" Margin="0,14,0,0" Foreground="{DynamicResource Link}"/>
+            <TextBlock x:Name="CopyMessage" TextWrapping="Wrap" Foreground="{DynamicResource Link}"/>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

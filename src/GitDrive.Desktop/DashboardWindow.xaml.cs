@@ -213,7 +213,7 @@ public partial class DashboardWindow : Window
         catch (Exception ex) { Feedback.Text = ex.Message; }
     }
 
-    private void Manage_Click(object sender, RoutedEventArgs e) => (Cards.SelectedItem as Card)?.Window.EditConnection();
+    private void Manage_Click(object sender, RoutedEventArgs e) => (Cards.SelectedItem as Card)?.Window.ManageProfiles();
     private void Pause_Click(object sender, RoutedEventArgs e) { host.Hold(DateTimeOffset.MaxValue); RefreshRows(); }
     private void Resume_Click(object sender, RoutedEventArgs e) { host.Hold(null); RefreshRows(); }
     private void Timed_Click(object sender, RoutedEventArgs e)
