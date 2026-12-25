@@ -419,3 +419,9 @@ Confirmed the annotated remote tag targets 39aea69. Published the pending 2.2.1 
 Release build completed with zero warnings and errors. All 62 regression checks, the recovery helper tests and five size boundary cases passed. The Windows UI smoke run produced 43 images. Checked the page order, profile switching, Add and Duplicate routing, hidden connection controls and rejected recipient selection before a choice, explicit readable setup, encrypted template protection and a real backup verification challenge. Reviewed Profiles, Encryption and Connection screenshots. Local links in README, guide and site resolved.
 
 Built both Windows x64 packages and generated SHA256SUMS.txt. Both passed relocated startup, bundled tools, local sync and WPF checks with system tools excluded. Largest installed file was 75,901,051 bytes. No live provider sign-in, remote repository creation or manual file picker interaction was tested. No external publication in this step.
+
+### GitHub publication for 2.3.0
+
+Confirmed the annotated tag points to 4187c1f. Direct uploads were interrupted. Reassembled both packages in a GitHub Actions job using temporary draft assets, verified the original SHA-256 digests and removed all temporary assets before publication. Confirmed GitHub lists 2.3.0 as latest with only the ZIP and PortableApps installer. Both public download links returned HTTP 200.
+
+Checked local README, guide and site links. Tested all 20 gallery images and zoom links in Edge at widths of 320, 390, 768, 1024 and 1440 pixels. Added the Connection screenshot to the offline documentation asset list for subsequent builds. The published packages retain the documentation bundled at the tagged commit.

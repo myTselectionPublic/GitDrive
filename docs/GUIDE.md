@@ -106,7 +106,11 @@ Open **Options → Updates**. **Check now** lists up to 30 recent GitHub release
 
 ### Options navigation
 
-**App settings** contains profile configuration and repository maintenance. Choose **Profiles → Add profile** or select an unused profile. On **Encryption**, choose **Set up encryption** and verify a key backup, or select **Continue without encryption**. Then use **Connection** to enter an HTTPS or SSH URL and a branch, or create a personal repository. GitDrive checks the branch before the first sync. Existing profiles bound to trusted bare directories retain that binding.
+**App settings** contains profile configuration and repository maintenance. Follow these steps to connect a new profile.
+
+1. Open **Options → Profiles**. Select an unused profile or choose **Add profile**.
+2. On **Encryption**, choose **Set up encryption** to create or import a key and verify a separate backup. To keep files readable by everyone with repository access, choose **Continue without encryption**.
+3. On **Connection**, check the protection shown above the form. Use **Review encryption** to return to the previous step. Enter an HTTPS or SSH URL and a branch, or create a personal repository. Choose a local folder and select **Connect and start** for an existing repository. GitDrive checks the branch before the first sync. Existing profiles bound to trusted bare directories retain that binding.
 
 **Status & monitoring** contains Sync activity, Sync issues, Conflicts, Storage, History & recovery and Diagnostics. You can move between these pages and settings in the same Options window.
 
